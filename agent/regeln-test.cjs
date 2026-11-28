@@ -187,5 +187,38 @@ const warm = Pol.THEMEN.find((t) => t.id === "warm");
     pruefe(`Kern/Modell "${t}": ${frage ? "fragt" : "fragt nicht"}`, /Kurz zur Sicherheit/.test(bf.satz || ""), frage);
   }
 
+  /* ---------- Bens Durchgang 28.11.2026 ---------- */
+  for (const [t, soll] of [["erstmal will ich wissen was hier bei euch ist wenn mein flug ausfällt", "faq_nachschlagen"], ["was passiert wenn ich stornieren muss", "faq_nachschlagen"]]) {
+    const q = { vonPerson: {} }, kk = kern(q, t, "zeit");
+    await merke(kk, { nachricht_art: undefined });   // das Modell schickt keine Art
+    pruefe(`FAQ ohne Fragezeichen: "${t.slice(0, 40)}"`, [kk.lauf.nachrichtArt, versuch(() => WK.zwang(q, kk.lauf))], ["frage", soll]);
+  }
+  {
+    const q = { monat: 5, naechte: 7, vonPerson: { monat: true, naechte: true } }, kk = kern(q, "ich und meine jungs", "reisende"); kk.lauf.zugSeit = 3; kk.lauf.selbstGelesen = [];
+    versuch(() => WK.antwortSelbstLesen(kk, "reisende", "ich und meine jungs"));
+    await merke(kk, { personenGesamt: 3, erwachsene: 1, kinder: 2 });
+    const bf = versuch(() => WK.bestaetigungRueckfrage(q, kk.lauf)) || {};
+    // Ben: "meine Jungs" ist eine Gruppe ohne Zahl - nichts uebernehmen, nach der Gesamtzahl fragen
+    const fpJ = versuch(() => WK.fahrplan(q, kk.lauf)) || {};
+    pruefe("'ich und meine Jungs': keine geratene Zahl, Frage nach der Gesamtzahl", [q.erwachsene ?? null, q.kinder ?? null, /Kurz zur Sicherheit/.test(bf.satz || ""), fpJ.naechstes], [null, null, false, "reisende"]);
+  }
+  {
+    const st = Object.create(require("./satzbank-daten.cjs").laden().KN); st.lauf = { profil: { artGenannt: true, artEgal: true } };
+    pruefe("Stand fuer das Modell: 'Beides zeigen' ist nicht 'Hotel'", /beides/.test(st.standKurz()), true);
+  }
+
+  {
+    // FAQ: das Modell waehlt den Eintrag nach der Bedeutung, ohne passendes Stichwort
+    const q = {}, kk = kern(q, "und wenn der flieger nicht kommt, was dann", "zeit");
+    await merke(kk, { nachricht_art: "frage", frage_beantwortet: "nein", faq_eintrag: "f-flug-verspaetung" });
+    pruefe("FAQ: Eintrag des Modells wird nachgeschlagen", [versuch(() => WK.zwang(q, kk.lauf)), kk.lauf.faqEintrag?.id], ["faq_nachschlagen", "f-flug-verspaetung"]);
+  }
+  {
+    const q = { monat: 5, naechte: 7, vonPerson: { monat: true, naechte: true } }, kk = kern(q, "wir sind 12", "reisende");
+    await merke(kk, { personenGesamt: 12, erwachsene: 12, kinder: 0 });
+    const bf = versuch(() => WK.bestaetigungRueckfrage(q, kk.lauf)) || {};
+    pruefe("Mehr als 8 Reisende: nichts uebernommen, der Agent sagt die Grenze", [q.erwachsene ?? null, /höchstens 8 Personen/.test(bf.satz || "")], [null, true]);
+  }
+
   console.log(`\n${gut} richtig, ${schlecht} falsch`);
 })();

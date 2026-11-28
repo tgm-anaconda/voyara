@@ -1597,7 +1597,9 @@ const Kern = {
     if (p.personen != null && p.erwachsene == null) teile.push(`${p.personen} Personen (Aufteilung Erwachsene/Kinder noch offen)`);
     if (p.erwachsene != null) teile.push(`${p.erwachsene} Erwachsene`);
     if (p.kinder != null) teile.push(p.kinder ? `${p.kinder} ${p.kinder === 1 ? "Kind" : "Kinder"}${p.kinderAlter?.length ? ` (${p.kinderAlter.join(", ")} Jahre)` : ""}` : "keine Kinder");
-    if (p.artGenannt) teile.push(p.typ === "apartment" ? "Ferienwohnung" : "Hotel");
+    // "Beides zeigen" stand hier als "Hotel" (28.11.2026)
+    if (p.artGenannt && p.artEgal && !p.typ) teile.push("Hotel oder Ferienwohnung (beides)");
+    else if (p.artGenannt) teile.push(p.typ === "apartment" ? "Ferienwohnung" : "Hotel");
     else if (p.artEgal) teile.push("Art nicht festgelegt (Hotels zuerst)");
     if (p.vorgehen) teile.push(p.vorgehen === "top3" ? "Vorgehen: drei Favoriten" : "Vorgehen: schaut selbst");
     if (p.zimmer) teile.push(`${p.zimmer} Zimmer`);

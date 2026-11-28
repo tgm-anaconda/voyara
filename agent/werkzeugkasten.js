@@ -384,6 +384,13 @@ const Werkzeugkasten = {
            zurueck und nimmt irgendwann an, obwohl die Person noch klaert -
            genau der gemeldete Fall. Was der Kern zum Weiterrechnen
            braucht, wird deshalb verlangt, nicht erbeten. */
+          /* Welcher FAQ-Eintrag gemeint ist, entscheidet das Modell nach der
+             Bedeutung (28.11.2026, Ben: "nicht einfach nur an bestimmte
+             Begrifflichkeiten gekoppelt"). Der Kern prueft nur, ob es den
+             Eintrag gibt, und nimmt die Antwort woertlich aus den Daten. */
+          ...(Werkzeugkasten.faqListe().length ? { faq_eintrag: { type: "string", enum: Werkzeugkasten.faqListe().map((e) => e.id),
+            description: "Nur wenn die Person etwas ueber Ablauf, Regeln oder das Angebot der Seite wissen will (auch ohne Fragezeichen, z.B. 'ich will wissen, was passiert, wenn mein Flug ausfaellt'): die id des FAQ-Eintrags, der ihre Frage beantwortet. Sonst weglassen. Eintraege: "
+              + Werkzeugkasten.faqListe().map((e) => `${e.id} = ${e.frage}`).join(" | ") } } : {}),
         }, ["nachricht_art", "frage_beantwortet"]),
       f("regionen_zaehlen",
         "Zaehlt je Region des Katalogs, wie viele Haeuser es im gemerkten Monat fuer die gemerkte Gruppe gibt, mit Saison. Nutze es, wenn das Ziel offen ist, bevor du Regionen empfiehlst.",
@@ -474,7 +481,8 @@ const Werkzeugkasten = {
         + "Nicht dafuer: Fragen zu einem bestimmten Haus, zu einer Region im gewaehlten Monat oder zu Preisen "
         + "einer Unterkunft - dafuer gibt es suchen, haus_oeffnen und bewertungen_lesen. "
         + "Steht nichts im FAQ, sag, dass du dazu nichts hast, und erfinde keine Auskunft.",
-        { frage: text("Die Frage der Person, moeglichst in ihren Worten") }, ["frage"]),
+        { frage: text("Die Frage der Person, moeglichst in ihren Worten"),
+          ...(Werkzeugkasten.faqListe().length ? { eintrag: { type: "string", enum: Werkzeugkasten.faqListe().map((e) => e.id), description: "Die id des passenden FAQ-Eintrags (siehe faq_eintrag bei stand_merken), wenn du weisst, welcher gemeint ist" } } : {}) }, ["frage"]),
       /* Reisedaten aendern, auf jeder Seite (03.10.2026).
          ----------------------------------------------------------------
          Gemeldet: "Kann ich das Hotel auch im August buchen?" - und fuenf
@@ -2666,8 +2674,10 @@ const Werkzeugkasten = {
          "ich und mein(e) X" - ausser X kann ein Kind sein. */
       if (/^\s*(ich\s+)?(ganz\s+)?allein(e)?\s*[.!]?\s*$/.test(t)) return { erwachsene: 1, kinder: 0 };
       m = t.match(/^\s*ich und (mein|meine|meinem|meinen|meiner)\s+([a-zäöüß]+)\s*[.!]?\s*$/);
-      // Zwei Erwachsene - ob Kinder dabei sind, fragt der Fahrplan (28.11.2026)
-      if (m && !/sohn|tochter|kind|kleine|baby|enkel|nichte|neffe|bub|maedchen|mädchen|junge/.test(m[2])) return { erwachsene: 2 };
+      /* Zwei Erwachsene - ob Kinder dabei sind, fragt der Fahrplan (28.11.2026).
+         Nur, wenn X sicher EIN Erwachsener ist: "ich und meine Jungs" waren
+         sonst 2 Erwachsene gegen das richtige "1 + 2 Kinder" des Modells. */
+      if (m && /^(frau|mann|freundin|freund|partnerin|partner|verlobte[rn]?|schwester|bruder|mutter|mama|vater|papa|kollegin|kollege|gattin|gatte|ehefrau|ehemann|liebste[rn]?)$/.test(m[2])) return { erwachsene: 2 };
       return null;
     },
     /* "6 und 9", "sechs, neun". Gelesen wird nur, wenn jede Zahl im
@@ -3364,6 +3374,14 @@ const Werkzeugkasten = {
     if (alt && alt.zug === l.zugSeit) l.kandidatFrage = { thema: alt.thema, werte: { ...alt.werte, ...werte }, zug: l.zugSeit };
     else l.kandidatFrage = { thema, werte: { ...werte }, zug: l.zugSeit };
   },
+
+  // Die FAQ-Eintraege fuer das Modell: id und Frage (28.11.2026)
+  faqListe() {
+    try { return (typeof FAQ !== "undefined" && Array.isArray(FAQ) ? FAQ : []).filter((e) => e && e.id && e.frage).map((e) => ({ id: e.id, frage: e.frage })); } catch { return []; }
+  },
+
+  // "ich will wissen ...", "was ist, wenn ...", "erklaer mir ..." - Fragen ohne Fragezeichen (28.11.2026)
+  FRAGE_OHNE_ZEICHEN: /\b(will|m(ö|oe)chte|w(ü|ue)rde)\s+(ich\s+)?(gern(e)?\s+)?(mal\s+)?wissen\b|\bwas\s+(ist|passiert|mache ich|machen wir|gilt)\s+(denn\s+|eigentlich\s+)?(bei euch\s+|hier\s+)?,?\s*(wenn|falls|bei)\b|^\s*(sag|erkl(ä|ae)r|erz(ä|ae)hl)\s+(mir\s+)?(mal|bitte|doch)?\b|\bwie\s+(l(ä|ae)uft|funktioniert)\b|\b(frage|interessiert)\s+mich\b/i,
 
   // Der Kern liest richtig, aber die BEDEUTUNG ist eine Annahme - dann entscheidet er nicht
   lesartDeutung(thema, werte, t) {
@@ -4093,6 +4111,38 @@ const Werkzeugkasten = {
     }
   },
 
+  /* Eine Gruppe ohne Zahl (28.11.2026, Ben): "ich und meine Jungs" kann 3,
+     6 oder 7 Leute heissen, und "Jungs" koennen Erwachsene sein. Jede Zahl,
+     die das Modell daraus macht, ist geraten. Sie gilt nicht; der Fahrplan
+     fragt, wie viele es insgesamt sind. Mit Zahl ("ich und meine 3 Jungs",
+     "wir sind 6") bleibt es beim Modell. */
+  GRUPPE_WORT: /\b(meine[nm]?|unsere[nm]?|die|den|mit)\s+(jungs|m(ä|ae)dels|freunde[n]?|freundinnen|kumpels|leute[n]?|clique|truppe|crew|kollegen|kolleginnen|gang|bande|verwandten|sippe)\b/i,
+  gruppeOhneZahl(a, kern) {
+    const l = kern.lauf, p = l.profil || {};
+    if (l.chipFest || p.personen != null || p.erwachsene != null) return;
+    const text = String([...(l.gespraech || [])].reverse().find((n) => n.role === "user")?.content || "");
+    if (!this.GRUPPE_WORT.test(text) || this.ZAHLWORT_RE.test(text.replace(/\b(ein|eine|einen|einer)\b/gi, ""))) return;
+    const weg = ["personenGesamt", "erwachsene", "kinder"].filter((f) => a[f] != null);
+    if (!weg.length) return;
+    kern.notieren("reisende_verworfen", { felder: weg, grund: "gruppe_ohne_zahl" });
+    for (const f of weg) delete a[f];
+    if (Array.isArray(a.kinderAlter) && !a.kinderAlter.length) delete a.kinderAlter;
+  },
+
+  /* Hoechstens 8 Reisende (28.11.2026, Ben): mehr bildet der Katalog nicht
+     vernuenftig ab. Der Agent sagt es und fragt neu, statt mit einer Zahl zu
+     suchen, fuer die es keine Unterkunft gibt. */
+  MAX_REISENDE: 8,
+  gruppeBegrenzen(kern) {
+    const l = kern.lauf, p = l.profil || {};
+    const n = p.erwachsene != null ? (p.erwachsene || 0) + (p.kinder || 0) : (p.personen || 0);
+    if (n <= this.MAX_REISENDE) return;
+    l.gruppeZuGross = { zahl: n, zug: l.zugSeit };
+    for (const f of ["personen", "erwachsene", "kinder", "kinderAlter"]) { delete p[f]; if (p.vonPerson) delete p.vonPerson[f]; }
+    if (l.besprochen) l.besprochen.reisende = false;
+    kern.notieren("gruppe_zu_gross", { zahl: n, max: this.MAX_REISENDE });
+  },
+
   KERN_GEGEN_MODELL: { naechte: "dauer", monat: "zeit", erwachsene: "reisende", kinder: "reisende", maxPreis: "preis", budgetGesamt: "preis", verpflegung: "verpflegung", flugAb: "flugAb", anreise: "anreise", kinderAlter: "kinderAlter" },
   kernGegenModell(a, kern) {
     const l = kern.lauf, p = l.profil || {};
@@ -4606,6 +4656,7 @@ const Werkzeugkasten = {
       Werkzeugkasten.absprache(a, kern);
       Werkzeugkasten.verneinungPruefen(a, kern);
       Werkzeugkasten.korrekturPruefen(a, kern);
+      Werkzeugkasten.gruppeOhneZahl(a, kern);
       Werkzeugkasten.grundlagePruefen(a, kern);
       /* Regel 1c (26.11.2026): Steht die Frage "im Januar oder im
          Dezember?" an, setzt das Modell weder Monat noch Tag. Gemessen: Auf
@@ -6576,8 +6627,19 @@ const Werkzeugkasten = {
          ueberhaupt etwas anfassen durften, das gesagt worden war. Jetzt
          steht in vonPerson, welche Felder aus dem Gespraech stammen, und
          keine Annahme schreibt darauf. */
+      /* Schickt das Modell keine Art, ist eine Frage ohne Fragezeichen
+         trotzdem eine Frage (28.11.2026, Ben: "erstmal will ich wissen was
+         hier bei euch ist wenn mein flug ausfaellt" - kein FAQ, dafuer
+         "Entschuldige, das habe ich nicht sicher verstanden"). */
+      const rohArt = String([...(kern.lauf.gespraech || [])].reverse().find((n) => n.role === "user")?.content || "");
       kern.lauf.nachrichtArt = ["antwort", "anweisung", "frage", "einwand", "unklar", "sonstiges"].includes(a.nachricht_art)
-        ? a.nachricht_art : "antwort";
+        ? a.nachricht_art : (/\?\s*$/.test(rohArt) || Werkzeugkasten.FRAGE_OHNE_ZEICHEN.test(rohArt) ? "frage" : "antwort");
+      // Das Modell hat einen FAQ-Eintrag erkannt: gilt als Frage, das FAQ wird nachgeschlagen (28.11.2026)
+      kern.lauf.faqEintrag = null;
+      if (a.faq_eintrag && Werkzeugkasten.faqListe().some((e) => e.id === a.faq_eintrag)) {
+        kern.lauf.faqEintrag = { id: a.faq_eintrag, zug: kern.lauf.zugSeit };
+        if (kern.lauf.nachrichtArt === "antwort" && !["ja", "teilweise"].includes(a.frage_beantwortet)) kern.lauf.nachrichtArt = "frage";
+      }
       /* Die Rueckmeldung des Modells zur offenen Frage. Fehlt sie, wird
          nichts geraten: `null` heisst "keine Auskunft", und der Kern
          faellt auf seine alte Zaehlung zurueck (siehe `offeneAntwort`). */
@@ -6690,6 +6752,7 @@ const Werkzeugkasten = {
         kern.notieren("aenderung_erklaert", { felder: geaendert, satz: aend.slice(0, 120) });
       }
       Werkzeugkasten.kernWerteSichern(kern, kernWerte);
+      Werkzeugkasten.gruppeBegrenzen(kern);
       kern.notieren("stand", { felder: geaendert });
       const fp = Werkzeugkasten.fahrplan(p, kern.lauf);
       // Eine Frage der Person geht vor: erst antworten, dann das Thema. Fragt
@@ -7758,7 +7821,16 @@ const Werkzeugkasten = {
       if (typeof faqSuchen !== "function") {
         return { ergebnis: { fehler: "Das FAQ steht hier nicht bereit" } };
       }
-      const treffer = faqSuchen(frage);
+      /* Erst der Eintrag, den das Modell nach der Bedeutung gewaehlt hat
+         (eintrag, sonst faq_eintrag aus stand_merken dieses Zuges), danach
+         die Stichwortsuche als Rueckfall und Ergaenzung (28.11.2026). */
+      const gewaehltId = a.eintrag || (kern.lauf.faqEintrag && kern.lauf.faqEintrag.zug === kern.lauf.zugSeit ? kern.lauf.faqEintrag.id : null);
+      const gewaehlt = gewaehltId && typeof FAQ !== "undefined" ? FAQ.find((e) => e.id === gewaehltId) : null;
+      const suche = faqSuchen(frage);
+      const treffer = gewaehlt
+        ? [{ ...gewaehlt, antwort: typeof gewaehlt.antwort === "function" ? gewaehlt.antwort() : gewaehlt.antwort }, ...suche.filter((t) => t.id !== gewaehlt.id)].slice(0, 3)
+        : suche;
+      if (gewaehlt) kern.notieren("faq_vom_modell", { id: gewaehlt.id });
       kern.logZeile(`Im FAQ nachgeschlagen: ${frage.slice(0, 60)}`, "schritt");
       if (!treffer.length) {
         kern.notieren("faq_ohne_treffer", { frage: frage.slice(0, 120) });
@@ -11045,7 +11117,7 @@ const Werkzeugkasten = {
   },
 
   bestaetigungRueckfrage(p, lauf) {
-    if (!p || !lauf || !(lauf.verworfenWert || lauf.zielKonflikt || lauf.leseKonflikt || lauf.grundlageFrage || lauf.reisendeFrage || lauf.kandidatFrage || lauf.flugWunschKern || lauf.haustierKern || (lauf.ausschlussKern || []).length)) return null;
+    if (!p || !lauf || !(lauf.verworfenWert || lauf.zielKonflikt || lauf.leseKonflikt || lauf.grundlageFrage || lauf.reisendeFrage || lauf.kandidatFrage || lauf.gruppeZuGross || lauf.flugWunschKern || lauf.haustierKern || (lauf.ausschlussKern || []).length)) return null;
     const jetzt = lauf.zugSeit || lauf.runde || true;
     const frisch = (f) => lauf.verworfenWert?.[f] != null && (lauf.verworfenZug || {})[f] === jetzt;
     const schonGefragt = (schl) => !!(lauf.bestaetigtGefragt || {})[schl];
@@ -11105,6 +11177,11 @@ const Werkzeugkasten = {
        nicht still uebernehmen, sondern fragen. Gilt fuer den Notnagel in
        `absprache`, fuer "Thema gemeldet, Wert vergessen" und fuer die
        Flugwuensche und das Haustier, die der Kern nur noch vergleicht. */
+    const gz = lauf.gruppeZuGross;
+    if (gz && gz.zug === lauf.zugSeit && !schonGefragt(`gruppe:${gz.zahl}`)) {
+      return { grund: "gruppe_zu_gross", schluessel: `gruppe:${gz.zahl}`, thema: "reisende",
+        satz: `Über Voyara kann ich Unterkünfte für höchstens ${this.MAX_REISENDE} Personen suchen, ihr wärt ${gz.zahl}. Für wie viele Personen soll ich suchen?`, chips: [] };
+    }
     const kf = lauf.kandidatFrage;
     if (kf && kf.zug === lauf.zugSeit) {
       const teile = this.werteSatz(kf.werte);
@@ -12722,6 +12799,11 @@ const Werkzeugkasten = {
     // Eine Vergleichsfrage zur Auswahl: nachsehen statt aus dem Kopf (25.11.2026)
     if (((lauf.letzteVorlage || []).length > 1 || this.hausNamenIm(letzteFrageText).length) && this.VERGLEICH_FRAGE.test(letzteFrageText) && lauf.nachgesehen?.zug !== (lauf.zugSeit || 0)
       && !/region|monat|termin|flug|airline|verbindung|mietwagen/i.test(letzteFrageText)) return "haus_details";
+    {
+      // Das Modell hat den Eintrag gewaehlt: nachschlagen, ohne Stichwortsuche (28.11.2026)
+      const nutzerF = (lauf.gespraech || []).filter((n) => n.role === "user").length;
+      if (lauf.faqEintrag && lauf.faqEintrag.zug === lauf.zugSeit && nutzerF && lauf.faqErzwungenFuer !== nutzerF) { lauf.faqErzwungenFuer = nutzerF; return "faq_nachschlagen"; }
+    }
     if (lauf.nachrichtArt === "frage" && typeof faqSuchen === "function") {
       const nutzer = (lauf.gespraech || []).filter((n) => n.role === "user");
       const schluessel = nutzer.length;

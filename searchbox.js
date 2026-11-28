@@ -6,6 +6,14 @@
 const SearchBox = (() => {
   const MAX_ROOMS = 4;
   const MAX_PER_ROOM = 6;
+  /* Ohne Zimmer (Unterkunft, Ferienwohnung, Flug) zaehlt die ganze Gruppe
+     (28.11.2026): Bei 6 Erwachsenen war "Kinder +" gesperrt, obwohl der
+     Katalog Ferienwohnungen fuer 7 und 8 Personen hat. */
+  const MAX_OHNE_ZIMMER = 8;
+  const grenze = () => (activeType === "hotel" ? MAX_PER_ROOM : MAX_OHNE_ZIMMER);
+  // Insgesamt hoechstens 8 Reisende, auch ueber mehrere Hotelzimmer (28.11.2026, wie der Agent)
+  const MAX_GESAMT = 8;
+  const voll = () => rooms.reduce((n, r) => n + r.adults + r.children, 0) >= MAX_GESAMT;
 
   let rooms = [{ adults: 2, children: 0, childAges: [] }];
   let mountEl = null;
@@ -254,7 +262,7 @@ ${showFlightAddon ? `
           <div class="stepper">
             <button type="button" class="stepper-btn js-step" data-act="a-" data-room="${i}" ${room.adults <= 1 ? "disabled" : ""}>−</button>
             <span class="stepper-value">${room.adults}</span>
-            <button type="button" class="stepper-btn js-step" data-act="a+" data-room="${i}" ${people >= MAX_PER_ROOM ? "disabled" : ""}>+</button>
+            <button type="button" class="stepper-btn js-step" data-act="a+" data-room="${i}" ${people >= grenze() || voll() ? "disabled" : ""}>+</button>
           </div>
         </div>
         <div class="stepper-row">
@@ -262,7 +270,7 @@ ${showFlightAddon ? `
           <div class="stepper">
             <button type="button" class="stepper-btn js-step" data-act="c-" data-room="${i}" ${room.children <= 0 ? "disabled" : ""}>−</button>
             <span class="stepper-value">${room.children}</span>
-            <button type="button" class="stepper-btn js-step" data-act="c+" data-room="${i}" ${people >= MAX_PER_ROOM ? "disabled" : ""}>+</button>
+            <button type="button" class="stepper-btn js-step" data-act="c+" data-room="${i}" ${people >= grenze() || voll() ? "disabled" : ""}>+</button>
           </div>
         </div>
         ${ages}
@@ -271,7 +279,7 @@ ${showFlightAddon ? `
       .join("");
 
     const addBtn = mountEl.querySelector("#sbAddRoom");
-    if (addBtn) addBtn.style.display = rooms.length >= MAX_ROOMS ? "none" : "block";
+    if (addBtn) addBtn.style.display = rooms.length >= MAX_ROOMS || voll() ? "none" : "block";
 
     list.querySelectorAll(".js-step").forEach((btn) =>
       btn.addEventListener("click", () => {
@@ -334,8 +342,8 @@ ${showFlightAddon ? `
         // ein Flug die Reisenden aller Zimmer, zeigte aber nur eines an.
         if (activeType !== "hotel" && rooms.length > 1) {
           const t = totals();
-          const erwachsene = Math.max(1, Math.min(t.adults, MAX_PER_ROOM));
-          const kinder = Math.max(0, Math.min(t.children, MAX_PER_ROOM - erwachsene));
+          const erwachsene = Math.max(1, Math.min(t.adults, grenze()));
+          const kinder = Math.max(0, Math.min(t.children, grenze() - erwachsene));
           rooms = [{ adults: erwachsene, children: kinder, childAges: Array.from({ length: kinder }, () => 6) }];
         }
         render(initial);
@@ -357,7 +365,7 @@ ${showFlightAddon ? `
       mountEl.querySelector("#sbApply").addEventListener("click", () => { trigger.textContent = summaryText(); pop.hidden = true; });
       const addBtn = mountEl.querySelector("#sbAddRoom");
       if (addBtn) addBtn.addEventListener("click", () => {
-        if (rooms.length < MAX_ROOMS) { rooms.push({ adults: 2, children: 0, childAges: [] }); renderRooms(); }
+        if (rooms.length < MAX_ROOMS && !voll()) { rooms.push({ adults: 1, children: 0, childAges: [] }); renderRooms(); }
       });
       document.addEventListener("click", (e) => {
         // composedPath statt contains: Die Plus- und Minus-Knoepfe werden
