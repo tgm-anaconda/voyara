@@ -61,7 +61,7 @@ async (page) => {
     eher_kalt_nicht_mallorca: { am: "22.11.", s: [...JULI, ZWEI, { du: "Hotel", stand: V({ typ: "hotel" }) }, { du: "malle wäre schön", stand: V({ ziel: "mallorca" }) }, { du: "Eher kalt", stand: V({ richtung: "kalt", zieleAus: ["mallorca"] }) }],
       ok: (p, c) => [!(p.zieleAus || []).length || "Ausschluss " + p.zieleAus, !/Nicht Mallorca/.test(c) || "Nicht Mallorca"] },
     personen_55: { am: "neu", s: [...JULI, { du: "55", stand: V({ personenGesamt: 55, erwachsene: 55 }) }],
-      ok: (p, c) => [!(p.personen > 12) || "55 uebernommen", !p.personen || "gekappt auf " + p.personen, /richtig verstanden/.test(c.split("DU: 55")[1] || "") || "fragt nicht nach"] },
+      ok: (p, c) => [!(p.personen > 12) || "55 uebernommen", !p.personen || "gekappt auf " + p.personen, /richtig verstanden|höchstens 24 Personen/.test(c.split("DU: 55")[1] || "") || "fragt nicht nach"] },   // seit 29.11.2026 nennt der Agent die Obergrenze
     einunddreissig_wie_gesagt: { am: "22.11.", s: [{ du: "Ende Oktober", stand: V({ monat: 10 }) }, { du: "31 wie gesagt", stand: V({}) }],
       ok: (p, c) => [/-10-31$/.test(p.anreise || "") || "Anreise " + p.anreise, !p.naechte || "Naechte " + p.naechte] },
     reformationstag_freundin_17: { am: "22.11.", s: [{ du: "am Reformationstag", stand: V({ monat: 10 }) }, { du: "9", stand: V({ naechte: 9 }) }, { du: "ich und eine freundin", stand: V({ erwachsene: 2, kinder: 0, personenGesamt: 2 }) }, { du: "meine freundin ist 17", stand: V({ kinder: 1, kinderAlter: [17] }) }],

@@ -6589,6 +6589,29 @@ FLIGHTS.push(
   }
 })();
 
+/* Grosse Wohnungen (29.11.2026, Ben): In jeder Region hat die Haelfte der
+   Ferienwohnungen Platz fuer 8 Personen. Ausgewaehlt werden je Region die
+   groessten (Flaeche, dann Schlafzimmer). Sie bekommen ein Schlafzimmer
+   mehr, mehr Flaeche und einen Satz in der Beschreibung. Der Preis fuer
+   kleine Gruppen bleibt gleich: grundPlaetze sind die frueheren Plaetze,
+   jede weitere Person kostet einen Zuschlag (wohnungsZuschlag, data/ziele.js). */
+(() => {
+  const SATZ = "Dazu kommen ein weiteres Schlafzimmer und ein Schlafsofa im Wohnbereich, so haben bis zu acht Personen Platz.";
+  for (const z of [...new Set(APARTMENTS.map((w) => w.ziel))]) {
+    const alle = APARTMENTS.filter((w) => w.ziel === z)
+      .sort((a, b) => (b.size || 0) - (a.size || 0) || (b.bedrooms || 0) - (a.bedrooms || 0) || a.id.localeCompare(b.id));
+    for (const w of alle.slice(0, Math.ceil(alle.length / 2))) {
+      if ((w.maxGuests || 0) >= 8) continue;
+      w.grundPlaetze = w.maxGuests || 2;
+      w.maxGuests = 8;
+      w.bedrooms = Math.max(3, (w.bedrooms || 1) + 1);
+      w.bathrooms = Math.max(2, w.bathrooms || 1);
+      w.size = Math.max((w.size || 50) + 25, 90);
+      if (w.description && !w.description.includes(SATZ)) w.description += ` ${SATZ}`;
+    }
+  }
+})();
+
 // Ausstattungs-Labels, die es nur bei Ferienwohnungen gibt
 Object.assign(AMENITY_LABELS, {
   kitchen: "Eigene Küche",

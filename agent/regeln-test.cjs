@@ -217,7 +217,14 @@ const warm = Pol.THEMEN.find((t) => t.id === "warm");
     const q = { monat: 5, naechte: 7, vonPerson: { monat: true, naechte: true } }, kk = kern(q, "wir sind 12", "reisende");
     await merke(kk, { personenGesamt: 12, erwachsene: 12, kinder: 0 });
     const bf = versuch(() => WK.bestaetigungRueckfrage(q, kk.lauf)) || {};
-    pruefe("Mehr als 8 Reisende: nichts uebernommen, der Agent sagt die Grenze", [q.erwachsene ?? null, /höchstens 8 Personen/.test(bf.satz || "")], [null, true]);
+    // Seit dem 29.11.2026: 9 bis 24 Personen gehen in Hotels - der Agent fragt, ob nur Hotels
+    pruefe("12 Reisende: bleibt stehen, Frage nach nur Hotels", [q.erwachsene ?? null, /nur nach Hotels suchen/.test(bf.satz || "")], [12, true]);
+  }
+  {
+    const q = { monat: 5, naechte: 7, vonPerson: { monat: true, naechte: true } }, kk = kern(q, "wir sind 30", "reisende");
+    await merke(kk, { personenGesamt: 30, erwachsene: 30, kinder: 0 });
+    const bf = versuch(() => WK.bestaetigungRueckfrage(q, kk.lauf)) || {};
+    pruefe("30 Reisende: nichts uebernommen, der Agent sagt die Grenze", [q.erwachsene ?? null, /höchstens 24 Personen/.test(bf.satz || "")], [null, true]);
   }
 
   console.log(`\n${gut} richtig, ${schlecht} falsch`);

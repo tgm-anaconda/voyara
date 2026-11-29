@@ -27,7 +27,7 @@ const F=[
  ["55 Personen",J,["55"],"reisende",{personenGesamt:55,erwachsene:55},p=>!(p.personen>12)&&!(p.erwachsene>12)],
  ["22 Personen nur gesamt",J,["22"],"reisende",{personenGesamt:22},p=>!(p.personen>12)],
  ["8 Personen",J,["wir sind 8 erwachsene"],"reisende",{personenGesamt:8,erwachsene:8,kinder:0},p=>p.personen===8],
- ["12 Personen",J,["wir sind 12 erwachsene"],"reisende",{personenGesamt:12,erwachsene:12,kinder:0},p=>p.personen==null && p.erwachsene==null],   // seit 28.11.2026 hoechstens 8 Reisende: nichts uebernommen, der Agent sagt die Grenze
+ ["12 Personen",J,["wir sind 12 erwachsene"],"reisende",{personenGesamt:12,erwachsene:12,kinder:0},p=>p.personen===12],   // seit 29.11.2026 gehen 12 Personen in Hotels (der Agent fragt, ob nur Hotels)
  ["Hotel aus einer Frage",{...J,erwachsene:2,kinder:0,personen:2},["Wie viele Hotels bietet ihr an?"],"art",{nachricht_art:"frage",frage_beantwortet:"nein",typ:"hotel"},p=>!p.typ],
  ["Hotel echt, als Frage formuliert",{...J,erwachsene:2,kinder:0,personen:2},["hotel bitte, habt ihr da viele?"],"art",{nachricht_art:"frage",frage_beantwortet:"ja",typ:"hotel"},p=>p.typ==="hotel"],
 ];

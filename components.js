@@ -167,10 +167,8 @@ const Belegung = {
   passt(item) {
     const b = this.get();
     if (item.type === "apartment") return item.maxGuests >= b.personen;
-    if (item.rooms) {
-      const groesstes = Math.max(...item.rooms.map((r) => r.maxGuests));
-      return groesstes * b.zimmer >= b.personen;
-    }
+    // Hotels: die Zimmerzahl waechst mit der Gruppe (29.11.2026)
+    if (item.rooms) return true;
     return true;
   },
 };

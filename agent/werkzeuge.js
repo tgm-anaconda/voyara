@@ -289,9 +289,28 @@ const Werkzeuge = {
     const zeilenJetzt = [...document.querySelectorAll("#sbRooms .stepper-row")];
     const wert = (i) => { const z = zeilenJetzt[i]; return z ? +z.querySelector(".stepper-value")?.textContent.trim() : null; };
     const alterJetzt = [...document.querySelectorAll("#sbRooms .js-age")].map((f) => +f.value);
+    /* Hotels mit mehr als 6 Personen: mehrere Zimmer (29.11.2026). Die
+       Maske kennt je Zimmer hoechstens 6. Verteilt wird gleichmaessig,
+       Kinder zuerst ins erste Zimmer, soweit Platz ist. */
+    const hotelMaske = !!this.finde("#sbAddRoom");
+    const gesamt = (+erwachsene || 0) + (+kinder || 0);
+    const zimmerSoll = hotelMaske && gesamt > 6 ? Math.ceil(gesamt / 6) : 1;
+    const plan = [];
+    {
+      let e = +erwachsene || 0, k = +kinder || 0;
+      for (let i = 0; i < zimmerSoll; i++) {
+        const rest = zimmerSoll - i;
+        const ei = Math.max(1, Math.ceil(e / rest));
+        const ki = Math.min(k, 6 - ei);
+        plan.push([ei, ki]); e -= ei; k -= ki;
+      }
+      if (k > 0 && plan.length) plan[plan.length - 1][1] += k;
+    }
+    const summe = (j) => zeilenJetzt.filter((_, i) => i % 2 === j).reduce((n, z) => n + (+z.querySelector(".stepper-value")?.textContent.trim() || 0), 0);
     const passtSchon = zeilenJetzt.length
-      && (erwachsene == null || wert(0) === +erwachsene)
-      && (kinder == null || wert(1) === +kinder)
+      && zeilenJetzt.length === zimmerSoll * 2
+      && (erwachsene == null || (zimmerSoll > 1 ? summe(0) : wert(0)) === +erwachsene)
+      && (kinder == null || (zimmerSoll > 1 ? summe(1) : wert(1)) === +kinder)
       && (!Array.isArray(kinderAlter) || !kinderAlter.length
         || kinderAlter.every((a, i) => alterJetzt[i] === +a));
     if (passtSchon) return true;
@@ -316,8 +335,25 @@ const Werkzeuge = {
       }
     };
 
-    await stellen("a", 0, erwachsene);   // erste Zeile: Erwachsene
-    await stellen("c", 1, kinder);       // zweite Zeile: Kinder
+    if (hotelMaske) {
+      // Zimmer dazunehmen oder entfernen, bis es passt
+      for (let schutz = 0; schutz < 6; schutz++) {
+        const n = document.querySelectorAll("#sbRooms .room-block").length;
+        if (n === zimmerSoll) break;
+        const knopf = n < zimmerSoll ? this.finde("#sbAddRoom") : [...document.querySelectorAll("#sbRooms .js-rm")].pop();
+        if (!knopf || (n < zimmerSoll && knopf.style.display === "none")) break;
+        await Zeiger.klicke(knopf, { hinweis: n < zimmerSoll ? "Zimmer dazu" : "Zimmer entfernen" });
+        await Zeiger.warte(160);
+      }
+    }
+    if (zimmerSoll > 1) {
+      // Erst ueberall runter, dann hoch - sonst blockiert die Gesamtgrenze
+      for (let i = 0; i < zimmerSoll; i++) { await stellen("c", 2 * i + 1, 0); await stellen("a", 2 * i, 1); }
+      for (let i = 0; i < zimmerSoll; i++) { await stellen("a", 2 * i, plan[i][0]); await stellen("c", 2 * i + 1, plan[i][1]); }
+    } else {
+      await stellen("a", 0, erwachsene);   // erste Zeile: Erwachsene
+      await stellen("c", 1, kinder);       // zweite Zeile: Kinder
+    }
 
     // Alter der Kinder, sichtbar in den Auswahlfeldern
     if (Array.isArray(kinderAlter) && kinderAlter.length) {

@@ -50,9 +50,8 @@ const Auswahl = {
     const personen = (v.erwachsene || 0) + (v.kinder || 0) || v.personen || 0;
     if (!personen) return true;
     if (h.type === "apartment") return (h.maxGuests || 0) >= personen;
-    if (!(h.rooms || []).length) return true;
-    const zimmer = Math.max(1, v.zimmer || 1);
-    return Math.max(...h.rooms.map((r) => r.maxGuests || 0)) * zimmer >= personen;
+    // Hotels: die Zimmerzahl waechst mit der Gruppe (29.11.2026, zimmerZahlFuer in data/ziele.js)
+    return true;
   },
 
   /* Was die ganze Reise kostet - eine Rechnung für Karte, Regler, Agent

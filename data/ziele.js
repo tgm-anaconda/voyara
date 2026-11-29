@@ -265,10 +265,33 @@ function personenDerGruppe(g) {
   return (g.erwachsene || 0) + (g.kinder || 0) || g.personen || 0;
 }
 
+/* Hotels: so viele Zimmer, wie die Gruppe braucht (29.11.2026, Ben: "bei
+   Hotels immer ermoeglichen, dass man das so hochskalieren kann, wie man
+   will"). Gerechnet mit dem groessten Zimmer des Hauses; eine gewuenschte
+   Zimmerzahl gilt, wenn sie reicht. */
+function zimmerZahlFuer(item, g) {
+  const gewuenscht = Math.max(1, (g && g.zimmer) || 1);
+  if (!item || item.type === "apartment" || !(item.rooms || []).length) return gewuenscht;
+  const personen = personenDerGruppe(g);
+  const groesstes = Math.max(1, ...item.rooms.map((r) => r.maxGuests || 0));
+  return Math.max(gewuenscht, personen ? Math.ceil(personen / groesstes) : 1);
+}
+
+/* Ferienwohnungen: Grundpreis fuer die Plaetze, die die Wohnung frueher
+   hatte (grundPlaetze), jede weitere Person 15 % des Grundpreises pro
+   Nacht (29.11.2026, Ben: grosse Wohnungen duerfen kleine Gruppen nicht
+   teurer machen). Ohne grundPlaetze bleibt es beim Grundpreis. */
+const ZUSCHLAG_JE_PERSON = 0.15;
+function wohnungsZuschlag(item, basis, g) {
+  if (!item || item.type !== "apartment" || !item.grundPlaetze) return 0;
+  const mehr = Math.max(0, personenDerGruppe(g) - item.grundPlaetze);
+  return Math.round(basis * ZUSCHLAG_JE_PERSON) * mehr;
+}
+
 function zimmerFuerGruppe(item, g) {
   if (!item || item.type === "apartment" || !(item.rooms || []).length) return null;
   const personen = personenDerGruppe(g);
-  const zimmerZahl = Math.max(1, (g && g.zimmer) || 1);
+  const zimmerZahl = zimmerZahlFuer(item, g);
   const jeZimmer = personen ? Math.ceil(personen / zimmerZahl) : 1;
   if (g && g.zimmerTyp) {
     const gewaehlt = item.rooms.find((r) => r.name === g.zimmerTyp && (r.maxGuests || 0) >= jeZimmer);
@@ -288,9 +311,10 @@ function verpflegungDerGruppe(g) {
 
 function nachtpreisGruppe(item, monat, g = null) {
   const basis = preisImMonat(item, monat);
+  if (g && item && item.type === "apartment") return basis + wohnungsZuschlag(item, basis, g);
   if (!g || !item || item.type === "apartment" || !(item.rooms || []).length) return basis;
   const zimmer = zimmerFuerGruppe(item, g);
-  const zimmerZahl = Math.max(1, g.zimmer || 1);
+  const zimmerZahl = zimmerZahlFuer(item, g);
   const raum = (basis + (zimmer ? zimmer.priceDelta || 0 : 0)) * zimmerZahl;
   const vk = verpflegungDerGruppe(g);
   const board = vk ? (item.boards || []).find((b) => b.key === vk) : null;
@@ -306,10 +330,12 @@ function aufenthaltKosten(item, monat, g, naechte, wahl = {}) {
   const basis = preisImMonat(item, monat);
   if (!item || item.type === "apartment") {
     const reinigung = (item && item.cleaningFee) || 0;
-    return { zimmer: null, board: null, zimmerProNacht: basis, zimmerZahl: 1, verpflegungProPerson: 0,
-      personen: personenDerGruppe(g), proNacht: basis, unterkunft: basis * n, verpflegung: 0, reinigung, gesamt: basis * n + reinigung };
+    const zuschlag = wohnungsZuschlag(item, basis, g);
+    const nacht = basis + zuschlag;
+    return { zimmer: null, board: null, zimmerProNacht: nacht, zimmerZahl: 1, verpflegungProPerson: 0, zuschlagProNacht: zuschlag, grundpreis: basis,
+      personen: personenDerGruppe(g), proNacht: nacht, unterkunft: nacht * n, verpflegung: 0, reinigung, gesamt: nacht * n + reinigung };
   }
-  const zimmerZahl = Math.max(1, (g && g.zimmer) || 1);
+  const zimmerZahl = zimmerZahlFuer(item, g);
   const personen = Math.max(1, personenDerGruppe(g) || 2);
   const zimmer = wahl.zimmer || zimmerFuerGruppe(item, g) || (item.rooms || [])[0] || null;
   const vk = wahl.board || verpflegungDerGruppe(g);

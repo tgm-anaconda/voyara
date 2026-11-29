@@ -11,9 +11,9 @@ const SearchBox = (() => {
      Katalog Ferienwohnungen fuer 7 und 8 Personen hat. */
   const MAX_OHNE_ZIMMER = 8;
   const grenze = () => (activeType === "hotel" ? MAX_PER_ROOM : MAX_OHNE_ZIMMER);
-  // Insgesamt hoechstens 8 Reisende, auch ueber mehrere Hotelzimmer (28.11.2026, wie der Agent)
-  const MAX_GESAMT = 8;
-  const voll = () => rooms.reduce((n, r) => n + r.adults + r.children, 0) >= MAX_GESAMT;
+  /* Ohne Zimmer hoechstens 8 Reisende (die groessten Ferienwohnungen); Hotels
+     so viele, wie in die Zimmer passen (29.11.2026, Ben: Hotels hochskalieren). */
+  const voll = () => rooms.reduce((n, r) => n + r.adults + r.children, 0) >= (activeType === "hotel" ? MAX_ROOMS * MAX_PER_ROOM : MAX_OHNE_ZIMMER);
 
   let rooms = [{ adults: 2, children: 0, childAges: [] }];
   let mountEl = null;
@@ -139,7 +139,7 @@ const SearchBox = (() => {
       <div class="field">
         <label for="sbNaechte">Dauer</label>
         <select class="select" id="sbNaechte">
-          ${Array.from({ length: 27 }, (_, i) => i + 2).map((n) => `<option value="${n}" ${n === flexNaechte ? "selected" : ""}>${n} Nächte</option>`).join("")}
+          ${Array.from({ length: 42 }, (_, i) => i + 1).map((n) => `<option value="${n}" ${n === flexNaechte ? "selected" : ""}>${n} Nächte</option>`).join("")}
         </select>
       </div>`
       : `

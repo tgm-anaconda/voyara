@@ -850,8 +850,8 @@ const liesReisende = async (text, felder, urteil = "ja") => {
         ausstattung: ["pool", "kidsClub"], mindestbewertung: 4.5, maxStrand: 1 };
       const e = WK.engpass(pE);
       pruefe("Engpass nennt die Ausstattung", (e || {}).label, "die Ausstattungswünsche");
-      // 70 seit 26.11.2026 (Saisonsperre aus, vorher 47)
-      pruefe("Engpass: Zahl unveraendert von der Aufraeumung", (e || {}).haeuser, 70);
+      // 70 seit 26.11.2026 (Saisonsperre aus, vorher 47); 71 seit 29.11.2026 (Hotels nehmen fuer vier Personen auch zwei Zimmer)
+      pruefe("Engpass: Zahl unveraendert von der Aufraeumung", (e || {}).haeuser, 71);
     }
   }
 
@@ -3369,7 +3369,7 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     pruefe("F2: die Rueckfrage zur Verpflegung bleibt",
       versuch(() => WK.artRueckfrage({ artEgal: true, flug: true, verpflegung: "halb" }, {})?.grund), "verpflegung");
     pruefe("F2: keine Grenze 'Flug zu einer Ferienwohnung' mehr",
-      versuch(() => WK.GRENZEN.some((g) => /Ferienwohnung/.test(g.gilt))), false);
+      versuch(() => WK.GRENZEN.some((g) => /Flug/.test(g.gilt) && /Ferienwohnung/.test(g.gilt))), false);
     const wk = fs.readFileSync(alt && fs.existsSync(quelle + "werkzeugkasten.js") ? quelle + "werkzeugkasten.js" : B + "agent/werkzeugkasten.js", "utf8");
     pruefe("F2: die Kasse waehlt den Flug auch zur Wohnung",
       /if \(!item \|\| \(item\.type !== "hotel" && item\.type !== "apartment"\)\) return null;\n    const pf = \(kern\.lauf\.profil/.test(wk), true);

@@ -3977,6 +3977,21 @@ const Werkzeugkasten = {
       return { nyc: "newyork", malle: "mallorca", capetown: "kapstadt", lisbon: "lissabon", vienna: "wien" }[k] || (ZIEL_NACH_ID[k] ? k : z);
     };
     if (typeof a.ziel === "string") a.ziel = zielNorm(a.ziel);
+    /* Ein Ziel, das es im Katalog nicht gibt ("Bali"), fiel still weg
+       (29.11.2026). Jetzt sagt der Agent, dass Voyara es nicht hat, und
+       nennt, was es gibt. Laender und Gebiete ("Spanien", "Asien") loest
+       der Kern spaeter selbst auf; die bleiben stehen. */
+    if (typeof a.ziel === "string" && a.ziel.trim() && typeof ZIEL_NACH_ID !== "undefined" && !ZIEL_NACH_ID[a.ziel]) {
+      const wort = g(a.ziel).toLowerCase();
+      const gebiet = (Werkzeugkasten.GEBIETE || []).some((x) => (x.woerter || []).includes(wort));
+      const imText = typeof Werkzeugkasten.zieleAusText === "function" && Werkzeugkasten.zieleAusText(String([...(kern.lauf.gespraech || [])].reverse().find((n) => n.role === "user")?.content || ""), { locker: true }).length;
+      if (!gebiet && !imText) {
+        const namen = (typeof ZIELE !== "undefined" ? ZIELE : []).map((z) => z.name);
+        this.grenzeSagen(kern, "ziel", `${a.ziel.charAt(0).toUpperCase() + a.ziel.slice(1)} gibt es auf Voyara leider nicht. Unterkünfte gibt es in diesen ${namen.length} Regionen: ${namen.slice(0, -1).join(", ")} und ${namen[namen.length - 1]}.`);
+        kern.notieren("ziel_nicht_im_katalog", { wert: a.ziel });
+        delete a.ziel;
+      }
+    }
     for (const f of ["zieleAuswahl", "zieleAus"]) if (Array.isArray(a[f])) a[f] = a[f].map(zielNorm);
     // Flughafen: immer der Name, wie ihn die Seite fuehrt
     if (typeof Flug !== "undefined") {
@@ -3984,7 +3999,12 @@ const Werkzeugkasten = {
       if (typeof a.flugAb === "string" && a.flugAb.trim()) {
         const liste = [...new Set(a.flugAb.split(/\s*(?:,|\/|\boder\b|\bund\b)\s*/i).map(name).filter(Boolean))];
         const neu = liste.length ? liste.join(", ") : null;
-        if (neu !== a.flugAb) { melde("flugAb", a.flugAb, neu); if (neu) a.flugAb = neu; else delete a.flugAb; }
+        if (neu !== a.flugAb) {
+          melde("flugAb", a.flugAb, neu);
+          // Ein Flughafen, den es nicht gibt ("ab Bremen"): sagen statt still verwerfen (29.11.2026)
+          if (!neu) this.grenzeSagen(kern, "flugAb", `Ab ${a.flugAb} gibt es auf Voyara leider keine Flüge. Abfliegen kannst du ab ${this.ABFLUG_NAMEN.slice(0, -1).join(", ")} oder ${this.ABFLUG_NAMEN[this.ABFLUG_NAMEN.length - 1]}.`);
+          if (neu) a.flugAb = neu; else delete a.flugAb;
+        }
       }
       if (Array.isArray(a.flugAbAuswahl)) a.flugAbAuswahl = [...new Set(a.flugAbAuswahl.map((x) => name(x) || x))];
     }
@@ -4132,11 +4152,39 @@ const Werkzeugkasten = {
   /* Hoechstens 8 Reisende (28.11.2026, Ben): mehr bildet der Katalog nicht
      vernuenftig ab. Der Agent sagt es und fragt neu, statt mit einer Zahl zu
      suchen, fuer die es keine Unterkunft gibt. */
-  MAX_REISENDE: 8,
+  /* WAS DIE SEITE KANN - an einer Stelle (29.11.2026, Ben: "der Agent muss
+     wissen, was er nicht kann, und das bewusst ausgeben"). Liegt ein Wert
+     ausserhalb, versucht der Agent es nicht, sondern sagt es. Dieselben
+     Zahlen stehen in der Suchmaske und in der Filterspalte; der Grenztest
+     (agent/grenzen-test.cjs) prueft beides gegeneinander. */
+  SEITE: {
+    naechteMax: 42,                    // Dauer: 1 bis 42 Naechte (flexibel und mit festen Daten)
+    anzahl: [2, 6],                    // Vorschlaege
+    strandStufen: [0.2, 1, 5],         // km: direkt am Strand, bis 1 km, bis 5 km
+    bewertungStufen: [3.5, 4, 4.5],    // Filterspalte
+    kinderAlterMax: 17,
+    zimmerMax: 4, jeZimmerMax: 6,
+  },
+  // Ein Satz, den der Kern im naechsten Zug sicher sagt (ueber die Annahme-Saetze)
+  grenzeSagen(kern, thema, text) {
+    (kern.lauf.annahmeOffen ||= []).push({ thema, eigenesTun: true, felder: {}, text });
+    kern.notieren("grenze_gesagt", { thema, text: text.slice(0, 120) });
+  },
+
+  MAX_REISENDE: 8,          // Ferienwohnungen (die groessten haben 8 Plaetze)
+  MAX_REISENDE_HOTEL: 24,   // Hotels: 4 Zimmer zu je 6 in der Suchmaske (29.11.2026)
   gruppeBegrenzen(kern) {
     const l = kern.lauf, p = l.profil || {};
     const n = p.erwachsene != null ? (p.erwachsene || 0) + (p.kinder || 0) : (p.personen || 0);
     if (n <= this.MAX_REISENDE) return;
+    /* 9 bis 24: nur Hotels. Steht die Art schon auf Hotel, ist alles gut;
+       sonst fragt der Agent, ob er nur Hotels suchen soll. */
+    if (n <= this.MAX_REISENDE_HOTEL) {
+      if (p.typ === "hotel" && !p.artEgal) return;
+      l.nurHotelsFrage = { zahl: n, zug: l.zugSeit };
+      kern.notieren("gruppe_nur_hotels", { zahl: n });
+      return;
+    }
     l.gruppeZuGross = { zahl: n, zug: l.zugSeit };
     for (const f of ["personen", "erwachsene", "kinder", "kinderAlter"]) { delete p[f]; if (p.vonPerson) delete p.vonPerson[f]; }
     if (l.besprochen) l.besprochen.reisende = false;
@@ -5720,6 +5768,11 @@ const Werkzeugkasten = {
           delete a.naechte;
         }
       }
+      if (a.naechte != null && +a.naechte > Werkzeugkasten.SEITE.naechteMax) {
+        Werkzeugkasten.grenzeSagen(kern, "dauer", `Auf Voyara kann ich höchstens ${Werkzeugkasten.SEITE.naechteMax} Nächte am Stück suchen, ${a.naechte} gehen leider nicht.`);
+        kern.notieren("naechte_verworfen", { naechte: a.naechte, grund: "ueber_seitengrenze" });
+        delete a.naechte;
+      }
       setze("naechte", a.naechte);
       /* Wer die Zahl der Reisenden lesen darf (09.11.2026)
          ==================================================================
@@ -6082,7 +6135,27 @@ const Werkzeugkasten = {
       }
       setze("maxPreis", a.maxPreis); setze("budgetGesamt", a.budgetGesamt);
       if (a.maxPreis || a.budgetGesamt) p.preisEgal = false;
-      if (a.maxStrandMeter != null) setze("maxStrand", Math.round(a.maxStrandMeter) / 1000);
+      if (a.maxStrandMeter != null) {
+        /* Die Filterspalte kennt nur diese Stufen (29.11.2026). Gezaehlt und
+           gefiltert wird mit derselben Stufe, und der Agent sagt, welche. */
+        const km = Math.round(a.maxStrandMeter) / 1000, stufen = Werkzeugkasten.SEITE.strandStufen;
+        const stufe = stufen.find((x) => x >= km - 1e-9);
+        const wort = (x) => (x === 0.2 ? "direkt am Strand (bis 200 m)" : `bis ${String(x).replace(".", ",")} km`);
+        if (stufe == null) Werkzeugkasten.grenzeSagen(kern, "wuensche", `Strandnähe kann ich auf der Seite höchstens als "bis 5 km" einstellen. Bei ${String(km).replace(".", ",")} km lasse ich den Filter weg.`);
+        else {
+          if (Math.abs(stufe - km) > 1e-9) Werkzeugkasten.grenzeSagen(kern, "wuensche", `Strandnähe kann ich auf der Seite nur als "direkt am Strand", "bis 1 km" oder "bis 5 km" einstellen. Ich nehme ${wort(stufe)}.`);
+          setze("maxStrand", stufe);
+        }
+      }
+      if (a.mindestbewertung != null) {
+        const stufen = Werkzeugkasten.SEITE.bewertungStufen;
+        if (!stufen.includes(+a.mindestbewertung)) {
+          const unter = stufen.filter((x) => x <= +a.mindestbewertung).pop();
+          const z = (x) => String(x.toFixed(1)).replace(".", ",");
+          if (unter == null) { Werkzeugkasten.grenzeSagen(kern, "wuensche", `Die Bewertung kann ich auf der Seite erst ab ${z(stufen[0])} einstellen. Ich lasse den Filter weg.`); delete a.mindestbewertung; }
+          else { Werkzeugkasten.grenzeSagen(kern, "wuensche", `Die Bewertung kann ich auf der Seite nur ab ${stufen.map(z).join(", ab ")} einstellen. Ich nehme ab ${z(unter)}.`); a.mindestbewertung = unter; }
+        }
+      }
       setze("mindestbewertung", a.mindestbewertung); setze("mindestSterne", a.mindestSterne);
       // Der Anreisetag nur, wenn die Person einen Tag genannt hat - das
       // Modell setzte sonst schon beim "Zur Buchung" den 12. ein
@@ -6594,7 +6667,9 @@ const Werkzeugkasten = {
         delete a.anzahlVorschlaege;
       }
       if (a.anzahlVorschlaege != null) {
-        const n = Math.max(2, Math.min(6, a.anzahlVorschlaege));
+        const [amin, amax] = Werkzeugkasten.SEITE.anzahl;
+        const n = Math.max(amin, Math.min(amax, a.anzahlVorschlaege));
+        if (n !== a.anzahlVorschlaege) Werkzeugkasten.grenzeSagen(kern, "anzahl", `Ich stelle dir ${amin} bis ${amax} Häuser zusammen, ${a.anzahlVorschlaege} gehen nicht. Ich nehme ${n}.`);
         if (n !== p.anzahlVorschlaege) { setze("anzahlVorschlaege", n); kern.notieren("anzahl_vorschlaege", { anzahl: n }); }
       }
       if (a.beratung) { setze("beratung", a.beratung); kern.notieren("beratung", { wahl: a.beratung }); }
@@ -7469,6 +7544,15 @@ const Werkzeugkasten = {
           return this.werkzeuge.suchen.call(this, a, kern, 1);
         }
         kern.notieren("maske_abweichung", { soll: maskeText(), ist: location.search });
+        /* Nie still weitersuchen (29.11.2026, Ben): Liess sich die Maske auch
+           im zweiten Anlauf nicht einstellen, sagt der Agent, was nicht ging,
+           statt mit einem anderen Stand weiterzuzaehlen. */
+        const q = new URLSearchParams(location.search), was = [];
+        if (+(q.get("adults") || 2) !== +p.erwachsene || +(q.get("children") || 0) !== +(p.kinder || 0)) was.push(`die Reisenden (${p.erwachsene} Erwachsene${p.kinder ? `, ${p.kinder} ${p.kinder === 1 ? "Kind" : "Kinder"}` : ""})`);
+        if (fest && (q.get("from") !== zeitraum.von || q.get("to") !== zeitraum.bis)) was.push("die Reisedaten");
+        if (!fest && flex && (q.get("monat") !== flex.monat || +q.get("nights") !== +flex.naechte)) was.push("Monat und Dauer");
+        Werkzeugkasten.grenzeSagen(kern, "suche", `Ich konnte ${was.length ? was.join(" und ") : "nicht alles"} in der Suchmaske nicht wie besprochen einstellen, die Trefferliste weicht deshalb ab. Sag mir gern, ob ich etwas anpassen soll.`);
+        kern.lauf.maskeAbweichungGesagt = kern.lauf.zugSeit;
       }
       kern.sperreAn();
       kern.phase("Stellt die Filter ein");
@@ -11043,7 +11127,7 @@ const Werkzeugkasten = {
       // Die Zahl muss auch die richtige Sache sein (sonst fragt der Kern Unsinn: "wir sind 20 Leute" -> 20 Grad?)
       if (f === "mindestGrad" && /leute|person|erwachsen|kind|n(ä|ae)cht|€|euro|jahre|zimmer/i.test(text)) continue;
       if ((f === "maxPreis" || f === "budgetGesamt") && this.betragAusText(text) !== w) continue;
-      if (f === "naechte" && (!(w >= 1 && w <= 60) || (!/n(ä|ae)cht|tag|woche/i.test(text) && !(/^\s*\d+\s*$/.test(text) && [l.gefragt, l.gefragtVorher].includes("dauer"))))) continue;
+      if (f === "naechte" && (!(w >= 1 && w <= this.SEITE.naechteMax) || (!/n(ä|ae)cht|tag|woche/i.test(text) && !(/^\s*\d+\s*$/.test(text) && [l.gefragt, l.gefragtVorher].includes("dauer"))))) continue;
       if (f === "maxPreis" && !(w >= 10 && w <= 5000)) continue;
       this.merkeVerworfen(kern, f, w);
       kern.notieren("netz_verworfen", { feld: f, wert: w });
@@ -11117,7 +11201,7 @@ const Werkzeugkasten = {
   },
 
   bestaetigungRueckfrage(p, lauf) {
-    if (!p || !lauf || !(lauf.verworfenWert || lauf.zielKonflikt || lauf.leseKonflikt || lauf.grundlageFrage || lauf.reisendeFrage || lauf.kandidatFrage || lauf.gruppeZuGross || lauf.flugWunschKern || lauf.haustierKern || (lauf.ausschlussKern || []).length)) return null;
+    if (!p || !lauf || !(lauf.verworfenWert || lauf.zielKonflikt || lauf.leseKonflikt || lauf.grundlageFrage || lauf.reisendeFrage || lauf.kandidatFrage || lauf.gruppeZuGross || lauf.nurHotelsFrage || lauf.flugWunschKern || lauf.haustierKern || (lauf.ausschlussKern || []).length)) return null;
     const jetzt = lauf.zugSeit || lauf.runde || true;
     const frisch = (f) => lauf.verworfenWert?.[f] != null && (lauf.verworfenZug || {})[f] === jetzt;
     const schonGefragt = (schl) => !!(lauf.bestaetigtGefragt || {})[schl];
@@ -11180,7 +11264,14 @@ const Werkzeugkasten = {
     const gz = lauf.gruppeZuGross;
     if (gz && gz.zug === lauf.zugSeit && !schonGefragt(`gruppe:${gz.zahl}`)) {
       return { grund: "gruppe_zu_gross", schluessel: `gruppe:${gz.zahl}`, thema: "reisende",
-        satz: `Über Voyara kann ich Unterkünfte für höchstens ${this.MAX_REISENDE} Personen suchen, ihr wärt ${gz.zahl}. Für wie viele Personen soll ich suchen?`, chips: [] };
+        satz: `Über Voyara kann ich für höchstens ${this.MAX_REISENDE_HOTEL} Personen suchen (Hotels mit mehreren Zimmern, Ferienwohnungen bis ${this.MAX_REISENDE} Personen), ihr wärt ${gz.zahl}. Für wie viele Personen soll ich suchen?`, chips: [] };
+    }
+    const nh = lauf.nurHotelsFrage;
+    if (nh && nh.zug === lauf.zugSeit && !schonGefragt(`nurhotels:${nh.zahl}`)) {
+      const JA_H = "Ja, nur Hotels", NEIN_H = "Nein, weniger Personen";
+      return { grund: "bestaetigen", schluessel: `nurhotels:${nh.zahl}`, thema: "art",
+        satz: `Ferienwohnungen gibt es auf Voyara nur bis ${this.MAX_REISENDE} Personen. Für ${nh.zahl} Personen kann ich Hotels mit mehreren Zimmern suchen. Soll ich nur nach Hotels suchen?`,
+        chips: [JA_H, NEIN_H], wirkung: { [JA_H]: { typ: "hotel", artGenannt: true, artEgal: false }, [NEIN_H]: { personen: null, erwachsene: null, kinder: null, kinderAlter: null } } };
     }
     const kf = lauf.kandidatFrage;
     if (kf && kf.zug === lauf.zugSeit) {
@@ -11242,6 +11333,11 @@ const Werkzeugkasten = {
       const v = lauf.verworfenWert;
       const e = frisch("erwachsene") ? Number(v.erwachsene) : (p.erwachsene ?? null);
       const k = frisch("kinder") ? Number(v.kinder) : (p.kinder ?? 0);
+      // Mehr, als die Seite kann: nicht bestaetigen lassen, sondern die Grenze sagen (29.11.2026)
+      if (Number.isInteger(e) && Number.isInteger(k) && e + k > this.MAX_REISENDE_HOTEL && !schonGefragt(`gruppe:${e + k}`)) {
+        return { grund: "gruppe_zu_gross", schluessel: `gruppe:${e + k}`, thema: "reisende",
+          satz: `Über Voyara kann ich für höchstens ${this.MAX_REISENDE_HOTEL} Personen suchen (Hotels mit mehreren Zimmern, Ferienwohnungen bis ${this.MAX_REISENDE} Personen), ihr wärt ${e + k}. Für wie viele Personen soll ich suchen?`, chips: [] };
+      }
       if (Number.isInteger(e) && e >= 1 && e <= 99 && Number.isInteger(k) && k >= 0 && k <= 12
         && !(e === p.erwachsene && k === (p.kinder ?? 0))) {
         const r = bau(`reisende:${e}+${k}`, `Ihr seid ${e} ${e === 1 ? "Erwachsener" : "Erwachsene"} und ${k === 0 ? "keine Kinder" : k === 1 ? "ein Kind" : `${k} Kinder`}`,
@@ -15088,6 +15184,21 @@ const Werkzeugkasten = {
     { wenn: () => true,
       gilt: "Zeitraum ueber mehrere Monate suchen",
       satz: "Die Suche kennt entweder feste Daten oder einen Monat. Eine Spanne ueber mehrere Monate kann ich nicht eingeben - ich kann die Monate aber nacheinander durchgehen und vergleichen." },
+    { wenn: () => true,
+      gilt: "Mehr als 8 Personen in einer Ferienwohnung, mehr als 24 Personen insgesamt",
+      satz: "Ferienwohnungen gibt es auf Voyara bis 8 Personen. Hotels kann ich mit bis zu 4 Zimmern suchen, also fuer hoechstens 24 Personen." },
+    { wenn: () => true,
+      gilt: "Mehr als 42 Naechte am Stueck",
+      satz: "Auf Voyara kann ich hoechstens 42 Naechte am Stueck suchen." },
+    { wenn: () => true,
+      gilt: "Andere Stufen bei Bewertung oder Strandnaehe als die der Filterspalte",
+      satz: "Die Bewertung kann ich ab 3,5, ab 4,0 oder ab 4,5 einstellen, die Strandnaehe als direkt am Strand, bis 1 km oder bis 5 km." },
+    { wenn: () => true,
+      gilt: "Mehr als 6 oder weniger als 2 Vorschlaege auf einmal",
+      satz: "Ich stelle dir 2 bis 6 Haeuser zusammen." },
+    { wenn: () => true,
+      gilt: "Reiseziele ausserhalb der 18 Regionen des Katalogs, Abflughaefen ausserhalb der Liste",
+      satz: "Voyara hat Unterkuenfte in 18 Regionen und Fluege ab den Flughaefen der Liste. Was nicht dabei ist, kann ich nicht suchen - ich nenne dir gern, was es gibt." },
     { wenn: () => true,
       gilt: "Preise verhandeln, Gutscheine einloesen, Sonderwuensche an das Haus melden",
       satz: "Das gibt es auf Voyara nicht. Buchbar ist genau das, was in der Kasse steht." },
