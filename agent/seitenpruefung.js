@@ -90,7 +90,9 @@ const Seitenpruefung = {
     const ziele = this.angehakt(".js-ziel");
     const preis = document.getElementById("fPrice");
     const strand = this.angehakt(".js-beach")[0];
-    const note = this.angehakt(".js-rating")[0];
+    // Seit 02.12.2026 ein Regler (#fRating, Zehntelschritte) statt Stufenknoepfen
+    const regler = document.querySelector('#fRating[type="range"]');
+    const note = regler ? regler.value : this.angehakt(".js-rating")[0];
     const sterne = this.angehakt(".js-star").map(Number);
     const typ = typeof state !== "undefined" ? (state.typ ?? state.type) : null;
     return {
@@ -126,7 +128,7 @@ const Seitenpruefung = {
     for (const a of soll.ausstattung || []) if (!document.querySelector(`.js-amen[value="${a}"]`)) fehlend.push(`Ausstattung ${a}`);
     for (const v of soll.verpflegung || []) if (!document.querySelector(`.js-board[value="${v}"]`)) fehlend.push(`Verpflegung ${v}`);
     for (const st of soll.sterne || []) if (!document.querySelector(`.js-star[value="${st}"]`)) fehlend.push(`${st} Sterne`);
-    if (soll.mindestbewertung && !document.querySelector(`.js-rating[value="${soll.mindestbewertung}"]`)) fehlend.push("Bewertung");
+    if (soll.mindestbewertung && !document.querySelector('#fRating[type="range"]') && !document.querySelector(`.js-rating[value="${soll.mindestbewertung}"]`)) fehlend.push("Bewertung");
     if (soll.maxStrand != null && !document.querySelector(`.js-beach[value="${soll.maxStrand}"]`)) fehlend.push("Strandnähe");
     if (fehlend.length) this.befund(g, "Die Spalte hat für diese Wünsche kein Bedienelement", { fehlend });
     else this.bestanden();

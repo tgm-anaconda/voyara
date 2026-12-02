@@ -863,6 +863,24 @@ const Kern = {
       this.lauf.flugGesagt = gesagt;
       this.lauf.flugKasse = { mit: !!p.flug, ab: Flug.codeText(p.flugAb) };
     }
+    /* Klasse und Koffer aus dem Gespraech auch (02.12.2026, Flug-Lauf:
+       "Business, mit Koffer" gesagt, die Kasse stand auf Economy, Handgepaeck).
+       Wie beim Flughafen nur, wenn es im Gespraech neu gesagt wurde - was die
+       Person danach in der Kasse umstellt, bleibt. */
+    {
+      const sigK = JSON.stringify([p.flugKlasse || null, p.flugKoffer ?? null]);
+      if (this.lauf.flugExtrasGesagt !== sigK) {
+        this.lauf.flugExtrasGesagt = sigK;
+        const istK = Flug.get(), neu = {};
+        if (p.flugKlasse && istK.klasse !== p.flugKlasse) neu.klasse = p.flugKlasse;
+        if (p.flugKoffer != null && !!istK.koffer !== !!p.flugKoffer) neu.koffer = !!p.flugKoffer;
+        if (Object.keys(neu).length) {
+          Flug.set(neu);
+          try { if (typeof Kasse !== "undefined" && Kasse.zeichnen) Kasse.zeichnen(); } catch { /* egal */ }
+          this.notieren("flug_extras_in_kasse", neu);
+        }
+      }
+    }
     const w = this.lauf.flugKasse, ist = Flug.get();
     if (!w || (ist.mit === w.mit && (!w.mit || ist.ab === w.ab))) return;
     Flug.set(w.mit ? { mit: true, ab: w.ab, flugId: ist.ab === w.ab ? ist.flugId : null } : { mit: false, flugId: null });
@@ -886,6 +904,33 @@ const Kern = {
     this.notieren("flug_selbst_geaendert", werte);
     this.standAnzeigen?.();
     this.sichern();
+  },
+
+  /* Selbst in die Kasse gegangen (02.12.2026, Ben: "wenn man proaktiv
+     buchen geklickt hat und dann auf der Flugseite war, dass der Agent das
+     nicht direkt gecheckt hat und nicht aktiv nachgefragt hat"). Kommt die
+     Person ohne den Agenten in die Kasse, bietet er einmal je Haus an, die
+     Buchung vorzubereiten - dieselbe Frage und dieselben Knoepfe wie beim
+     Flugfenster (flugUebernahmeFragen), damit die Antwort gleich behandelt
+     wird. */
+  kasseAngebot() {
+    const l = this.lauf;
+    if (!l || this.laeuft || l.ausstehend || l.flugUebernahme || l.flugWartet || this.istAngehalten?.()) return false;
+    if (STELLSCHRAUBEN.flugUebernahme === false || typeof Kasse === "undefined") return false;
+    const id = Kasse.stand()?.id || null;
+    if (!id || l.kasseAngebotFuer === id) return false;
+    l.kasseAngebotFuer = id;
+    const name = (typeof getItemById === "function" ? getItemById(id)?.name : null) || "die Unterkunft";
+    const mitFlug = typeof Flug !== "undefined" && Flug.get().mit && Kasse.stand()?.flugMoeglich !== false;
+    l.flugUebernahme = "offen";
+    this.sagenUndMerken(`Du bist jetzt in der Buchung für ${name}. ${mitFlug ? "Soll ich den Flug für dich heraussuchen und die Buchung vorbereiten?" : "Soll ich die Buchung für dich vorbereiten?"} Du kannst es auch selbst ausfüllen.`);
+    l.chips = ["Ja, übernimm das", "Nein, ich mache das selbst"];
+    l.chipWirkung = null; l.chipThema = null;
+    AgentPanel.setSuggestions(l.chips);
+    AgentPanel.oeffnen?.();
+    this.notieren("kasse_angebot", { haus: id, flug: mitFlug, freigabe: this.freigabe() });
+    this.sichern();
+    return true;
   },
 
   seitenstandUebernehmen() {
@@ -1148,7 +1193,10 @@ const Kern = {
       }
     }
 
+    const vomAgenten = !!this.lauf.ausstehend;
     this.seitenstandUebernehmen();
+    // Nur beim Laden der Kasse und nur, wenn die Person selbst hingegangen ist (02.12.2026)
+    if (!vomAgenten && typeof Werkzeuge !== "undefined" && Werkzeuge.seite() === "checkout") setTimeout(() => { try { this.kasseAngebot(); } catch { /* egal */ } }, 700);
 
     const erstoeffnung = STELLSCHRAUBEN.freigabeFrage === "erstoeffnung";
     if (!this.lauf.verlauf.length && (!erstoeffnung || this.lauf.freigabeGewaehlt)) this.begruessen();
@@ -5355,7 +5403,8 @@ const Kern = {
     const roh = String(t || "").trim();
     if (this.lauf.flugUebernahme === "offen") {
       this.lauf.flugUebernahme = "beantwortet";
-      if (/^(ja|gern|jo|jep|klar|ok|okay)\b.*(ü|ue)bernimm|^(ü|ue)bernimm|^mach (du )?(das|es)/i.test(roh) || Werkzeugkasten.abschlussJa(roh)) {
+      // Ein klarer Auftrag ("such einen Flug fuer mich") gilt auch als Ja (02.12.2026)
+      if (/^(ja|gern|jo|jep|klar|ok|okay)\b.*(ü|ue)bernimm|^(ü|ue)bernimm|^mach (du )?(das|es)/i.test(roh) || Werkzeugkasten.abschlussJa(roh) || this.KASSE_AUFTRAG.test(roh)) {
         this.notieren("flug_uebernahme_antwort", { ja: true });
         this.kasseUebernehmen("flug_uebernahme");
         return false;

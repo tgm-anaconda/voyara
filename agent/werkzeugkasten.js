@@ -4161,7 +4161,7 @@ const Werkzeugkasten = {
     naechteMax: 42,                    // Dauer: 1 bis 42 Naechte (flexibel und mit festen Daten)
     anzahl: [2, 6],                    // Vorschlaege
     strandStufen: [0.2, 1, 5],         // km: direkt am Strand, bis 1 km, bis 5 km
-    bewertungStufen: [3.5, 4, 4.5],    // Filterspalte
+    bewertungStufen: null,             // seit 02.12.2026 Regler: jede Note mit einer Nachkommastelle
     kinderAlterMax: 17,
     zimmerMax: 4, jeZimmerMax: 6,
   },
@@ -6149,7 +6149,8 @@ const Werkzeugkasten = {
       }
       if (a.mindestbewertung != null) {
         const stufen = Werkzeugkasten.SEITE.bewertungStufen;
-        if (!stufen.includes(+a.mindestbewertung)) {
+        if (!stufen) a.mindestbewertung = Math.round(+a.mindestbewertung * 10) / 10;   // Regler: eine Nachkommastelle
+        else if (!stufen.includes(+a.mindestbewertung)) {
           const unter = stufen.filter((x) => x <= +a.mindestbewertung).pop();
           const z = (x) => String(x.toFixed(1)).replace(".", ",");
           if (unter == null) { Werkzeugkasten.grenzeSagen(kern, "wuensche", `Die Bewertung kann ich auf der Seite erst ab ${z(stufen[0])} einstellen. Ich lasse den Filter weg.`); delete a.mindestbewertung; }
@@ -15191,8 +15192,8 @@ const Werkzeugkasten = {
       gilt: "Mehr als 42 Naechte am Stueck",
       satz: "Auf Voyara kann ich hoechstens 42 Naechte am Stueck suchen." },
     { wenn: () => true,
-      gilt: "Andere Stufen bei Bewertung oder Strandnaehe als die der Filterspalte",
-      satz: "Die Bewertung kann ich ab 3,5, ab 4,0 oder ab 4,5 einstellen, die Strandnaehe als direkt am Strand, bis 1 km oder bis 5 km." },
+      gilt: "Andere Stufen bei der Strandnaehe als die der Filterspalte",
+      satz: "Die Strandnaehe kann ich als direkt am Strand, bis 1 km oder bis 5 km einstellen. Die Bewertung geht ab jeder Note mit einer Nachkommastelle, z.B. ab 4,2." },
     { wenn: () => true,
       gilt: "Mehr als 6 oder weniger als 2 Vorschlaege auf einmal",
       satz: "Ich stelle dir 2 bis 6 Haeuser zusammen." },

@@ -411,6 +411,11 @@ const Werkzeuge = {
     await abwaehlen(".js-amen", wunsch.ausstattung, (v) => AMENITY_LABELS?.[v] || v);
     await abwaehlen(".js-board", wunsch.verpflegung, (v) => BOARD_LABELS?.[v] || v);
     // Einzelauswahl: Steht etwas, das nicht mehr gewollt ist, zurueck auf "Alle"
+    // Bewertung ist seit dem 02.12.2026 ein Regler: nicht mehr gewollt -> ganz nach links
+    {
+      const r = this.finde("#fRating", panel);
+      if (r && !wunsch.mindestbewertung && Number(r.value) > 0 && await Zeiger.setzeWert(r, "0", { hinweis: "Bewertung: alle" })) abgewaehlt.push("Bewertung");
+    }
     for (const [sel, gewollt, alle, name] of [[".js-rating", wunsch.mindestbewertung, "0", "Bewertung"],
       [".js-beach", wunsch.maxStrand, "", "Strandnähe"]]) {
       const an = panel.querySelector(`${sel}:checked`);
@@ -493,9 +498,16 @@ const Werkzeuge = {
     }
 
     if (wunsch.mindestbewertung) {
-      const el = this.finde(`.js-rating[value="${wunsch.mindestbewertung}"]`, panel);
-      if (el && !el.checked && await this.klickeFilterZeile(el, "Bewertung")) {
-        gesetzt.push(`Bewertung ab ${String(wunsch.mindestbewertung).replace(".", ",")}`);
+      const soll = Math.round(Number(wunsch.mindestbewertung) * 10) / 10;
+      const regler = this.finde("#fRating", panel);
+      if (regler) {
+        if (Math.abs(Number(regler.value) - soll) < 0.05) { /* steht schon */ }
+        else if (await Zeiger.setzeWert(regler, String(soll), { hinweis: "Bewertung" }) && Math.abs(Number(regler.value) - soll) < 0.05) gesetzt.push(`Bewertung ab ${soll.toFixed(1).replace(".", ",")}`);
+        else nichtGesetzt.push(`Bewertung ab ${soll.toFixed(1).replace(".", ",")}`);
+      } else {
+        const el = this.finde(`.js-rating[value="${wunsch.mindestbewertung}"]`, panel);
+        if (el && !el.checked && await this.klickeFilterZeile(el, "Bewertung")) gesetzt.push(`Bewertung ab ${String(wunsch.mindestbewertung).replace(".", ",")}`);
+        else if (!el) nichtGesetzt.push(`Bewertung ab ${String(wunsch.mindestbewertung).replace(".", ",")}`);
       }
     }
 

@@ -32,8 +32,8 @@ pruefe("Maske: Personen ohne Zimmer = Ferienwohnung", +(sb.match(/MAX_OHNE_ZIMME
 pruefe("Hotels: Zimmer x Personen = Obergrenze des Agenten", S.zimmerMax * S.jeZimmerMax, WK.MAX_REISENDE_HOTEL);
 pruefe("Maske: Dauer bis zur Obergrenze", +(sb.match(/Array\.from\(\{ length: (\d+) \}, \(_, i\) => i \+ 1\)\.map\(\(n\) => `<option value="\$\{n\}" \$\{n === flexNaechte/) || [])[1], S.naechteMax);
 pruefe("Maske: Kinderalter bis", +(sb.match(/Array\.from\(\{ length: (\d+) \}, \(_, a\) => `<option value="\$\{a\}"/) || [])[1] - 1, S.kinderAlterMax);
-const rating = [...(rs.match(/\{ v: \d\.\d, l: "[^"]*ab \d,\d" \}/g) || [])].map((x) => +x.match(/v: (\d\.\d)/)[1]);
-pruefe("Filter: Bewertungsstufen", [...new Set(rating)].sort(), S.bewertungStufen.slice().sort());
+// Seit dem 02.12.2026 ein Regler (jede Note mit einer Nachkommastelle) statt drei Stufen
+pruefe("Filter: Bewertung als Regler mit Zehntelschritten", [/id="fRating" min="0" max="5" step="0\.1"/.test(rs), S.bewertungStufen], [true, null]);
 const strand = [...new Set([...(rs.match(/\{ v: (0\.2|1|5), l: "(Direkt am Strand|Bis 1 km|Bis 5 km)" \}/g) || [])].map((x) => +x.match(/v: ([\d.]+)/)[1]))].sort((a, b) => a - b);
 pruefe("Filter: Strandstufen", strand, S.strandStufen);
 const inv = fs.readFileSync(B + "data/inventory.js", "utf8");
@@ -67,7 +67,8 @@ const G = { monat: 5, naechte: 7, vonPerson: { monat: true, naechte: true } };
     ["Strand 500 m", "wuensche", "höchstens 500 m zum Strand", { maxStrandMeter: 500 }, {}, "maxStrand", 1, /Ich nehme bis 1 km/],
     ["Strand 8 km", "wuensche", "bis 8 km zum Strand", { maxStrandMeter: 8000 }, {}, "maxStrand", null, /lasse ich den Filter weg/],
     ["Bewertung 4,5", "wuensche", "ab 4,5", { mindestbewertung: 4.5 }, {}, "mindestbewertung", 4.5, null],
-    ["Bewertung 4,2", "wuensche", "ab 4,2", { mindestbewertung: 4.2 }, {}, "mindestbewertung", 4, /Ich nehme ab 4,0/],
+    ["Bewertung 4,2", "wuensche", "ab 4,2", { mindestbewertung: 4.2 }, {}, "mindestbewertung", 4.2, null],
+    ["Bewertung 4,25", "wuensche", "ab 4,25", { mindestbewertung: 4.25 }, {}, "mindestbewertung", 4.3, null],
     ["Flughafen Hamburg", "flugAb", "ab Hamburg", { flugAb: "Hamburg" }, { ...G, flug: true }, "flugAb", "Hamburg", null],
     ["Flughafen Bremen", "flugAb", "ab Bremen", { flugAb: "Bremen" }, { ...G, flug: true }, "flugAb", null, /Ab Bremen gibt es auf Voyara leider keine Flüge/],
     ["Ziel Kreta", "ziel", "nach Kreta", { ziel: "kreta" }, G, "zielId", "kreta", null],

@@ -57,8 +57,9 @@ const BANK = [
   { b: "zeit", du: "Ende Oktober", soll: { monat: 10 } },
   { b: "zeit", du: "Anfang Juli", soll: { monat: 7 } },
   { b: "zeit", du: "in den Herbstferien", soll: { monat: 10 } },
-  { b: "zeit", du: "nächsten Monat", soll: { monat: 12 } },
-  { b: "zeit", du: "in zwei Monaten", soll: { monat: 1 } },
+  // Relativ zum heutigen Datum (02.12.2026: vorher fest 12 und 1, galt nur im November)
+  { b: "zeit", du: "nächsten Monat", soll: { monat: ((new Date().getMonth() + 1) % 12) + 1 } },
+  { b: "zeit", du: "in zwei Monaten", soll: { monat: ((new Date().getMonth() + 2) % 12) + 1 } },
   { b: "zeit", du: "am Valentinstag", soll: { monat: 2, anreise: "2027-02-14" } },
   { b: "zeit", du: "zum Nikolaus", soll: { monat: 12 } },
   // --- Anreisetag (Monat steht, Tagesfrage offen) ---

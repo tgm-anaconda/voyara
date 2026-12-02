@@ -491,9 +491,14 @@ function renderFilters() {
         }).join(""));
     }
 
+    /* Ein Regler statt drei Stufen (02.12.2026, Ben, Vorschlag A): jede
+       Note mit einer Nachkommastelle, z.B. "ab 4,2". Ganz links heisst
+       "alle Bewertungen". */
+    const bewText = (v) => (v > 0 ? `ab <strong id="fRatingOut">${v.toFixed(1).replace(".", ",")}</strong>` : `<strong id="fRatingOut">alle Bewertungen</strong>`);
     html += group("Gästebewertung",
-      [{ v: 4.5, l: "Hervorragend ab 4,5" }, { v: 4.0, l: "Sehr gut ab 4,0" }, { v: 3.5, l: "Gut ab 3,5" }, { v: 0, l: "Alle Bewertungen" }]
-        .map((o) => radioRow("fRating", "js-rating", o.v, o.l, zaehleFuer("bewertung", (h) => h.rating >= o.v), state.minRating === o.v)).join(""));
+      `<div class="range-row"><span>0</span><input type="range" id="fRating" min="0" max="5" step="0.1" value="${state.minRating || 0}" /><span>5</span></div>
+       <div style="font-size:.84rem;color:var(--ink-500);margin-top:6px"><span id="fRatingText">${bewText(state.minRating || 0)}</span>
+       <span style="display:block;margin-top:2px"><span id="fRatingZahl">${zaehleFuer("bewertung", (h) => h.rating >= (state.minRating || 0))}</span> Unterkünfte</span></div>`);
 
     /* WLAN inklusive.
        ----------------------------------------------------------------
@@ -572,6 +577,14 @@ function renderFilters() {
   html += `<div class="filter-group filter-reset"><button type="button" class="btn btn-ghost btn-sm btn-block" id="fReset">Filter zurücksetzen</button></div>`;
   panel.innerHTML = html;
 
+  const bew = panel.querySelector("#fRating");
+  if (bew) {
+    const bewTextSetzen = () => {
+      const v = Math.round(+bew.value * 10) / 10;
+      panel.querySelector("#fRatingText").innerHTML = v > 0 ? `ab <strong id="fRatingOut">${v.toFixed(1).replace(".", ",")}</strong>` : `<strong id="fRatingOut">alle Bewertungen</strong>`;
+    };
+    bew.addEventListener("input", () => { state.minRating = Math.round(+bew.value * 10) / 10; bewTextSetzen(); filterMerken(); renderResults(); });
+  }
   const price = panel.querySelector("#fPrice");
   price.addEventListener("input", () => {
     state.priceMax = +price.value;
@@ -829,6 +842,7 @@ function zahlenAktualisieren() {
   panel.querySelectorAll(".js-cat").forEach((el) => setze(el, zaehleFuer("kategorie", (h) => h.category === el.value)));
   panel.querySelectorAll(".js-board").forEach((el) => setze(el, zaehleFuer("verpflegung", (h) => (h.boards || []).some((x) => x.key === el.value))));
   panel.querySelectorAll(".js-rating").forEach((el) => setze(el, zaehleFuer("bewertung", (h) => h.rating >= +el.value)));
+  { const z = panel.querySelector("#fRatingZahl"); if (z) z.textContent = String(zaehleFuer("bewertung", (h) => h.rating >= (state.minRating || 0))); }
   panel.querySelectorAll(".js-beach").forEach((el) => setze(el, el.value === ""
     ? zaehleFuer("strand", () => true)
     : zaehleFuer("strand", (h) => h.distanceToBeach !== null && h.distanceToBeach <= +el.value)));

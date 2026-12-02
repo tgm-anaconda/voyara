@@ -17,3 +17,5 @@ _pruefung/
 .env.local
 .env*.local
 _altvergleich/
+_testlaeufe/
+_vorschau/
