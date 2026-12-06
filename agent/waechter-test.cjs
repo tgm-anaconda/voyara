@@ -42,6 +42,13 @@ const F = [
   // G8 Schleife
   fall("dreimal gleiche frage", { du: "hm", verlauf: ["Wann möchtest du reisen?", "Ok. Wann möchtest du reisen?", "Wann möchtest du reisen?"] }, ["schleife"]),
   fall("zweimal ist ok", { du: "hm", verlauf: ["Wohin?", "Wann möchtest du reisen?", "Wann möchtest du reisen?"] }, []),
+  // G9 Bruchstueck im Chat (Bens Durchlauf 06.12.2026)
+  fall("knopfzeile im text", { du: "such bis 1400", saetze: ["Sauberkeit | Essen | Lage Budget 1400 € gesamt statt Budget 900 € gesamt - damit kommen 28 Hotels dazu."] }, ["text_bruchstueck"]),
+  fall("roher aenderungssatz", { du: "such bis 1400", saetze: ["Budget 1400 € gesamt statt Budget 900 € gesamt - damit kommen 28 Hotels dazu."] }, ["text_bruchstueck"]),
+  fall("ganzer aenderungssatz ok", { du: "such bis 1400", saetze: ["Mit 1.400 € statt 900 € kommen 28 Hotels dazu, jetzt sind es 30 statt 2."] }, []),
+  // G10 Datum (aus "Dezember, am 27." wurde am 06.12. der 27.12. des Folgejahres)
+  fall("datum ein jahr zu weit", { du: "27", nach: { von: (() => { const d = new Date(); return `${d.getFullYear() + 1}-${String(d.getMonth() + 1).padStart(2, "0")}-27`; })(), anreise: "x" } }, ["datum_unplausibel"]),
+  fall("datum in drei wochen ok", { du: "am 27.", nach: { von: (() => { const d = new Date(Date.now() + 21 * 86400000); return d.toISOString().slice(0, 10); })(), anreise: "x" } }, []),
 ];
 let gut = 0;
 for (const f of F) {

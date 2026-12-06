@@ -523,7 +523,9 @@ function renderWidget() {
       <small class="hint">${tageText}${!festPasst && !anreise ? ` Der ${Flug.datumText(vonFest)} ist kein Flugtag, bitte einen wählen.` : ""}${abreise ? ` ${abreise}.` : ""}</small>
     </div>`;
     }
-    const min = `${flex.schluessel}-01`;
+    // Im laufenden Monat erst ab dem Vorlauf (gemeinsame Regel, Reisedaten)
+    const fruehIso = Reisedaten.alsIso(Reisedaten.fruehesteAnreise());
+    const min = fruehIso > `${flex.schluessel}-01` ? fruehIso : `${flex.schluessel}-01`;
     const letzter = new Date(flex.jahr, flex.monat, 0).getDate();
     const max = `${flex.schluessel}-${String(letzter).padStart(2, "0")}`;
     return `

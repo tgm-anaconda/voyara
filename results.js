@@ -414,7 +414,8 @@ function renderFilters() {
   verdrahteFilterschalter(panel);
   let html = group(`Preis ${unit}`,
     `<div class="range-row"><input type="range" id="fPrice" min="${b.min}" max="${b.max}" step="1" value="${state.priceMax}" /></div>
-     <div style="font-size:.84rem;color:var(--ink-500);margin-top:6px">bis <strong id="fPriceOut">${formatPrice(state.priceMax)}</strong></div>`);
+     <div style="font-size:.84rem;color:var(--ink-500);margin-top:6px">bis <strong id="fPriceOut">${formatPrice(state.priceMax)}</strong>
+     <span id="fPriceBezug" style="display:block;margin-top:2px"></span></div>`);
 
   const istUnterkunft = ["unterkunft", "hotel", "apartment"].includes(state.type);
   /* Der zweite Regler: die ganze Reise.
@@ -436,10 +437,13 @@ function renderFilters() {
       const wert = state.gesamtMax == null ? gMax : Math.min(gMax, Math.max(gMin, state.gesamtMax));
       const naechte = typeof Reisedaten !== "undefined" ? Reisedaten.naechte(7) : 7;
       const mitFlug = state.withFlight && ["unterkunft", "hotel", "apartment"].includes(state.type);
-      html += group("Gesamt für die Reise",
+      /* "Gesamt fuer die Unterkunft" statt "fuer die Reise" (Ben, 06.12.2026):
+         Der Flug zaehlt hier nie mit, das Wort "Reise" sagte etwas anderes. */
+      html += group("Gesamt für die Unterkunft",
         `<div class="range-row"><input type="range" id="fGesamt" min="${gMin}" max="${gMax}" step="50" value="${wert}" /></div>
          <div style="font-size:.84rem;color:var(--ink-500);margin-top:6px">bis <strong id="fGesamtOut">${wert >= gMax ? "ohne Grenze" : formatPrice(wert)}</strong>
-         <span style="display:block;margin-top:2px">${naechte} Nächte${mitFlug ? ", Unterkunft ohne Flug" : ""}</span></div>`);
+         <span style="display:block;margin-top:2px">${naechte} Nächte${mitFlug ? ", ohne Flug" : ""}</span>
+         <span id="fGesamtBezug" style="display:block;margin-top:2px"></span></div>`);
     }
   }
   if (istUnterkunft) {
@@ -592,6 +596,7 @@ function renderFilters() {
   price.addEventListener("input", () => {
     state.priceMax = +price.value;
     panel.querySelector("#fPriceOut").textContent = formatPrice(state.priceMax);
+    preisBezugZeigen(panel);
     filterMerken();
     renderResults();
   });
@@ -602,6 +607,7 @@ function renderFilters() {
       const max = +gesamt.max;
       state.gesamtMax = +gesamt.value >= max ? null : +gesamt.value;
       panel.querySelector("#fGesamtOut").textContent = state.gesamtMax == null ? "ohne Grenze" : formatPrice(state.gesamtMax);
+      preisBezugZeigen(panel);
       filterMerken();
       renderResults();
     });
@@ -851,6 +857,28 @@ function gesamtSpanne() {
    nicht einstellen. Jetzt wird die Spanne nach jeder Aenderung neu
    gerechnet; fehlt der Regler oder kommt er neu dazu, wird die Spalte neu
    gezeichnet (nicht waehrend jemand gerade an einem Regler zieht). */
+/* Die beiden Preisregler sagen, was der andere bedeutet (Ben, 06.12.2026:
+   "Preis pro Nacht und gesamte Reise, die haengen ja auch zusammen, oder
+   nicht? Warum ist der eine komplett offen und der andere nur ausgewaehlt?").
+   Bewusst nur als Satz, nicht als mitlaufender Regler: Ein Gesamtbetrag
+   ist streng genommen mehr als Nachtpreis mal Naechte (die Verpflegung
+   kostet je Person dazu), und ein Regler, der sich von selbst bewegt,
+   saehe fuer den Agenten aus wie eine Wahl der Person. Es gilt weiter
+   genau das, was eingestellt ist. */
+function preisBezugZeigen(panel) {
+  if (!panel) return;
+  const n = typeof Reisedaten !== "undefined" ? Reisedaten.naechte(7) : 7;
+  const b = priceBounds();
+  const pb = panel.querySelector("#fPriceBezug"), gb = panel.querySelector("#fGesamtBezug");
+  const nachtGrenze = state.priceMax < b.max;
+  if (pb) pb.textContent = state.gesamtMax != null
+    ? `Mit ${formatPrice(state.gesamtMax)} gesamt sind das höchstens etwa ${formatPrice(Math.floor(state.gesamtMax / n))} pro Nacht.`
+    : "";
+  if (gb) gb.textContent = nachtGrenze && state.gesamtMax == null
+    ? `Bei ${formatPrice(state.priceMax)} pro Nacht sind das etwa ${formatPrice(Math.round((state.priceMax * n) / 50) * 50)}, ohne Verpflegung.`
+    : "";
+}
+
 function gesamtReglerNachziehen(panel) {
   const g = panel.querySelector("#fGesamt");
   const sp = gesamtSpanne();
@@ -869,6 +897,7 @@ function zahlenAktualisieren() {
   const panel = document.getElementById("filterPanel");
   if (!panel || !["unterkunft", "hotel", "apartment"].includes(state.type)) return;
   if (gesamtReglerNachziehen(panel)) return zahlenAktualisieren();
+  preisBezugZeigen(panel);
   const setze = (el, n) => {
     const feld = el.closest(".check-row")?.querySelector(".count");
     if (feld) feld.textContent = n ? String(n) : "";

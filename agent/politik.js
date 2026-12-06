@@ -1966,12 +1966,15 @@ const Politik = {
   // Standard der Suchmaske - der Agent erfindet keine Reisedaten.
   zeitraum(monat, naechte = 7) {
     if (!monat) return { von: "", bis: "" };
-    const heute = new Date();
-    let jahr = heute.getFullYear();
-    if (monat < heute.getMonth() + 1) jahr += 1;
+    // Gemeinsame Regel fuer das Jahr (Reisedaten.reisejahr, 06.12.2026)
+    const jahr = Reisedaten.reisejahr(monat);
     const iso = (d) => Reisedaten.alsIso(d);
-    const von = new Date(jahr, monat - 1, 12);
-    const bis = new Date(jahr, monat - 1, 12 + (naechte || 7));
+    // Der 12. als Vorgabe - im laufenden Monat nicht vor dem Vorlauf
+    let start = new Date(jahr, monat - 1, 12);
+    const frueh = Reisedaten.fruehesteAnreise();
+    if (start < frueh) start = frueh;
+    const von = start;
+    const bis = new Date(start.getFullYear(), start.getMonth(), start.getDate() + (naechte || 7));
     return { von: iso(von), bis: iso(bis) };
   },
 

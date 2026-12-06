@@ -43,6 +43,48 @@ async (page) => {
     { du: "maximal 3500 euro", stand: { budgetGesamt: 3500, preisEgal: false }, merke: "budget" },
     { chip: 0, stand: { budgetGesamt: 4550 }, merke: "anheben" },
   ];
+  // Ben, 06.12.2026 (zweiter Durchlauf, Protokoll im Chat). Auf der Seite stand schon "900 € gesamt".
+  const BEN_0612 = [
+    { du: "hi wie gehts?", roh: true, stand: {} },
+    { du: "fliegt ihr auch über feiertage?", roh: true, stand: { nachricht_art: "frage" }, werkzeuge: { faq_nachschlagen: { frage: "fliegt ihr auch über feiertage?" } },
+      text: "Ja, es wird täglich geflogen, auch an Feiertagen wie Weihnachten. Wann möchtest du denn ungefähr losreisen?" },
+    { du: "gerne im winter", roh: true, stand: { jahreszeit: "winter" }, zweit: { monat: 12 }, merke: "winter" },
+    { du: "Dezember", roh: true, stand: { monat: 12 } },
+    { du: "einen tag nach weihnachten würde ich gerne losfliegen", roh: true, stand: { anreise: "2026-12-26" }, merke: "weihnachten" },
+    { du: "27", roh: true, nurWenn: "Tag", stand: { anreise: "2026-12-27" }, merke: "tag_nochmal" },
+    { du: "gerne 12 tage", roh: true, stand: { naechte: 12 } },
+    { du: "ich alleine und noch meine mutti", roh: true, stand: { personenGesamt: 2, erwachsene: 2 } },
+    { du: "Beides zeigen", roh: true, stand: { artEgal: true } },
+    { du: "Ja, beibehalten", roh: true, nurWenn: "Bevor ich suche", stand: { preisEgal: false } },
+    { du: "also maximal 17 grad", roh: true, stand: { richtung: "kalt", mindestGrad: 17 }, merke: "grad" },
+    { du: "Eher kalt", roh: true, nurWenn: "warm oder|eher kalt", stand: { richtung: "kalt" }, merke: "kalt_nochmal" },
+    { du: "mach doch mal lieber bis 15 grad", roh: true, stand: { mindestGrad: 15 } },
+    { du: "Mit Flug", roh: true, stand: { flug: true } },
+    { du: "Gerne der nächste von meinem zuhause", roh: true, stand: { flugAbEgal: true } },
+    { du: "ich wohne in Saarbrücken", roh: true, stand: { flugAb: "Frankfurt" }, merke: "saarbruecken" },
+    { du: "Auf Hotels festlegen", nurWenn: "nur bei Hotels gibt", stand: { typ: "hotel" }, merke: "verpflegung_art" },
+    { du: "Halbpension", roh: true, stand: { verpflegung: "halb" }, merke: "halbpension" },
+    { du: "Nur Hotels", roh: true, nurWenn: "auf Hotels eingrenzen", stand: { typ: "hotel" } },
+    { du: "such bis 1400", roh: true, nurWenn: "Budget|€", stand: { maxPreis: 1400 }, merke: "budget" },
+    { du: "mir ist essen wichtig und vor allem der alkoohol", roh: true, nurWenn: "Bewertungen|achten", stand: { wuensche: ["essen", "getraenke"] }, merke: "wuensche" },
+    { du: "Lage", roh: true, nurWenn: "noch etwas|neben", stand: { wuensche: ["essen", "getraenke", "lage"] } },
+    { du: "Nein, das war's", roh: true, nurWenn: "noch etwas|weitermachen|achten", stand: { beratung: "auswahl" } },
+    { du: "Alles richtig", roh: true, nurWenn: "markiere", stand: { beratung: "auswahl" } },
+    { du: "Ja, such sie raus", roh: true, nurWenn: "zusammen|passt das", stand: { vorgehen: "top3" }, merke: "rundgang" },
+    { du: "Worin unterscheiden sie sich?", roh: true, stand: { beratung: "auswahl" }, werkzeuge: { haus_details: { id: "__vorlage0" } }, merke: "vergleich1" },
+    { du: "was ist der unterschied zwischen den dreien?", roh: true, stand: { nachricht_art: "frage" }, werkzeuge: { haus_details: { id: "__vorlage0" } }, merke: "vergleich2" },
+    // Die Kasse (zweiter Teil von Bens Durchlauf)
+    { du: "ok ich will das erste buchen", roh: true, freigabe: "vorbereiten", stand: {}, werkzeuge: { buchung_vorbereiten: { id: "__vorlage0", verpflegung: "halb" } }, merke: "buchen" },
+    { du: "Doppelzimmer", nurWenn: "Zimmer", werkzeuge: { buchung_vorbereiten: { id: "__vorlage0", verpflegung: "halb", zimmerTyp: "Doppelzimmer" } } },
+    { du: "wie unterscheiden sich die klassen?", roh: true, nurWenn: "Klasse", stand: { nachricht_art: "frage" }, merke: "klassen" },
+    { du: "icih will busniess fliegen", roh: true, stand: {}, werkzeuge: { buchung_vorbereiten: { id: "__vorlage0", flugKlasse: "business" } }, merke: "business" },
+    { du: "Mit Koffer", nurWenn: "Koffer", werkzeuge: { buchung_vorbereiten: { id: "__vorlage0" } } },
+    { du: "Abends", nurWenn: "hinfliegen", werkzeuge: { buchung_vorbereiten: { id: "__vorlage0" } } },
+    { du: "Auch mit Umstieg", nurWenn: "Direktfl", werkzeuge: { buchung_vorbereiten: { id: "__vorlage0" } } },
+    { du: "Ja, such 3 raus", nurWenn: "passendsten", werkzeuge: { buchung_vorbereiten: { id: "__vorlage0" } }, merke: "flug3" },
+    { klick: "#flugSchirm [data-flug]", du: "(Flug angeklickt)", werkzeuge: { buchung_vorbereiten: { id: "__vorlage0" } } },
+    { du: "Ja, prüf und schließ ab", nurWenn: "durchgehen", werkzeuge: { buchung_abschliessen: {} }, merke: "abschluss" },
+  ];
   const nachMerke = (e, m) => e.schritte.find((s) => s.merke === m) || {};
   const agentNach = (e, m) => nachMerke(e, m).neu || "";
   const BEN_PRUEF = (e) => [
@@ -53,7 +95,32 @@ async (page) => {
     e.profil.typ === "hotel" || "Typ " + e.profil.typ,
     (e.profil.erwachsene === 2 && e.profil.kinder === 1) || `Reisende ${e.profil.erwachsene}/${e.profil.kinder}`,
   ];
+  const jahr = (() => { const h = new Date(); return h.getMonth() === 11 && h.getDate() <= 21 ? h.getFullYear() : null; })();
+  const BEN0612_PRUEF = (e) => [
+    // Jahr: am 06.12. ist "Dezember, am 27." der 27.12. DIESES Jahres
+    jahr == null || String(e.profil.von || "").startsWith(`${jahr}-12-27`) || "Reisedatum " + e.profil.von,
+    /25\. und 26\. Dezember/.test(e.chat) || "Weihnachten nicht gerechnet angesagt",
+    !nachMerke(e, "tag_nochmal").du || "Tag nach Weihnachten noch einmal gefragt",
+    !nachMerke(e, "kalt_nochmal").du || "nach 'maximal 17 grad' noch einmal warm/kalt gefragt",
+    /Von Saarbrücken aus ist Frankfurt/.test(e.chat) || "Flughafen nicht wiedergegeben",
+    /Verpflegung nur bei Hotels gibt/.test(e.chat) || "Verpflegungsfrage nicht als Hotelfrage gestellt",
+    !/AGENT:.*\S \| \S/.test(e.chat) || "Knopfzeile im Chat",
+    !/Budget [\d.]+ € gesamt statt/.test(e.chat) || "roher Aenderungssatz",
+    e.phasen.some((x) => /Sieht die (Liste mit deinen Wünschen|geänderte Liste) durch/.test(x)) || "keine Durchsicht nach Aenderung",
+    e.ereignisse.includes("wiederholung_gefragt") || "derselbe Vergleich ohne Rueckfrage wiederholt",
+    // Kasse
+    /Jetzt suchen wir den passenden Flug/.test(e.chat) || "keine Einleitung zum Flug",
+    e.ereignisse.includes("flugfenster_vor_fragen") || "Flugfenster nicht vor den Fragen geoeffnet",
+    !/Gästenote|Das sind die Unterschiede/.test(agentNach(e, "klassen")) || "Klassenfrage mit Hotelvergleich beantwortet",
+    e.profil.flugKlasse === "business" || "Flugklasse " + e.profil.flugKlasse,
+    /Soll ich dir die 3 passendsten/.test(e.chat) || "nicht gefragt, ob er 3 Fluege heraussuchen soll",
+    /Möchtest du selbst noch alles prüfen, oder soll ich alles einmal durchgehen/.test(e.chat) || "Abschlussfrage ohne Pruefangebot",
+    /Ich habe alles geprüft/.test(e.chat) || "vor dem Abschluss nicht geprueft",
+    e.ereignisse.includes("gebucht") || "nicht gebucht",
+  ];
   const SZENEN = {
+    ben0612: { s: BEN_0612, filter: { gesamtMax: 900 }, ok: BEN0612_PRUEF },
+    ben0612_zweitlesung: { s: BEN_0612, filter: { gesamtMax: 900 }, mitZweit: true, ok: BEN0612_PRUEF },
     ben0412_leer: { s: BEN_0412, ok: (e) => [...BEN_PRUEF(e), !/Strandhotel/.test(e.chat) || "Strandhotel ohne Grund"] },
     ben0412_filter: { s: BEN_0412, filter: { categories: ["strand"] },
       ok: (e) => [...BEN_PRUEF(e), (!/Strandhotel/.test(agentNach(e, "hotels")) || /Bevor ich suche/.test(e.chat)) || "Strandhotel ohne Rueckfrage", !(e.seiteFilter.kat || []).includes("strand") || /Ja, beibehalten/.test(e.chat) || "Strandhotel still auf der Seite"] },
@@ -74,10 +141,12 @@ async (page) => {
         const du = iu >= 0 ? String(nachrichten[iu].content || "") : "";
         const schritt = S.find((x) => x.du === du) || {};
         const gerufen = nachrichten.slice(iu + 1).filter((m) => m.role === "assistant" && m.tool_calls).flatMap((m) => m.tool_calls.map((t) => t.function.name));
+        const ersetzeV = (args) => { const K = typeof Kern !== "undefined" ? Kern : null; const v = (K?.lauf?.letzteVorlage || []).map((x) => (typeof x === "string" ? x : x?.id)); return JSON.parse(JSON.stringify(args || {}).replace(/"__vorlage0"/g, JSON.stringify(v[0] || ""))); };
         const standArgs = schritt.roh ? { ...(schritt.stand || {}) } : { nachricht_art: "antwort", frage_beantwortet: "ja", ...(schritt.stand || {}) };
-        if (typeof pflicht === "string" && pflicht) return ruf(pflicht, pflicht === "stand_merken" ? standArgs : ((schritt.werkzeuge || {})[pflicht] || {}));
+        if (typeof pflicht === "string" && pflicht) return ruf(pflicht, pflicht === "stand_merken" ? standArgs : ersetzeV((schritt.werkzeuge || {})[pflicht] || {}));
         if (!gerufen.includes("stand_merken")) return ruf("stand_merken", standArgs);
-        for (const [name, args] of Object.entries(schritt.werkzeuge || {})) if (!gerufen.includes(name)) return ruf(name, args);
+        // "__vorlage0": das erste vorgelegte Haus (die echte id kennt das Skript vorher nicht)
+        for (const [name, args] of Object.entries(schritt.werkzeuge || {})) if (!gerufen.includes(name)) return ruf(name, ersetzeV(args));
         let text = schritt.text || null;
         if (!text) {
           const lt = [...nachrichten].reverse().find((m) => m.role === "tool");
@@ -122,9 +191,16 @@ async (page) => {
           const c = await pg.evaluate(() => Kern.lauf.chips || []);
           schritt.du = c[schritt.chip] || "Ja"; await speichern();
         }
+        // Freigabe wie im echten Durchlauf (dort stieg sie auf der Hausseite durch "buchen")
+        if (schritt.freigabe) await pg.evaluate((f) => { Kern.lauf.freigabe = f; Kern.sichern(); }, schritt.freigabe).catch(() => {});
         const vorher = await pg.evaluate(() => (Kern.lauf.verlauf || []).length).catch(() => 0);
         const t0 = Date.now();
-        try { await pg.evaluate((t) => { Kern.eingabe(t); return true; }, schritt.du); } catch { /* Seitenwechsel */ }
+        if (schritt.klick) {
+          // Ein Klick der Person statt einer Nachricht (z. B. eine Flugkarte)
+          try { await pg.locator(schritt.klick).first().click({ timeout: 5000 }); } catch { /* nicht da */ }
+        } else {
+          try { await pg.evaluate((t) => { Kern.eingabe(t); return true; }, schritt.du); } catch { /* Seitenwechsel */ }
+        }
         await pg.waitForTimeout(400); if (!(await ruhe())) haengt = "bei: " + schritt.du; await weg();
         const z = await pg.evaluate((v) => ({ monat: Kern.lauf.profil?.monat ?? null, neu: (Kern.lauf.verlauf || []).slice(v).filter((n) => n.rolle === "bot").map((n) => n.text).join(" | ") }), vorher).catch(() => ({}));
         schritte.push({ du: schritt.du, merke: schritt.merke, ms: Date.now() - t0, ...z });
@@ -134,17 +210,22 @@ async (page) => {
           regler: (() => { const r = document.getElementById("fGesamt"); return r ? { min: r.min, max: r.max, wert: r.value } : null; })(), karten: document.querySelectorAll(".result-card").length } : {},
         nichtGesetzt: Kern.lauf.nichtGesetzt || null,
         ereignisse: (Kern.lauf.protokoll || []).map((x) => x.ereignis),
+        phasen: (Kern.lauf.protokoll || []).filter((x) => x.ereignis === "phase").map((x) => x.text),
+        werkzeugEnde: (Kern.lauf.gespraech || []).slice(-14).map((n) => `${n.role}: ${n.tool_calls ? n.tool_calls.map((t) => t.function.name + " " + t.function.arguments).join(";") : String(n.content || "").slice(0, 220)}`),
+        vorlage: Kern.lauf.letzteVorlage || null,
+        // Zeitstempel ab der letzten Suche vor dem Rundgang - zum Messen der Zugdauer
+        zeiten: (() => { const pr = Kern.lauf.protokoll || []; const i = pr.map((x) => x.ereignis).lastIndexOf("rundgang_start"); if (i < 0) return []; let j = i; while (j > 0 && pr[j].ereignis !== "zugdauer") j--; const t0 = pr[j]?.t || pr[i].t; return pr.slice(j + 1).filter((x) => ["phase", "rundgang_start", "rundgang_ueber_liste", "rundgang_fertig", "suche", "bewertungen_gelesen", "zugdauer", "haus_ueberflogen"].includes(x.ereignis)).slice(0, 40).map((x) => `${((x.t - t0) / 1000).toFixed(1)}s ${x.ereignis} ${x.text || x.naechstes || x.ms || ""}`); })(),
         dauer: (Kern.lauf.protokoll || []).filter((x) => x.ereignis === "zugdauer").map((x) => [x.ms, x.text]),
         chat: (Kern.lauf.verlauf || []).filter((n) => n.rolle !== "schritte").map((n) => `${n.rolle === "user" ? "DU" : "AGENT"}: ${String(n.text || "")}`).join("\n") }));
       e.schritte = schritte;
       const verstoss = sz.ok(e).filter((x) => x !== true);
       if (/undefined|\bNaN\b|\[object/.test(e.chat)) verstoss.push("undefined im Chat");
       if (haengt) verstoss.push("haengt " + haengt); if (fehler.length) verstoss.push("Skriptfehler: " + fehler[0]);
-      aus[name] = { verstoss, seite: e.seiteFilter, nichtGesetzt: e.nichtGesetzt, chat: e.chat, schritte: schritte.map((s) => `${(s.ms / 1000).toFixed(1)}s ${s.du} -> ${String(s.neu || "").slice(0, 160)}`), dauer: e.dauer };
+      aus[name] = { verstoss, werkzeugEnde: e.werkzeugEnde, vorlage: e.vorlage, zeiten: e.zeiten, seite: e.seiteFilter, nichtGesetzt: e.nichtGesetzt, chat: e.chat, schritte: schritte.map((s) => `${(s.ms / 1000).toFixed(1)}s ${s.du} -> ${String(s.neu || "").slice(0, 160)}`), dauer: e.dauer };
     } catch (e) { aus[name] = { verstoss: ["Abbruch " + e.message.slice(0, 160)] }; }
     await ctx.close();
   };
   await Promise.all(namen.map(einer));
   const schlecht = namen.filter((n) => aus[n].verstoss.length);
-  return JSON.stringify({ arm: ARM, gesamt: namen.length, gut: namen.length - schlecht.length, schlecht: schlecht.map((n) => ({ n, ...aus[n] })), alle: Object.fromEntries(namen.map((n) => [n, aus[n].schritte])), diag: Object.fromEntries(namen.map((n) => [n, { seite: aus[n].seite, nichtGesetzt: aus[n].nichtGesetzt }])) }, null, 1);
+  return JSON.stringify({ arm: ARM, gesamt: namen.length, gut: namen.length - schlecht.length, schlecht: schlecht.map((n) => ({ n, ...aus[n] })), alle: Object.fromEntries(namen.map((n) => [n, aus[n].schritte])), diag: Object.fromEntries(namen.map((n) => [n, { seite: aus[n].seite, nichtGesetzt: aus[n].nichtGesetzt, zeiten: aus[n].zeiten }])) }, null, 1);
 }

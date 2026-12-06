@@ -82,6 +82,15 @@ const STUDIE = {
   dauerMinuten: 20,
   gutscheine: 2,                  // Verlosung unter allen, die abschliessen
   gutscheinWert: 20,              // Euro je Gutschein
+  /* Der Rahmen fuer die Reise (Ben, 06.12.2026): steht nur in der Aufgabe,
+     der Agent sieht ihn nicht. Soll verhindern, dass Leute sich ein sehr
+     knappes Budget setzen und dann kaum Haeuser bleiben - und trotzdem
+     offen lassen, dass eine guenstigere Reise genauso richtig ist. */
+  reisebudget: 5000,
+  /* Das Beispielkonto (Ben, 06.12.2026): offensichtlich erfundene Daten,
+     damit niemand eigene Angaben eintraegt. Der Agent traegt sie beim
+     Buchen ein; die E-Mail fuer die Verlosung kommt erst ganz am Ende. */
+  beispielkonto: { vorname: "Max", nachname: "Mustermann", mail: "max.mustermann@example.com" },
 };
 
 const Startbildschirm = {

@@ -125,6 +125,24 @@ const Waechter = {
     const bots = (l.verlauf || []).filter((n) => n.rolle === "bot").slice(-3).map((n) => frage(n.text));
     if (bots.length === 3 && bots[0] && bots.every((f) => f === bots[0]) && (l.verlauf || []).length > w.verlauf)
       v.push({ regel: "schleife", frage: bots[0].slice(0, 100) });
+    /* G9 (06.12.2026): kein Bruchstueck im Chat. In Bens Durchlauf stand
+       "Sauberkeit | Essen | Lage Budget 1400 € gesamt statt Budget 900 €
+       gesamt - ..." in einer Nachricht: eine Knopfzeile und ein roher Satz
+       des Kerns. Geprueft werden die Nachrichten dieses Zugs. */
+    for (const n of (l.verlauf || []).slice(w.verlauf || 0)) {
+      if (n.rolle !== "bot") continue;
+      const t = String(n.text || "");
+      if (/[^\s|]\s*\|\s*[^\s|]/.test(t) || /\b(Budget|Preis) [\d.]+ € \w+ statt (Budget|Preis)\b/.test(t))
+        v.push({ regel: "text_bruchstueck", satz: t.slice(0, 120) });
+    }
+    /* G10 (06.12.2026): Reisedaten liegen nicht vor dem fruehesten Tag und
+       nicht mehr als ein Jahr voraus. Aus "Dezember, am 27." wurde am
+       06.12. der 27.12.2027 - ohne dass es jemand gesagt hat. */
+    if (neu("von") && /^\d{4}-\d{2}-\d{2}$/.test(String(jetzt.von || ""))) {
+      const von = new Date(jetzt.von), heute = new Date();
+      const tage = (von - new Date(heute.getFullYear(), heute.getMonth(), heute.getDate())) / 86400000;
+      if (tage < 0 || tage > 366) v.push({ regel: "datum_unplausibel", von: jetzt.von });
+    }
     return v;
   },
 

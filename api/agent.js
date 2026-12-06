@@ -347,8 +347,14 @@ export default async function handler(req, res) {
 
 // Die Antwortvorschlaege stehen als letzte Zeile "CHIPS: a | b | c" im
 // Text. Sie werden hier abgetrennt, bevor die Absaetze zusammenfallen.
+/* Eine Knopfzeile ohne die Kennung "CHIPS:" (06.12.2026). In Bens Durchlauf
+   schrieb das Modell "Sauberkeit | Essen | Lage" als eigene Zeile - ohne
+   Kennung blieb sie im Text und stand mitten in der Nachricht. Eine Zeile
+   aus zwei bis vier kurzen Teilen, getrennt durch "|", ist immer eine
+   Knopfzeile, egal ob mit Kennung oder ohne. */
+const KNOPFZEILE = /^[ \t]*(?:CHIPS?\s*:\s*)?([^|\n]{1,40}(?:\|[^|\n]{1,40}){1,3})[ \t]*$/gim;
 function chipsTrennen(inhalt) {
-  const alle = [...String(inhalt).matchAll(/CHIPS?\s*:\s*([^\n]+?)\s*$/gim)];
+  const alle = [...String(inhalt).matchAll(KNOPFZEILE)].filter((m) => !/[.?!]\s*\|/.test(m[1]));
   if (!alle.length) return { text: saetzeEntdoppeln(inhalt), chips: [] };
   const letzte = alle[alle.length - 1][1];
   const chips = letzte.split("|").map((s) => s.replace(/^[\s\-*"']+|[\s"'.]+$/g, "").trim()).filter(Boolean).slice(0, 4);

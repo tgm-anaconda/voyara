@@ -186,6 +186,31 @@ const Reisedaten = {
     const zwei = (n) => String(n).padStart(2, "0");
     return `${d.getFullYear()}-${zwei(d.getMonth() + 1)}-${zwei(d.getDate())}`;
   },
+  /* Welches Jahr ein genannter Monat meint - EINE Regel fuer Seite, Kern
+     und Politik (06.12.2026).
+     ----------------------------------------------------------------
+     Bis hierher rechneten drei Stellen verschieden: die Monatsauswahl der
+     Seite begann immer beim naechsten Monat, der Kern schob den laufenden
+     Monat ins naechste Jahr (<=), die Politik nicht (<). In Bens Durchlauf
+     am 06.12. wurde so aus "Dezember" und "am 27." der 27.12.2027 - ein
+     Jahr zu spaet, und niemand hat es gesagt.
+     Jetzt: Der laufende Monat gilt, solange nach dem Vorlauf (3 Tage)
+     noch mindestens eine Woche von ihm uebrig ist. */
+  VORLAUF_TAGE: 3,
+  fruehesteAnreise(heute = new Date()) {
+    return new Date(heute.getFullYear(), heute.getMonth(), heute.getDate() + this.VORLAUF_TAGE);
+  },
+  laufenderMonatGeht(heute = new Date()) {
+    const f = this.fruehesteAnreise(heute);
+    const letzter = new Date(heute.getFullYear(), heute.getMonth() + 1, 0);
+    return f.getMonth() === heute.getMonth() && (letzter - f) / 86400000 >= 7;
+  },
+  reisejahr(monat, heute = new Date()) {
+    const jetzt = heute.getMonth() + 1;
+    if (monat > jetzt) return heute.getFullYear();
+    if (monat < jetzt) return heute.getFullYear() + 1;
+    return this.laufenderMonatGeht(heute) ? heute.getFullYear() : heute.getFullYear() + 1;
+  },
   // Was tatsaechlich in der URL steht - leer, solange nichts gesucht wurde.
   roh() {
     const p = new URLSearchParams(window.location.search);
@@ -206,8 +231,9 @@ const Reisedaten = {
   // Die naechsten zwoelf Monate als Auswahl fuer die Maske
   monateZurWahl() {
     const heute = new Date();
+    const ab = this.laufenderMonatGeht(heute) ? 0 : 1;   // dieselbe Regel wie reisejahr
     return Array.from({ length: 12 }, (_, i) => {
-      const d = new Date(heute.getFullYear(), heute.getMonth() + 1 + i, 1);
+      const d = new Date(heute.getFullYear(), heute.getMonth() + ab + i, 1);
       return { schluessel: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`, label: `${this.MONATSNAMEN[d.getMonth()]} ${d.getFullYear()}` };
     });
   },
@@ -541,8 +567,10 @@ const Flug = {
     const t = new Set(this.tage(flug));
     const letzter = new Date(jahr, m, 0).getDate();
     const raus = [];
+    const frueh = typeof Reisedaten !== "undefined" ? Reisedaten.fruehesteAnreise() : null;
     for (let d = 1; d <= letzter; d++) {
       const an = new Date(jahr, m - 1, d);
+      if (frueh && an < frueh) continue;   // im laufenden Monat keine Tage vor dem Vorlauf
       const ab = new Date(jahr, m - 1, d + naechte);
       if (t.has(an.getDay()) && t.has(ab.getDay())) raus.push(`${jahr}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`);
     }
@@ -624,7 +652,10 @@ const Account = {
       // Rueckfall: das Konto aus dem Studienablauf, falls der eigene
       // Eintrag fehlt (etwa nach einem Wechsel des Fensters).
       const st = JSON.parse(sessionStorage.getItem("voyara_studie") || "null");
-      return st?.konto?.vorname ? st.konto : null;
+      if (st?.konto?.vorname) return st.konto;
+      // Sonst das Beispielkonto (06.12.2026) - auch ausserhalb des Studienablaufs,
+      // damit der Agent nie nach Name oder E-Mail fragen muss
+      return typeof STUDIE !== "undefined" && STUDIE.beispielkonto ? { ...STUDIE.beispielkonto, beispiel: true } : null;
     } catch { return null; }
   },
   get() {

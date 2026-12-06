@@ -339,15 +339,20 @@ const Studie = {
       case "hinweis": {
         const los = () => Startbildschirm.hinweisZeigen((messung) => {
           this.daten.einstieg.hinweisSekunden = messung.hinweisSekunden;
-          this.phaseSetzen("konto");
-          this.kontoZeigen();
+          // Kein Kontoschritt mehr (06.12.2026): Beispielkonto, dann gleich die Aufgabe
+          this.beispielKontoSetzen();
+          this.phaseSetzen("aufgabe");
+          this.aufgabeZeigen();
         });
         // Am Handy oder in zu schmalem Fenster erst der Hinweis (20.11.2026)
         if (!Startbildschirm.nurAmRechner?.(los)) los();
         return true;
       }
       case "konto":
-        this.kontoZeigen();
+        // Alte Sitzung, die noch im Kontoschritt stand
+        this.beispielKontoSetzen();
+        this.phaseSetzen("aufgabe");
+        this.aufgabeZeigen();
         return true;
       case "aufgabe":
         this.aufgabeZeigen();
@@ -408,6 +413,25 @@ const Studie = {
   /* ==================================================================
      Konto
      ================================================================== */
+
+  /* Das Beispielkonto statt des Kontoschritts (Ben, 06.12.2026).
+     ----------------------------------------------------------------
+     Ben: "da sollen einfach dann so Alex Muster oder Max Mustermann
+     stehen, also offensichtliche falsche Namen ... auch dann einfach eine
+     falsche E-Mail-Adresse". Bis hierher konnte man Name und E-Mail
+     eintragen oder ueberspringen; wer uebersprang, hatte ein leeres Konto,
+     und in Bens Durchlauf fragte der Agent dann im Chat nach der E-Mail
+     und konnte sie nicht eintragen. Jetzt ist das Konto immer dasselbe
+     Beispiel, die Aufgabe sagt, dass man angemeldet ist, und die E-Mail
+     fuer die Verlosung kommt erst nach dem Fragebogen (aufloesungZeigen).
+     kontoZeigen bleibt als Code stehen, wird aber nicht mehr aufgerufen. */
+  beispielKontoSetzen() {
+    const konto = { ...(STUDIE.beispielkonto || { vorname: "Max", nachname: "Mustermann", mail: "max.mustermann@example.com" }), beispiel: true };
+    this.daten.konto = konto;
+    if (typeof Account !== "undefined") Account.setzen(konto);
+    this.notieren("konto", { beispiel: true });
+    this.sichern();
+  },
 
   kontoZeigen() {
     const el = this.blatt("konto", `
@@ -667,8 +691,21 @@ const Studie = {
     const nummer = this.daten.aktuelle + 1;
     const gezeigt = Date.now();
 
+    const k = this.daten?.konto || STUDIE.beispielkonto || {};
+    const budget = Number(STUDIE.reisebudget || 0);
     const el = this.blatt("aufgabe", `
       ${this.aufgabeHtml(a, nummer)}
+      <div class="einstieg-merker">
+        <span class="einstieg-merker-symbol">${Startbildschirm.SYMBOL.hinweis}</span>
+        <span>
+          <strong>Du bist bei Voyara schon angemeldet</strong>, mit einem Beispielkonto
+          (${k.vorname || "Max"} ${k.nachname || "Mustermann"}). Beim Buchen werden diese Daten
+          eingetragen, du musst nichts Eigenes angeben.
+          ${budget ? `<br><strong>Für diese Reise kannst du bis zu ${budget.toLocaleString("de-DE")} € ausgeben</strong>,
+          Unterkunft und Flug zusammen. Das ist eine Obergrenze, kein Ziel: Wenn dir eine
+          günstigere Reise lieber ist, ist das genauso richtig.` : ""}
+        </span>
+      </div>
       <div class="einstieg-merker">
         <span class="einstieg-merker-symbol">${Startbildschirm.SYMBOL.hinweis}</span>
         <span>
@@ -984,7 +1021,7 @@ const Studie = {
       try { sessionStorage.removeItem(LAGER); } catch { /* egal */ }
       this.sichern();
       this.senden("ende");
-      this.verlosungEintragen();
+      // Die Verlosung kommt jetzt auf dem letzten Bildschirm (06.12.2026)
       el.remove();
       document.body.classList.remove("startschirm-offen");
       this.phaseSetzen("aufloesung");
@@ -1038,14 +1075,44 @@ const Studie = {
         </p>
         <p>
           <strong>Es wurde nichts gebucht</strong>, und die Seite ist ein Nachbau. Die
-          Studiendaten tragen nur eine Zufallsnummer. Deine E-Mail-Adresse steht getrennt
-          davon in der Verlosungsliste und wird nach der Ziehung gelöscht.
+          Studiendaten tragen nur eine Zufallsnummer.
         </p>
         ${STUDIE.kontakt ? `<p>Fragen oder Anmerkungen: <a href="mailto:${STUDIE.kontakt}">${STUDIE.kontakt}</a></p>` : ""}
       </div>
+      ${/* Die Verlosung erst hier (Ben, 06.12.2026): Wer abgeschlossen hat,
+           kann teilnehmen; vorher eingetragen haette sie auch, wer abbricht. */ ""}
+      <form class="konto-form" id="verlosungForm" novalidate>
+        <p style="margin:0 0 6px"><strong>Verlosung:</strong> Unter allen, die abgeschlossen haben,
+          verlosen wir ${STUDIE.gutscheine} Amazon-Gutscheine über je ${STUDIE.gutscheinWert} Euro.
+          Wenn du teilnehmen möchtest, trag hier deine E-Mail-Adresse ein (freiwillig).</p>
+        <label>E-Mail<input type="email" name="mail" autocomplete="email" placeholder="name@beispiel.de"></label>
+        <p class="konto-fehler" hidden></p>
+        <button type="submit" class="einstieg-knopf einstieg-knopf-leise">An der Verlosung teilnehmen</button>
+        <p class="verlosung-ok" hidden>Danke, du bist in der Verlosung. Die Adresse steht getrennt von deinen
+          Antworten und wird nach der Ziehung gelöscht.</p>
+      </form>
       <div class="einstieg-fuss">
         <button type="button" class="einstieg-knopf" data-fertig>Fenster schließen</button>
       </div>`);
+
+    const vf = el.querySelector("#verlosungForm");
+    vf.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const mail = String(new FormData(vf).get("mail") || "").trim();
+      const fehler = vf.querySelector(".konto-fehler");
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)) {
+        fehler.textContent = "Die E-Mail-Adresse sieht nicht vollständig aus.";
+        fehler.hidden = false;
+        return;
+      }
+      fehler.hidden = true;
+      vf.querySelector("button").disabled = true;
+      const ok = this.daten.verlosungEingetragen || await this.verlosungEintragen(mail);
+      if (ok) { vf.querySelector(".verlosung-ok").hidden = false; return; }
+      vf.querySelector("button").disabled = false;
+      fehler.textContent = "Das hat gerade nicht geklappt. Versuch es bitte gleich noch einmal.";
+      fehler.hidden = false;
+    });
 
     el.querySelector("[data-fertig]").addEventListener("click", () => {
       this.phaseSetzen("fertig");
@@ -1246,13 +1313,14 @@ const Studie = {
     }
   },
 
-  async verlosungEintragen() {
-    const mail = this.daten?.konto?.mail;
+  async verlosungEintragen(mail) {
+    // Die Adresse kommt vom letzten Bildschirm und wird nicht in den Studiendaten gespeichert
     if (!mail || this.daten.verlosungEingetragen) return;
     // Bewusst ohne Teilnehmer-Nummer: Die Liste darf sich nicht mit
     // den Studiendaten verbinden lassen.
     const ok = await this.post({ art: "verlosung", mail });
     if (ok) { this.daten.verlosungEingetragen = true; this.sichern(); }
+    return ok;
   },
 
   async post(koerper, versuche = 3) {
@@ -1307,7 +1375,7 @@ const Studie = {
          freiwillig). Sonst waere ein leeres Konto nicht von einem
          Abbruch an dieser Stelle zu unterscheiden. */
       kontoUebersprungen: z(!!(d.ereignisse || []).find((e) => e.ereignis === "konto")?.uebersprungen),
-      kontoMitName: z(!!d.konto && !d.konto.platzhalter),
+      kontoMitName: z(!!d.konto && !d.konto.platzhalter && !d.konto.beispiel),
       zelle: (() => {
         const arm = d.umgebung?.zugang || "";
         const k = d.gruppe?.kennzeichnung || "";

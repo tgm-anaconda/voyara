@@ -1081,7 +1081,12 @@ const Werkzeuge = {
      Zaehler daneben: Niemand liest 41 Karten einzeln, und so tut der
      Agent auch nicht so. In die einzelnen Haeuser geht er hier noch
      nicht - das kommt spaeter, wenn die engere Auswahl steht. */
-  async listeUeberfliegen() {
+  /* Optionen (06.12.2026): Nach einer Aenderung (Budget, Verpflegung,
+     Wuensche) geht er kuerzer durch und haelt bei zwei, drei Haeusern -
+     Ben: "Er soll dann ja die Tabelle durchgehen, 'n paar Haeuser kurz
+     scannen und dann weitergehen." Die erste Umschau bleibt ohne Halte
+     (Ben, 21.11.). */
+  async listeUeberfliegen({ zielSek = 5, halteAnteile = [], halteHinweis = null } = {}) {
     const liste = this.finde("#resultList");
     if (!liste) return this.fehlt("Die Trefferliste");
     /* Nur, was wirklich buchbar in der Liste steht.
@@ -1139,19 +1144,19 @@ const Werkzeuge = {
        anguckt. Das soll erst bei spaeteren Durchlaeufen passieren, wenn er
        auf der Suche nach einem passenden Haus ist." Dort (ergebnisseLesen,
        Rundgang) bleiben die Halte. */
-    const anteile = [];
+    const anteile = halteAnteile;
     const halte = anteile.map((a) => karten[Math.round(a * (karten.length - 1))])
       .filter((el, i, liste) => el && liste.indexOf(el) === i);
     const gesehen = [];
     const beiHalt = async (el, nr) => {
       el.classList.add("agent-gelesen");
       const name = el.querySelector(".hotel-name")?.textContent?.trim() || "";
-      await Zeiger.lies(el, { dauer: 520, hinweis: name ? `sieht sich ${name} genauer an` : "sieht genauer hin" });
+      await Zeiger.lies(el, { dauer: halteHinweis ? 650 : 520, hinweis: halteHinweis ? `${halteHinweis}${name ? `: ${name}` : ""}` : (name ? `sieht sich ${name} genauer an` : "sieht genauer hin") });
       if (name) gesehen.push(name);
       if (typeof Kern !== "undefined") Kern.notieren?.("haus_ueberflogen", { name, nr });
     };
 
-    const r = await this.scrollDurch({ elemente: karten, halte, beiHalt, zaehlwort: Werkzeugkasten.artWortJetzt(true), tempoMs: 22, zielSek: 5 });
+    const r = await this.scrollDurch({ elemente: karten, halte, beiHalt, zaehlwort: Werkzeugkasten.artWortJetzt(true), tempoMs: 22, zielSek });
     // Dieselbe Selbstpruefung wie bei den Bewertungen
     if (!r.gescrollt && karten.length > 6 && typeof Kern !== "undefined") {
       Kern.notieren?.("scroll_ohne_wirkung", { wo: "trefferliste_ueberflogen", karten: karten.length });
@@ -1213,7 +1218,7 @@ const Werkzeuge = {
     const panel = this.finde("#reviewPanel");
     if (panel) {
       const kopf = this.finde(".review-summary", panel);
-      if (kopf) await Zeiger.lies(kopf, { dauer: 450, hinweis: `Gesamtnote` });
+      if (kopf) await Zeiger.lies(kopf, { dauer: 300, hinweis: `Gesamtnote` });
 
       /* Der schnelle Gang durch die Bewertungen.
          ----------------------------------------------------------------
@@ -1448,10 +1453,13 @@ const Werkzeuge = {
     if (!item) return { ok: false, text: `${id} kenne ich nicht.` };
     const schritte = [];
 
-    if (typeof Kern !== "undefined") Kern.phase?.("Liest Bewertungen");
-    const b = await this.bewertungenLesen(id, { aspekt, anzahl: kompakt ? 1 : 2, zielSek: kompakt ? 1.5 : 3 });   // Lob und Kritik (06.12.2026, Zugdauer)
-    if (b.daten?.durchgesehen) schritte.push(`${b.daten.durchgesehen.toLocaleString("de-DE")} Bewertungen durchgesehen`);
-    else if (b.daten?.sichtbarGelesen) schritte.push(`${b.daten.sichtbarGelesen} Bewertungen gelesen`);
+    /* Reihenfolge wie die Seite (06.12.2026, gemessen): Zimmer und
+       Verpflegung stehen ueber den Bewertungen. Bis hierher las er erst die
+       Bewertungen und scrollte dann wieder hoch - 1,5 s nur fuers
+       Zurueckscrollen, gut 15 s je Haus, 63 s fuer den Rundgang. Jetzt
+       auf dem Weg nach unten; im kompakten Hausbesuch (ab dem dritten)
+       nur Gesamtnote und eine Stimme. */
+    if (typeof Kern !== "undefined" && !kompakt) Kern.phase?.("Prüft Zimmer und Verpflegung");
 
     /* Zimmer: nachsehen, nicht waehlen.
        ----------------------------------------------------------------
@@ -1464,12 +1472,12 @@ const Werkzeuge = {
        Jetzt zaehlen die Daten: Zimmergroesse gegen Personen je Zimmer.
        Und gewaehlt wird hier gar nichts mehr - das Zimmer waehlt die
        Person, gefragt wird vor dem Buchen (zimmerRueckfrage). */
-    if (!Zeiger.abbruch && item.rooms?.length) {
+    if (!Zeiger.abbruch && !kompakt && item.rooms?.length) {
       const zeilen = [...document.querySelectorAll(".room-row")];
       const proZimmer = personenProZimmer || 1;
       const i = item.rooms.findIndex((r) => (r.maxGuests || 0) >= proZimmer);
       const passend = i > -1 ? zeilen[i] : null;
-      if (passend) await Zeiger.lies(passend, { dauer: 450, hinweis: "Zimmer prüfen" });
+      if (passend) await Zeiger.lies(passend, { dauer: 350, hinweis: "Zimmer prüfen" });
       const groesser = item.rooms.filter((r) => (r.maxGuests || 0) >= proZimmer).length;
       schritte.push(groesser
         ? `${groesser} ${groesser === 1 ? "Zimmer ist" : "Zimmer sind"} groß genug für ${proZimmer} ${proZimmer === 1 ? "Person" : "Personen"}`
@@ -1477,7 +1485,7 @@ const Werkzeuge = {
     }
 
     // Verpflegung, wenn eine gewuenscht ist
-    if (!Zeiger.abbruch && verpflegung && typeof BOARD_LABELS !== "undefined") {
+    if (!Zeiger.abbruch && !kompakt && verpflegung && typeof BOARD_LABELS !== "undefined") {
       const label = BOARD_LABELS[verpflegung];
       const chip = [...document.querySelectorAll(".js-board")].find((x) => x.textContent.trim().startsWith(label));
       if (chip && !chip.classList.contains("active")) {
@@ -1487,6 +1495,12 @@ const Werkzeuge = {
         schritte.push(`${label} gibt es hier nicht`);
       }
     }
+
+    if (typeof Kern !== "undefined") Kern.phase?.("Liest Bewertungen");
+    const b = await this.bewertungenLesen(id, { aspekt, anzahl: kompakt ? 1 : 2, zielSek: kompakt ? 1.5 : 2.5 });   // Lob und Kritik (06.12.2026, Zugdauer)
+    // Im Ergebnis bleiben die Bewertungen vorn, wie bisher
+    if (b.daten?.durchgesehen) schritte.unshift(`${b.daten.durchgesehen.toLocaleString("de-DE")} Bewertungen durchgesehen`);
+    else if (b.daten?.sichtbarGelesen) schritte.unshift(`${b.daten.sichtbarGelesen} Bewertungen gelesen`);
 
     return { ok: true, text: `${item.name}: ${schritte.join(", ") || "angesehen"}.`,
       daten: { id, name: item.name, schritte, zimmer: gewaehltesZimmer, durchgesehen: b.daten?.durchgesehen || null,
@@ -1933,6 +1947,46 @@ const Werkzeuge = {
   // Was auf der Pruefseite steht, fuer die Gegenzeichnung im Chat. Liest
   // die Seite, statt selbst zu rechnen - der Agent soll vorlegen, was die
   // Person auch sieht.
+  /* Die Pruefung vor dem Abschluss (Ben, 06.12.2026): "Wenn es nur der
+     Klick des letzten Buttons ist, ist es ja wirklich egal, wer das
+     drueckt ... die Nutzung des Agenten soll ja auch irgendwie 'n Mehrwert
+     bringen." Der Agent geht die Zusammenfassung sichtbar durch und
+     vergleicht sie mit dem, was im Gespraech feststeht. Geprueft wird nur,
+     was dort wirklich feststeht - ein offener Punkt gilt nicht als Fehler. */
+  async buchungPruefen(soll = {}) {
+    const block = this.finde("#checkoutMain");
+    if (!block) return { ok: false, text: "Die Zusammenfassung ist nicht offen.", daten: { punkte: [] } };
+    const bloecke = [...block.querySelectorAll(".review-block")];
+    const kopf = bloecke[0];
+    const text = (kopf?.textContent || "").replace(/\s+/g, " ");
+    const punkte = [];
+    const pruefe = (name, ok, ist) => punkte.push({ name, ok: !!ok, ist: ist || null });
+    if (kopf) await Zeiger.lies(kopf.querySelector("h3") || kopf, { dauer: 450, hinweis: "prüft Haus und Zeitraum" });
+    if (soll.haus) pruefe("Unterkunft", text.includes(soll.haus), kopf?.querySelector("h3")?.textContent.trim());
+    if (soll.von && soll.bis && typeof Reisedaten !== "undefined") {
+      const r = Reisedaten.roh();
+      pruefe("Zeitraum", r.von === soll.von && r.bis === soll.bis, `${r.von} bis ${r.bis}`);
+    }
+    if (soll.zimmer) pruefe("Zimmer", text.includes(soll.zimmer), null);
+    if (soll.verpflegung) pruefe("Verpflegung", text.includes(soll.verpflegung), null);
+    const reisendeBlock = bloecke.find((b) => /Reisende/.test(b.querySelector("h3")?.textContent || ""));
+    if (reisendeBlock) {
+      await Zeiger.lies(reisendeBlock, { dauer: 450, hinweis: "prüft die Reisenden" });
+      const zeilen = [...reisendeBlock.querySelectorAll(".kv")];
+      if (soll.personen) pruefe("Reisende", zeilen.length === soll.personen, String(zeilen.length));
+      pruefe("Namen", zeilen.length && zeilen.every((z) => (z.querySelector("strong")?.textContent || "-").trim() !== "-"), null);
+    }
+    if (soll.flug && typeof Flug !== "undefined") {
+      const f = Flug.get() || {};
+      pruefe("Flug", !!f.flugId, f.flugId || null);
+      if (soll.flugKlasse) pruefe("Flugklasse", (f.klasse || "economy") === soll.flugKlasse, f.klasse || "economy");
+    }
+    const preis = [...(kopf?.querySelectorAll(".kv") || [])].find((k) => /Gesamtpreis/.test(k.textContent));
+    if (preis) await Zeiger.lies(preis, { dauer: 450, hinweis: "prüft den Gesamtpreis" });
+    const falsch = punkte.filter((x) => !x.ok);
+    return { ok: !falsch.length, text: falsch.length ? `Passt nicht: ${falsch.map((x) => x.name).join(", ")}` : "Alles passt.", daten: { punkte } };
+  },
+
   buchungsZusammenfassung() {
     const block = this.finde("#checkoutMain");
     if (!block) return null;

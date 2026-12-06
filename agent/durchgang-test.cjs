@@ -2165,7 +2165,11 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     const korrigiert = WK.aenderungsSatz({ ...bas, mindestbewertung: 4.5 },
       { ...bas, mindestbewertung: 4.0 }, ["mindestbewertung"]) || "";
     pruefe("Eine Korrektur bekommt den alten Satz, nicht den neuen",
-      /Mit einer Note/.test(korrigiert) ? "doppelt" : "einer", "einer");
+      /Mit einer Note ab [\d,]+ bleiben/.test(korrigiert) ? "doppelt" : "einer", "einer");
+    // Der Aenderungssatz ist ein ganzer Satz, kein Bruchstueck (06.12.2026, Bens Durchlauf)
+    pruefe("Aenderungssatz: 'Mit X statt Y kommen/fallen ...'", /^Mit einer Note ab 4,5 statt einer Note ab 4 (fallen|fällt|kommen|kommt) /.test(korrigiert) || /^Mit einer Note ab 4,5 statt einer Note ab 4 bleibt die Auswahl/.test(korrigiert) || korrigiert === "" ? "ja" : korrigiert.slice(0, 80), "ja");
+    const budgetSatz = WK.aenderungsSatz({ ...bas, budgetGesamt: 1400 }, { ...bas, budgetGesamt: 900 }, ["budgetGesamt"]) || "";
+    pruefe("Budget-Aenderung ohne 'Budget X € gesamt statt Budget'", /Budget [\d.]+ € gesamt statt/.test(budgetSatz) ? budgetSatz.slice(0, 80) : "ok", "ok");
     /* Die Grammatik: "Mit eine Note ab 4,5" stand am 19.11.2026 im
        ersten Bau, ebenso "Nur reduzierte Haeuser IST eine Bedingung". */
     for (const [f, w] of [["mindestbewertung", 4.5], ["maxStrand", 1], ["mindestSterne", 5]]) {
@@ -2796,8 +2800,12 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     pruefe("Unerfuellbare Grenze wird nicht zu 'alle Regionen'", WK.regionenFuerRichtung(th("kalt"), { monat: 3, mindestGrad: -10 }, { genau: true }).length > 0 ? "nicht leer" : "leer", "nicht leer");
     // 4. Keine Halte in der ersten Umschau
     const wz2 = fs.readFileSync(alt && fs.existsSync(quelle + "werkzeuge.js") ? quelle + "werkzeuge.js" : B + "agent/werkzeuge.js", "utf8");
-    const ueb = wz2.slice(wz2.indexOf("async listeUeberfliegen()"), wz2.indexOf("async listeUeberfliegen()") + 4000);
-    pruefe("Erste Umschau ohne Halte", /const anteile = \[\];/.test(ueb) ? "ja" : "nein", "ja");
+    /* Die erste Umschau bleibt ohne Halte (Ben, 21.11.); seit 06.12. gibt es
+       Halte nur nach einer Aenderung (halteAnteile wird dann uebergeben). */
+    const ueb = wz2.slice(wz2.indexOf("async listeUeberfliegen("), wz2.indexOf("async listeUeberfliegen(") + 6000);
+    const wkQ = fs.readFileSync(B + "agent/werkzeugkasten.js", "utf8");
+    pruefe("Erste Umschau ohne Halte", /halteAnteile = \[\]/.test(ueb) && /await Werkzeuge\.listeUeberfliegen\(\);/.test(wkQ) ? "ja" : "nein", "ja");
+    pruefe("Nach einer Aenderung: kurze Durchsicht mit Halten", /listeUeberfliegen\(\{ zielSek: 3\.5, halteAnteile: \[/.test(wkQ) ? "ja" : "nein", "ja");
     // 5. Seitenpruefung kennt die Regionsfaelle
     const sp = fs.readFileSync(alt && fs.existsSync(quelle + "seitenpruefung.js") ? quelle + "seitenpruefung.js" : B + "agent/seitenpruefung.js", "utf8");
     pruefe("Seitenpruefung vergleicht auch Auswahl und abgelehnte Regionen", /Die Regionen als eigene Achse/.test(sp) ? "ja" : "nein", "ja");
@@ -3323,7 +3331,16 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     const ersterVersuch = [KN.lauf.profil.flugKlasse ?? null, KN.lauf.fortsetzenMit ?? null];
     KN.lauf.flugFrageOffen = "klasse"; KN.lauf.fortsetzenMit = null;
     try { KN.flugFrageLesen?.("keine ahnung"); } catch { /* alt */ }
-    pruefe("Flugfrage: unklar -> einmal neu fragen, dann Economy", [ersterVersuch, KN.lauf.profil.flugKlasse ?? null], [[null, "buchung_vorbereiten"], "economy"]);
+    /* Seit 06.12.2026 (Bens Durchlauf, "busniess" wurde Economy): Eine freie
+       Antwort setzt im Kern NIE still den Standard. Sie geht ans Modell
+       (flugFrageFrei), der Wert des Modells wird gegen den Text geprueft. */
+    pruefe("Flugfrage: freie Antwort geht ans Modell, kein stiller Standard", [ersterVersuch, KN.lauf.profil.flugKlasse ?? null, KN.lauf.flugFrageFrei?.name ?? null], [[null, "buchung_vorbereiten"], null, "klasse"]);
+    if (WK.flugWertPruefen) {
+      pruefe("Flugklasse: 'busniess' mit Modellwert business gilt", WK.flugWertPruefen("klasse", { flugKlasse: "business" }, "icih will busniess fliegen")?.flugKlasse ?? null, "business");
+      pruefe("Flugklasse: Modellwert ohne Beleg gilt nicht", WK.flugWertPruefen("klasse", { flugKlasse: "business" }, "ich meinte zwischen den flugklassen"), null);
+      pruefe("Flug: 'ich meinte zwischen den flugklassen' ist eine Rueckfrage", WK.FLUG_RUECKFRAGE.test("ich meinte zwischen den flugklassen") ? "ja" : "nein", "ja");
+      pruefe("Flugklasse: Tippfehler im Knopftext-Leser", KN.flugFrageDeuten("klasse", "busniess")?.flugKlasse ?? null, "business");
+    }
     // Was noch offen ist, wird in dieser Reihenfolge gefragt
     pruefe("Flugfragen: Reihenfolge Klasse, Koffer, Zeit, Stopps",
       [WK.flugFrageOffen?.({}), WK.flugFrageOffen?.({ flugKlasse: "economy" }), WK.flugFrageOffen?.({ flugKlasse: "economy", flugKoffer: false }),

@@ -1998,6 +1998,7 @@ const Kern = {
     // Antwort auf eine der vier Flugfragen (22.11.2026) - vor der Kasse,
     // damit "Mit Koffer" nicht als Kassenwunsch gelesen wird
     this.flugFrageLesen(t);
+    this.flugAnzahlLesen(t);   // "Soll ich dir die 3 passendsten heraussuchen?" (06.12.2026 wieder angebunden)
     if (await this.kasseBedienen(t, opts)) return;
     this.buchungAmHaus(t);
     if (this.welchesHaus(t, opts)) return;
@@ -3239,6 +3240,8 @@ const Kern = {
             this.lauf.chipThema = v.thema;
             this.lauf.vorschlagOffen = null;
             this.notieren("auswahl_gefragt", { thema: v.thema, knoepfe: Object.keys(v.wirkung) });
+            // Die Verpflegungsfrage als Artfrage nur einmal (06.12.2026, siehe fahrplan)
+            if (v.thema === "art" && fpJetzt.naechstes === "verpflegung") this.lauf.verpflegungArtGefragt = true;
           }
           if (kernFrage) {
             this.lauf.chipWirkung = kernFrage.wirkung || null;
@@ -5106,6 +5109,13 @@ const Kern = {
     if (Werkzeugkasten.abschlussJa(satz)) {
       this.lauf.fortsetzenMit = "buchung_abschliessen";
       this.notieren("abschluss_ja", {});
+      return;
+    }
+    // "Ich pruefe selbst" (06.12.2026): Die Person schliesst selbst ab
+    if (/selbst|ich pr(ü|ue)f|schau(e)? (ich|selbst)|mach(e)? ich/.test(satz) && !satz.includes("?")) {
+      this.notieren("abschluss_selbst", {});
+      this.sagenUndMerken("Alles klar. Wenn alles passt, klick unten auf „Buchung abschließen“.");
+      this.lauf.kernWartet = true;
     }
   },
 
@@ -5177,8 +5187,9 @@ const Kern = {
   flugFrageDeuten(name, roh) {
     const t = String(roh || "").toLowerCase();
     if (name === "klasse") {
-      if (/business/.test(t)) return { flugKlasse: "business" };
-      if (/premium/.test(t)) return { flugKlasse: "premium" };
+      // Tippfehler gehoeren dazu ("busniess", "bussines", 06.12.2026)
+      if (/premium|prem\b/.test(t)) return { flugKlasse: "premium" };
+      if (/\bb[ui]s+i?n|business|\bbiz\b/.test(t)) return { flugKlasse: "business" };
       if (/economy|eco\b|normal|standard|g(ü|ue)nstig|egal/.test(t)) return { flugKlasse: "economy" };
     }
     if (name === "koffer") {
@@ -5219,17 +5230,23 @@ const Kern = {
       return;
     }
     if (String(t).includes("?")) return;   // eine Rueckfrage: das Modell antwortet, die Frage bleibt offen
-    const versuche = (this.lauf.flugFrageVersuche ||= {});
-    versuche[name] = (versuche[name] || 0) + 1;
+    /* Freie Antworten liest das Modell, der Kern prueft (06.12.2026).
+       ----------------------------------------------------------------
+       Bis hierher zaehlte jede Nachricht, die kein Knopftext war, als
+       Fehlversuch - und nach zwei Fehlversuchen setzte der Kern den
+       Standard, BEVOR das Modell die Nachricht ueberhaupt sah. In Bens
+       Durchlauf: "ich meinte zwischen den flugklassen" (eine Rueckfrage)
+       war Fehlversuch 1, "icih will busniess fliegen" Fehlversuch 2 -
+       also Economy, obwohl das Modell "business" richtig gelesen und
+       mitgeschickt hatte. Das widerspricht der Grundregel: Verstehen ist
+       Sache des Modells, der Kern prueft den Wert gegen den Text.
+       Jetzt geht die freie Antwort weiter an buchung_vorbereiten; dort
+       (Werkzeugkasten.kasseFlug) wird der Wert des Modells geprueft,
+       eine Rueckfrage beantwortet und erst danach ein Fehlversuch
+       gezaehlt. */
+    this.lauf.flugFrageFrei = { name, text: String(t) };
     this.lauf.flugFrageOffen = null;
-    if (versuche[name] >= 2) {
-      const [feld, wert] = this.FLUG_NORMAL[name];
-      p[feld] = wert;
-      this.lauf.flugNormalGesagt = { klasse: "Economy", koffer: "nur Handgepäck", zeit: "jede Tageszeit", stopps: "auch mit Umstieg" }[name];
-      this.notieren("flug_antwort_normal", { frage: name });
-    } else {
-      this.notieren("flug_antwort_unklar", { frage: name, text: String(t).slice(0, 60) });
-    }
+    this.notieren("flug_antwort_frei", { frage: name, text: String(t).slice(0, 60) });
     this.lauf.fortsetzenMit = "buchung_vorbereiten";
   },
 
@@ -5251,6 +5268,14 @@ const Kern = {
     const wort = Object.keys(WORT).find((w) => new RegExp(`(^|[^a-zäöüß])${w}([^a-zäöüß]|$)`).test(roh));
     let zahl = ziffer ? Number(ziffer[2]) : wort ? WORT[wort] : null;
     if (!zahl && offen === "erste" && /^(ja|jap|jo|genau|passt|ok|okay|gern|gerne|klar|such sie raus)\b/.test(roh)) zahl = 3;
+    /* "Ich schaue selbst" (06.12.2026): Die Person waehlt im Fenster selbst,
+       der Agent legt keine Auswahl vor. */
+    if (!zahl && /selbst|schau(e)? (ich|mal)|lieber allein|nein,? danke|^nein\b/.test(roh) && !roh.includes("?")) {
+      p.flugSelbst = true;
+      this.lauf.fortsetzenMit = "buchung_vorbereiten";
+      this.notieren("flug_selbst", {});
+      return;
+    }
     if (zahl) {
       p.flugAnzahl = zahl;
       (p.vonPerson ||= {}).flugAnzahl = true;
@@ -5537,8 +5562,8 @@ const Kern = {
         this.notieren("kasse_frage", { was: "zahlung", zahlung: st.zahlung });
       }
       if (!this.lauf.zahlungFrage) {
-        teile.push("Soll ich die Buchung abschließen?");
-        chips = ["Ja, abschließen", "Noch nicht"];
+        teile.push(Werkzeugkasten.ABSCHLUSS_FRAGE);
+        chips = [...Werkzeugkasten.ABSCHLUSS_CHIPS];
         this.lauf.abschlussFrage = id;
       }
     } finally {
@@ -6250,6 +6275,19 @@ const Kern = {
   phase(text) {
     if (!text || this._phase === text) return;
     this._phase = text;
+    /* Wer arbeitet, wird gesehen (06.12.2026). In Bens Durchlauf blieb die
+       Vorschlagsansicht offen, waehrend der Agent vormerkte und verglich -
+       man sah ihn nicht arbeiten. Jede Arbeit des Agenten beginnt mit einer
+       Phase; hier geht die Ansicht zu. Die Vorschlaege bleiben ueber den
+       Knopf im Chat erreichbar. */
+    try {
+      if (typeof Vorschlaege !== "undefined" && Vorschlaege.offen && document.getElementById("vorschlagSchirm")) {
+        this.notieren?.("vorschlagsansicht_zu", { grund: "agent_arbeitet", phase: text,
+          sekunden: Vorschlaege.geoeffnet ? Math.round((Date.now() - Vorschlaege.geoeffnet) / 1000) : null, gewaehlt: false });
+        Vorschlaege.schliessen(true, "agent_arbeitet");
+        Vorschlaege.offen = false;
+      }
+    } catch { /* ohne Ansicht nichts zu tun */ }
     if (typeof AgentPanel !== "undefined") AgentPanel.status(text);
     this.notieren?.("phase", { text });
   },
