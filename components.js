@@ -898,6 +898,18 @@ const AgentPanel = {
       feld.style.overflowY = feld.scrollHeight + rand > max ? "auto" : "hidden";
     };
     feld?.addEventListener("input", hoeheAnpassen);
+    /* Der angefangene Text ueberlebt den Seitenwechsel (04.12.2026, Ben:
+       "wenn man etwas im Chat geschrieben hat und dann die Seite wechselt,
+       wird das alles wieder geloescht"). Nur fuer diese Sitzung, und weg,
+       sobald er gesendet ist. */
+    const ENTWURF = "voyara_entwurf";
+    try {
+      const alt = sessionStorage.getItem(ENTWURF);
+      if (feld && alt && !feld.value) { feld.value = alt; hoeheAnpassen(); }
+    } catch { /* ohne Speicher wie bisher */ }
+    feld?.addEventListener("input", () => {
+      try { if (feld.value.trim()) sessionStorage.setItem(ENTWURF, feld.value); else sessionStorage.removeItem(ENTWURF); } catch { /* egal */ }
+    });
     feld?.addEventListener("keydown", (e) => {
       if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
       e.preventDefault();
@@ -912,6 +924,7 @@ const AgentPanel = {
       if (!text) return;
       this.handleUserInput(text);
       input.value = "";
+      try { sessionStorage.removeItem(ENTWURF); } catch { /* egal */ }
       hoeheAnpassen();
     });
 

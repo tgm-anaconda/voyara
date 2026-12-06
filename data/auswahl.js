@@ -137,8 +137,12 @@ const Auswahl = {
       : (typeof preisImMonat === "function" ? preisImMonat(h, v.monat || null) : null);
     if (!aus("preis") && v.maxPreis != null && nacht != null && nacht > v.maxPreis) return "preis";
     if (!aus("gesamt") && v.budgetGesamt != null) {
+      /* Das Budget gilt fuer die Unterkunft, der Flug kommt in der Kasse
+         dazu (04.12.2026, Ben). Vorher zaehlte hier der Flug mit, der Agent
+         aber nicht: 3.500 € liessen sich am Regler nicht einstellen, die
+         Seite zeigte 28 Hotels, der Agent sprach von 6. */
       const r = this.reisepreis(h, v);
-      if (r && r.gesamt > v.budgetGesamt) return "gesamt";
+      if (r && r.unterkunft > v.budgetGesamt) return "gesamt";
     }
 
     // Binnenziele haben distanceToBeach null - sie erfüllen keinen Strandfilter

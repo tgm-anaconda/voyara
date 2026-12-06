@@ -119,7 +119,8 @@ function hausLink(id) {
    Eine Zahl, drei Orte. */
 function gesamtpreisFuer(item) {
   if (!item || (item.type !== "hotel" && item.type !== "apartment")) return null;
-  return Auswahl.reisepreis(item, seitenVorgaben())?.gesamt ?? null;
+  // Nur die Unterkunft - wie das Budget des Agenten (04.12.2026)
+  return Auswahl.reisepreis(item, seitenVorgaben())?.unterkunft ?? null;
 }
 
 
@@ -275,9 +276,14 @@ function seitenVorgaben() {
     zielIds: [...state.ziele],
     suchtext: state.q.trim(),
     ausstattung: [...state.amenities],
-    verpflegung: [...state.boards],
-    sterne: [...state.stars],
-    kategorien: [...state.categories],
+    /* Sterne, Unterkunftsart und Verpflegung gibt es nur im Reiter Hotels
+       (04.12.2026, Ben: "Strandhotel ohne Grund voreingestellt", und bei
+       "beides" weniger Haeuser als bei "nur Hotels"). Ein gemerkter Haken
+       wirkte im Reiter Unterkuenfte unsichtbar weiter und warf alle Hotels
+       einer Region heraus. Wo die Spalte fehlt, gilt er nicht. */
+    verpflegung: state.type === "hotel" ? [...state.boards] : [],
+    sterne: state.type === "hotel" ? [...state.stars] : [],
+    kategorien: state.type === "hotel" ? [...state.categories] : [],
     maxPreis: state.priceMax,
     budgetGesamt: state.gesamtMax,
     maxStrand: state.maxBeach,
@@ -436,7 +442,7 @@ function renderFilters() {
       html += group("Gesamt für die Reise",
         `<div class="range-row"><input type="range" id="fGesamt" min="${gMin}" max="${gMax}" step="50" value="${wert}" /></div>
          <div style="font-size:.84rem;color:var(--ink-500);margin-top:6px">bis <strong id="fGesamtOut">${wert >= gMax ? "ohne Grenze" : formatPrice(wert)}</strong>
-         <span style="display:block;margin-top:2px">${naechte} Nächte${mitFlug ? ", mit Flug" : ""}</span></div>`);
+         <span style="display:block;margin-top:2px">${naechte} Nächte${mitFlug ? ", Unterkunft ohne Flug" : ""}</span></div>`);
     }
   }
   if (istUnterkunft) {

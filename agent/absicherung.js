@@ -344,6 +344,15 @@ const Absicherung = {
     if (FELD) {
       const v2 = th === "zeit" ? ganz(z.monat, 1, 12) : ganz(z.naechte, 1, 40);
       if (v2 == null) return;
+      /* Kein Monat aus einer Jahreszeit (04.12.2026, Ben: "gerne im Sommer"
+         wurde still zu Juli). Die zweite Lesung darf einen Monat nur
+         einsetzen, wenn die Nachricht selbst einen Monat oder ein Datum
+         nennt. Eine Jahreszeit klaert der Kern mit seiner Monatsfrage. */
+      if (th === "zeit" && !geliefert && (a.jahreszeit
+        || !/januar|februar|m(ä|ae)rz|april|mai|juni|juli|august|september|oktober|november|dezember|\b(jan|feb|apr|jun|jul|aug|sep|sept|okt|nov|dez)\b|\d{1,2}\.\s*\d{1,2}\.?|\bmonat\b/i.test(x.roh))) {
+        kern.notieren("nachgelesen_kein_monat", { wert: v2 });
+        return;
+      }
       if (!geliefert) { ersatz({ [FELD]: v2 }); return; }
       if (a[FELD] == null) return;                                                    // das Modell hat es anders gefasst (Zeitraum, mehrere Monate)
       const gleich = Number(a[FELD]) === v2;

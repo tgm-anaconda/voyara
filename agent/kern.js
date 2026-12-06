@@ -1693,6 +1693,8 @@ const Kern = {
         + "Will sie keine lockern, ausweiten=\"nein\". "
         + "Setz die gelockerte Vorgabe NICHT selbst - das macht der Kern, er kennt die Zahlen.");
     }
+    const sag = this.lauf.seitenAuswahlGerade;
+    if (sag && sag.nachricht === [...(this.lauf.gespraech || [])].reverse().find((n) => n.role === "user")?.content) zeilen.push(`Die Person hat eben entschieden, dass ${sag.labels.join(", ")} ${sag.ja ? "fuer die Suche bleibt" : "herausgenommen wird"}. Der Kern hat das schon umgesetzt - trag dazu nichts ein und frag nicht noch einmal danach.`);
     if (typeof Absicherung !== "undefined") { const ab = Absicherung.fuerModell(this.lauf); if (ab) zeilen.push(ab); }
     if (this.lauf.letzteVorlage?.length) zeilen.push(`Zuletzt vorgelegt: ${this.lauf.letzteVorlage.map((id, i) => `${i + 1}. ${getItemById?.(id)?.name || id} (${id})`).join(", ")}.`);
     else if (this.lauf.letzteTreffer?.length) zeilen.push(`Letztes Suchergebnis (ids): ${this.lauf.letzteTreffer.join(", ")}.`);
@@ -2273,6 +2275,7 @@ const Kern = {
           das Modell. */
     this.vorschlagJaLesen(t);
     this.rueckfrageJaLesen(t);
+    Werkzeugkasten.seitenAuswahlLesen(this, t);   // schon ausgewaehlte Filter (04.12.2026)
     if (this.lauf.anzahlFrageOffen || this.lauf.anzahlZahlOffen) {
       const roh = String(t || "").toLowerCase();
       let zahl = Werkzeugkasten.anzahlAusText(roh);   // nur aus einer kurzen Antwort (25.11.2026)

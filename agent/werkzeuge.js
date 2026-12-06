@@ -604,6 +604,38 @@ const Werkzeuge = {
      mit der Seite. Der Abdruck haelt fest, was die Spalte wirklich
      anzeigt: welcher Reiter, welche Haken, welcher Preisregler. Aendert
      er sich, ohne dass der Agent etwas getan hat, war jemand anderes dran. */
+  /* Was auf der Seite schon ausgewaehlt ist (04.12.2026).
+     ------------------------------------------------------------------
+     Ben: "Strandhotel war ohne Grund voreingestellt ... Der Bot soll
+     sagen, bevor er startet, was der Nutzer schon ausgewaehlt hat und ob
+     er das beibehalten soll." Gelesen wird der gemerkte Filterstand der
+     Seite (er gilt auf jedem Reiter und ueberlebt den Seitenwechsel), auf
+     der Trefferseite der lebende Stand. Die Preisregler fehlen mit
+     Absicht: Ihr Ruhewert haengt vom Monat ab, ein "gesetzt" laesst sich
+     ausserhalb der Trefferseite nicht sicher erkennen. Der Gesamtregler
+     hat "ohne Grenze" als Ruhewert und ist deshalb dabei. */
+  seitenAuswahl() {
+    let g = null;
+    try {
+      if (this.seite() === "results" && typeof state !== "undefined") {
+        g = { categories: [...state.categories], stars: [...state.stars], amenities: [...state.amenities], boards: [...state.boards],
+          minRating: state.minRating, maxBeach: state.maxBeach, wlanFrei: state.wlanFrei, minBedrooms: state.minBedrooms, gesamtMax: state.gesamtMax };
+      } else g = JSON.parse(sessionStorage.getItem("voyara_filter") || "null");
+    } catch { g = null; }
+    if (!g) return [];
+    const raus = [];
+    const L = (o, k) => (typeof o !== "undefined" && o?.[k]) || k;
+    for (const k of g.categories || []) raus.push({ art: "kategorie", wert: k, label: L(typeof CATEGORY_LABELS !== "undefined" ? CATEGORY_LABELS : null, k) });
+    for (const k of g.stars || []) raus.push({ art: "sterne", wert: String(k), label: `${k} Sterne` });
+    for (const k of g.amenities || []) raus.push({ art: "ausstattung", wert: k, label: L(typeof AMENITY_LABELS !== "undefined" ? AMENITY_LABELS : null, k) });
+    for (const k of g.boards || []) raus.push({ art: "verpflegung", wert: k, label: L(typeof BOARD_LABELS !== "undefined" ? BOARD_LABELS : null, k) });
+    if (Number(g.minRating) > 0) raus.push({ art: "bewertung", wert: Number(g.minRating), label: `Bewertung ab ${String(g.minRating).replace(".", ",")}` });
+    if (g.maxBeach != null && g.maxBeach !== "") raus.push({ art: "strand", wert: Number(g.maxBeach), label: Number(g.maxBeach) < 1 ? "direkt am Strand" : `bis ${g.maxBeach} km zum Strand` });
+    if (g.wlanFrei) raus.push({ art: "wlan", wert: true, label: "WLAN ohne Aufpreis" });
+    if (g.gesamtMax != null) raus.push({ art: "gesamt", wert: Number(g.gesamtMax), label: `höchstens ${g.gesamtMax} € gesamt` });
+    return raus.map((x) => ({ ...x, schluessel: `${x.art}=${x.wert}` }));
+  },
+
   filterAbdruck() {
     if (typeof document === "undefined") return null;
     if (this.seite() !== "results") return null;

@@ -2697,7 +2697,7 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     const lap = WK.richtungKorrektur({ richtung: "warm", monat: 4, mindestGrad: 20, zieleErlaubt: warm.slice(), zieleAuswahl: [...warm, "lappland"] }, [...warm, "lappland"]);
     pruefe("Lappland dazugenommen: kein 'faellt weg'", lap && /fällt Lappland weg/.test(lap) ? lap : "kein falscher Satz", "kein falscher Satz");
     const dazu = WK.richtungKorrektur({ richtung: "warm", monat: 4, zieleErlaubt: [...warm, "mallorca"] }, warm.slice());
-    pruefe("Ohne ausdrueckliche Auswahl: Aenderung wird weiter gemeldet", dazu && /Mallorca dazu/.test(dazu) ? "ja" : String(dazu), "ja");
+    pruefe("Ohne ausdrueckliche Auswahl: Aenderung wird weiter gemeldet", dazu && /Mallorca( \(\d+ Grad\))? dazu/.test(dazu) ? "ja" : String(dazu), "ja");
 
     const wq4 = fs.readFileSync(alt && fs.existsSync(quelle + "werkzeugkasten.js") ? quelle + "werkzeugkasten.js" : B + "agent/werkzeugkasten.js", "utf8");
     pruefe("'Wie viele Hotels bietet ihr an?' ist keine Erwaehnung der Art", /const frageNachAngebot = /.test(wq4) ? "ja" : "nein", "ja");

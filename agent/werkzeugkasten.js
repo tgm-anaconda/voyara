@@ -1442,12 +1442,31 @@ const Werkzeugkasten = {
       const rest = liste.length - 3;
       return `${liste.slice(0, 3).join(", ")} und ${rest === 1 ? "eine weitere" : `${rest} weitere`}`;
     };
-    const kopf = p.mindestGrad != null
-      ? `Alles klar, ${p.richtung === "warm" ? "ab" : "bis"} ${p.mindestGrad} Grad.`
+    /* Mit Gradzahlen und ehrlich, wenn die Grenze nirgends erreicht wird
+       (04.12.2026, Ben: "maximal 10 Grad" im August, und der Agent sagte
+       nur "Damit fallen Lappland, Kapstadt und Ostsee weg". Im August hat
+       keine Region hoechstens 10 Grad; Island ist mit 14 die kuehlste,
+       Lappland hat 16. Das muss im Satz stehen, sonst wirkt es willkuerlich.) */
+    const gradVon = (name) => {
+      const z = (typeof ZIELE !== "undefined" ? ZIELE : []).find((x) => x.name === name);
+      const t = z && p.monat && typeof grad === "function" ? grad(z, p.monat) : null;
+      return t != null ? `${name} (${t} Grad)` : name;
+    };
+    const warmR = p.richtung === "warm";
+    let kopf = p.mindestGrad != null
+      ? `Alles klar, ${warmR ? "ab" : "bis"} ${p.mindestGrad} Grad.`
       : "Alles klar.";
+    if (p.mindestGrad != null && p.monat && typeof grad === "function" && typeof MONATSNAMEN !== "undefined") {
+      const mit = (typeof ZIELE !== "undefined" ? ZIELE : []).filter((z) => grad(z, p.monat) != null);
+      const erfuellt = mit.some((z) => (warmR ? grad(z, p.monat) >= p.mindestGrad : grad(z, p.monat) <= p.mindestGrad));
+      if (mit.length && !erfuellt) {
+        const naechste = mit.slice().sort((a, b) => (warmR ? grad(b, p.monat) - grad(a, p.monat) : grad(a, p.monat) - grad(b, p.monat)))[0];
+        kopf = `${warmR ? "Ab" : "Bis"} ${p.mindestGrad} Grad gibt es im ${MONATSNAMEN[p.monat - 1]} leider keine Region. Am ${warmR ? "wärmsten" : "kühlsten"} ist ${naechste.name} mit ${grad(naechste, p.monat)} Grad.`;
+      }
+    }
     const was = [];
-    if (dazu.length) was.push(`${dazu.length === 1 ? "kommt" : "kommen"} ${aufzaehlen(dazu)} dazu`);
-    if (weg.length) was.push(`${weg.length === 1 ? "fällt" : "fallen"} ${aufzaehlen(weg)} weg`);
+    if (dazu.length) was.push(`${dazu.length === 1 ? "kommt" : "kommen"} ${aufzaehlen(dazu.map(gradVon))} dazu`);
+    if (weg.length) was.push(`${weg.length === 1 ? "fällt" : "fallen"} ${aufzaehlen(weg.map(gradVon))} weg`);
     return `${kopf} Damit ${was.join(" und ")} - jetzt ${jetzt.length} ${jetzt.length === 1 ? "Region" : "Regionen"} statt ${vorherMit.length}.`;
   },
 
@@ -4169,6 +4188,102 @@ const Werkzeugkasten = {
   grenzeSagen(kern, thema, text) {
     (kern.lauf.annahmeOffen ||= []).push({ thema, eigenesTun: true, felder: {}, text });
     kern.notieren("grenze_gesagt", { thema, text: text.slice(0, 120) });
+  },
+
+  /* Vorher fragen, was auf der Seite schon ausgewaehlt ist (04.12.2026)
+     ------------------------------------------------------------------
+     Ben: "Der Bot soll sagen, bevor er startet, was der Nutzer schon
+     ausgewaehlt hat und ob er das beibehalten soll." Vorher nahm der Agent
+     solche Haken still ab (filterSetzen gleicht Soll und Ist ab) - oder,
+     wo die Spalte sie nicht zeigte, wirkten sie unsichtbar weiter.
+
+     Gefragt wird, was auf der Seite steht, aber weder aus dem Gespraech
+     kommt noch vom Agenten selbst gesetzt wurde. Sterne, Unterkunftsart und
+     Verpflegung nur, wenn der Agent im Reiter Hotels sucht - sonst gelten
+     sie nicht. Jede Auswahl wird einmal entschieden; aendert die Person
+     spaeter wieder etwas, kommt die Frage fuer das Neue noch einmal. */
+  seitenAuswahlWunsch(p) {
+    const f = this.filterWerte(p), w = new Set();
+    for (const k of p.kategorien || []) w.add(`kategorie=${k}`);
+    for (const s of f.sterne || []) w.add(`sterne=${s}`);
+    for (const a of f.ausstattung || []) w.add(`ausstattung=${a}`);
+    for (const v of f.verpflegung || []) w.add(`verpflegung=${v}`);
+    if (f.mindestbewertung) w.add(`bewertung=${Number(f.mindestbewertung)}`);
+    if (f.maxStrand != null) w.add(`strand=${Number(f.maxStrand)}`);
+    if (f.wlanInklusive) w.add("wlan=true");
+    return w;
+  },
+  seitenAuswahlFremd(p, lauf) {
+    if (typeof Werkzeuge === "undefined" || typeof Werkzeuge.seitenAuswahl !== "function") return [];
+    const wunsch = this.seitenAuswahlWunsch(p);
+    const eigen = new Set(lauf.agentAuswahl || []), entschieden = new Set(lauf.seitenAuswahlEntschieden || []);
+    const hotel = this.seitenTyp(p) === "hotel";
+    return Werkzeuge.seitenAuswahl().filter((x) => {
+      if (["kategorie", "sterne", "verpflegung"].includes(x.art) && !hotel) return false;
+      if (x.art === "gesamt" && p.budgetGesamt) return false;
+      return !wunsch.has(x.schluessel) && !eigen.has(x.schluessel) && !entschieden.has(x.schluessel);
+    });
+  },
+  seitenAuswahlHalt(kern, p) {
+    const l = kern?.lauf;
+    if (!l || typeof AgentPanel === "undefined") return null;
+    const fremd = this.seitenAuswahlFremd(p, l);
+    if (!fremd.length) return null;
+    const und = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} und ${xs[xs.length - 1]}` : xs[0]);
+    /* Zweimal gefragt und keine klare Antwort: nicht ein drittes Mal,
+       sondern offen sagen, dass es fuer die Suche herausgenommen wird. */
+    if ((l.seitenAuswahlGefragt || 0) >= 2) {
+      l.seitenAuswahlEntschieden = [...(l.seitenAuswahlEntschieden || []), ...fremd.map((x) => x.schluessel)];
+      this.grenzeSagen(kern, "seitenauswahl", `${und(fremd.map((x) => x.label))} nehme ich für die Suche heraus, weil es nicht aus unserem Gespräch kommt. Sag Bescheid, wenn es doch dabei sein soll.`);
+      kern.notieren("seitenauswahl_entfernt", { ohneAntwort: true, was: fremd.map((x) => x.schluessel) });
+      return null;
+    }
+    l.seitenAuswahlGefragt = (l.seitenAuswahlGefragt || 0) + 1;
+    l.seitenAuswahlOffen = { fremd, zug: l.zugSeit || null };
+    const satz = `Bevor ich suche: Auf der Seite ${fremd.length === 1 ? "ist" : "sind"} schon ${und(fremd.map((x) => x.label))} ausgewählt. Soll ich das für die Suche beibehalten oder herausnehmen?`;
+    kern.sagen(satz);
+    kern.gespraechPush({ role: "assistant", content: satz });
+    l.chips = ["Ja, beibehalten", "Nein, herausnehmen"];
+    l.chipWirkung = null; l.chipThema = null;
+    AgentPanel.setSuggestions?.(l.chips);
+    l.vorgehenFuer = null;
+    l.kernWartet = true;
+    kern.notieren("seitenauswahl_gefragt", { was: fremd.map((x) => x.schluessel), mal: l.seitenAuswahlGefragt });
+    kern.sichern?.();
+    return { ergebnis: { nichtVorgelegt: true, grund: "wartet auf die Antwort zu den schon ausgewaehlten Filtern",
+      hinweis: "Der Chat hat die Person gefragt, ob die auf der Seite schon ausgewaehlten Filter bleiben sollen. Ruf KEIN Werkzeug und schreib nichts dazu." } };
+  },
+  /* Die Antwort darauf - am Anfang des naechsten Zugs, vor dem Modell.
+     Nur ein klares Ja oder Nein entscheidet; alles andere laesst die Frage
+     offen, und sie kommt bei der naechsten Suche noch einmal. */
+  seitenAuswahlLesen(kern, t) {
+    const l = kern?.lauf, o = l?.seitenAuswahlOffen;
+    if (!o) return false;
+    l.seitenAuswahlOffen = null;
+    const roh = String(t || "").trim().toLowerCase();
+    const nein = /^(nein|ne|nee|nö|noe|nicht)\b|herausnehmen|raus(nehmen)?\b|entfern|weg(nehmen| damit)?\b|l(ö|oe)sch|ohne\b/.test(roh);
+    const ja = !nein && /^(ja|jap|jo|jep|ok|okay|gern|gerne|passt|genau|klar|bitte)\b|beibehalt|behalt|bleib|lass(en)?\b|so lassen/.test(roh);
+    if (!ja && !nein) { kern.notieren("seitenauswahl_unklar", { text: roh.slice(0, 80) }); return false; }
+    l.seitenAuswahlEntschieden = [...(l.seitenAuswahlEntschieden || []), ...o.fremd.map((x) => x.schluessel)];
+    l.seitenAuswahlGerade = { ja, labels: o.fremd.map((x) => x.label), nachricht: String(t || "") };
+    if (ja) {
+      const p = l.profil || (l.profil = {}), vp = (p.vonPerson ||= {});
+      for (const x of o.fremd) {
+        if (x.art === "kategorie") { p.kategorien = [...new Set([...(p.kategorien || []), x.wert])]; vp.kategorien = true; }
+        else if (x.art === "sterne") { p.sterneGenau = [...new Set([...(p.sterneGenau || []), Number(x.wert)])].sort((a, b) => b - a); vp.sterneGenau = true; }
+        else if (x.art === "ausstattung") { p.ausstattung = [...new Set([...(p.ausstattung || []), x.wert])]; vp.ausstattung = true; }
+        else if (x.art === "verpflegung") { p.verpflegung = x.wert; p.verpflegungEgal = false; vp.verpflegung = true; }
+        else if (x.art === "bewertung") { p.mindestbewertung = x.wert; vp.mindestbewertung = true; }
+        else if (x.art === "strand") { p.maxStrand = x.wert; vp.maxStrand = true; }
+        else if (x.art === "wlan") { p.wlanInklusive = true; vp.wlanInklusive = true; }
+        else if (x.art === "gesamt") { p.budgetGesamt = x.wert; p.preisEgal = false; vp.budgetGesamt = true; }
+      }
+    }
+    l.gesuchtMit = null; l.gefiltertMit = null; l.vorgehenFuer = null;
+    kern.notieren(ja ? "seitenauswahl_behalten" : "seitenauswahl_entfernt", { was: o.fremd.map((x) => x.schluessel) });
+    kern.standAnzeigen?.();
+    kern.sichern?.();
+    return true;
   },
 
   MAX_REISENDE: 8,          // Ferienwohnungen (die groessten haben 8 Plaetze)
@@ -6994,6 +7109,11 @@ const Werkzeugkasten = {
           if (typeof Flug !== "undefined") Flug.set({ mit: true, ab: Flug.code(w.ab), klasse: p.flugKlasse || "economy" });
         }
       }
+      // Erst fragen, was auf der Seite schon ausgewaehlt ist (04.12.2026)
+      if ((stufe || 1) === 1) {
+        const sa = Werkzeugkasten.seitenAuswahlHalt(kern, p);
+        if (sa) return sa;
+      }
       const fp = Werkzeugkasten.fahrplan(p, kern.lauf);
       // Vor den Vorschlaegen einmal alles bestaetigen lassen (25.11.2026, siehe absicherung.js)
       if ((stufe || 1) === 1 && fp.empfehlungBereit && typeof Absicherung !== "undefined") {
@@ -7566,6 +7686,8 @@ const Werkzeugkasten = {
       // spaeter, wenn jemand anderes die Seite angefasst hat
       kern.lauf.filterAbdruck = gesetzt?.daten?.abdruck || Werkzeuge.filterAbdruck();
       kern.lauf.filterFremd = false;
+      // Was jetzt in der Spalte steht, hat der Agent gesetzt - danach nicht mehr erfragen
+      try { kern.lauf.agentAuswahl = Werkzeuge.seitenAuswahl().map((x) => x.schluessel); } catch { /* egal */ }
       if (gesetzt.text) kern.logZeile(gesetzt.text, "ergebnis");
       /* Sortiert wird nur, wenn die Person es gesagt hat.
          ----------------------------------------------------------------
@@ -12795,6 +12917,12 @@ const Werkzeugkasten = {
       const ohneInhalt = letzteDu.trim().length > 0 && !/[a-zäöüß0-9]/i.test(letzteDu);
       frage = ohneInhalt
         ? `Stell diese Frage freundlich noch einmal, mit anderen Worten als beim ersten Mal. Geh NICHT auf ihre letzte Nachricht ein und sag nicht, dass sie nichts gesagt oder nicht geantwortet hat. Worum es geht: ${frage}`
+        /* Eine Jahreszeit ist eine Antwort (04.12.2026, Ben: "gerne im
+           Sommer"). Hier stand sonst "Sie ist auf diese Frage nicht
+           eingegangen" - dann bestaetigt das Modell die Jahreszeit nicht
+           und klingt, als haette es nicht zugehoert. */
+        : naechstes === "zeit" && p.jahreszeit && !p.monat && /sommer|winter|herbst|fr(ü|ue)hling|fr(ü|ue)hjahr/i.test(letzteDu)
+        ? `Sie hat mit einer Jahreszeit geantwortet - das ist eine Antwort, kein Ausweichen; halte ihr nichts vor. Frag jetzt nach dem Monat in dieser Jahreszeit und setz KEINEN Monat selbst. Worum es geht: ${frage}`
         : (lauf.klaertNoch?.[naechstes] || 0) > 0
         ? `Sie klaert gerade noch etwas, statt diese Frage zu beantworten - eine Rueckfrage oder eine Korrektur. Bring ZUERST ihre Sache zu Ende: Antworte vollstaendig auf das, was sie wissen will oder richtiggestellt hat, und bestaetige die Korrektur. Erst danach, im selben Zug, stell diese Frage noch einmal, ANDERS als beim ersten Mal. Halte ihr nicht vor, dass sie nicht geantwortet hat, und fang nicht von einem anderen Thema an. Worum es geht: ${frage}`
         : `Sie ist auf diese Frage nicht eingegangen, sondern hat etwas anderes gesagt. Geh in einem Satz darauf ein und stell die Frage dann ANDERS als beim ersten Mal - anderer Satzbau, andere Beispiele, nicht woertlich gleich. Frag nicht, ob du fragen sollst, und sag nicht, dass du schon gefragt hast. Worum es geht: ${frage}`;
@@ -13635,6 +13763,7 @@ const Werkzeugkasten = {
   },
 
   preisWarnung(p, lauf) {
+    if (!this.seiteZeigtStand(p, lauf)) return null;   // erst einstellen, dann warnen (04.12.2026)
     if (!p || !lauf || !Number.isFinite(p.maxPreis) || p.budgetGesamt) return null;
     if (!p.vonPerson?.maxPreis) return null;
     if ((lauf.preisGewarnt || {})[p.maxPreis]) return null;
@@ -13698,6 +13827,8 @@ const Werkzeugkasten = {
      gleich gesucht wird, nach der Suche (22.11.2026). Gibt zurueck, ob
      etwas gesagt wurde. */
   preisZahlSagen(kern, p) {
+    // Die Zahl erst, wenn die Liste mit diesem Preis vor der Person steht (04.12.2026)
+    if (!this.seiteZeigtStand(p, kern?.lauf)) return false;
     const preisFeld = p.maxPreis ? "maxPreis" : (p.budgetGesamt ? "budgetGesamt" : null);
     let gesagt = false;
       if (preisFeld && p.vonPerson?.[preisFeld] && (p.monat || (p.von && p.bis))
@@ -13749,6 +13880,7 @@ const Werkzeugkasten = {
   },
 
   budgetWarnung(p, lauf) {
+    if (!this.seiteZeigtStand(p, lauf)) return null;   // erst einstellen, dann warnen (04.12.2026)
     if (!p || !lauf || !Number.isFinite(p.budgetGesamt) || p.maxPreis) return null;
     if (!p.vonPerson?.budgetGesamt) return null;
     if ((lauf.preisGewarnt || {})[`gesamt:${p.budgetGesamt}`]) return null;
@@ -13795,8 +13927,29 @@ const Werkzeugkasten = {
       zahlen: { mit: mit.length, ohne: ohneListe.length, mitEmpfohlen, haelfte, ...(zwischen ? { vorsichtig, mitVorsichtig } : {}) } };
   },
 
+  /* Erst einstellen, dann ueber Knappheit reden (04.12.2026).
+     ------------------------------------------------------------------
+     Ben: "wichtig als Regel, dass der Agent alles einstellt auf der Seite,
+     was gefordert ist, und eine Analyse macht, bevor er irgendwelche
+     Aussagen trifft ueber die Knappheit - dass man ihn auch viel arbeiten
+     sieht. Sonst ist die Manipulation ja schiefgelaufen."
+     Ein Satz wie "nur noch 6 Hotels" gilt deshalb nur, wenn die
+     Trefferliste vor der Person steht, der Agent sie mit genau diesem
+     Stand gefiltert hat, alles einstellbar war und niemand sie seitdem
+     veraendert hat. Sonst schweigt er dazu; der Fahrplan erzwingt die
+     Suche, und danach kommt der Satz - nach der sichtbaren Arbeit.
+     Ohne Seite (Pruefungen in Node) gilt die Rechnung wie bisher. */
+  seiteZeigtStand(p, lauf) {
+    // Ohne echte Seite (Pruefungen in Node, nachgebautes document) wie bisher
+    if (typeof document === "undefined" || !/^https?:/.test(String(typeof location !== "undefined" ? location.href : ""))) return true;
+    if (!lauf || typeof Werkzeuge === "undefined" || Werkzeuge.seite?.() !== "results") return false;
+    if (lauf.filterFremd || (lauf.nichtGesetzt || []).length) return false;
+    return lauf.gefiltertMit === this.filterSchluessel(p);
+  },
+
   engstelleRueckfrage(p, lauf) {
     if (!p || !lauf) return null;
+    if (!this.seiteZeigtStand(p, lauf)) { lauf.protokoll?.push?.({ t: Date.now(), ereignis: "knappheit_erst_nach_suche", wo: "engstelle" }); return null; }
     let e = lauf.letzteEngstelle;
     if (!e || e.jetzt >= this.ENGSTELLE_FRAGE_GRENZE) return null;
     /* Die Engstelle ist eine Momentaufnahme - vor der Frage neu zaehlen
@@ -14549,7 +14702,7 @@ const Werkzeugkasten = {
       }
     }
     /* Und bei wenigen Treffern: woran es liegt. Siehe `engstelle`. */
-    const eng = this.engstelle(liste, p, lauf);
+    const eng = this.seiteZeigtStand(p, lauf) ? this.engstelle(liste, p, lauf) : null;
     if (eng) teile.push(eng.satz);
     if (umfang.preisProNacht) {
       const { von, bis } = umfang.preisProNacht;
@@ -14745,7 +14898,8 @@ const Werkzeugkasten = {
       ausstattung: filter.ausstattung,
       verpflegung: p.verpflegung ? [p.verpflegung] : undefined,
       mindestbewertung: p.mindestbewertung || undefined,
-      sterne: p.mindestSterne ? [5, 4, 3].filter((s) => s >= p.mindestSterne) : undefined,
+      sterne: p.sterneGenau?.length ? p.sterneGenau.slice() : (p.mindestSterne ? [5, 4, 3].filter((s) => s >= p.mindestSterne) : undefined),
+      kategorien: p.kategorien?.length ? p.kategorien.slice() : undefined,
       wlanInklusive: p.wlanInklusive || undefined,
     };
   },
@@ -15279,7 +15433,9 @@ const Werkzeugkasten = {
     else if (p.maxPreis) t.push(`bis ${p.maxPreis} €/Nacht`);
     if (p.maxStrand != null) t.push(`Strand bis ${p.maxStrand < 1 ? `${Math.round(p.maxStrand * 1000)} m` : `${p.maxStrand} km`}`);
     if (p.mindestbewertung) t.push(`Note ab ${String(p.mindestbewertung).replace(".", ",")}`);
-    if (p.mindestSterne) t.push(`ab ${p.mindestSterne} Sterne`);
+    if (p.sterneGenau?.length) t.push(`${p.sterneGenau.join("/")} Sterne`);
+    else if (p.mindestSterne) t.push(`ab ${p.mindestSterne} Sterne`);
+    if (p.kategorien?.length) t.push(p.kategorien.map((k) => (typeof CATEGORY_LABELS !== "undefined" && CATEGORY_LABELS[k]) || k).join(", "));
     if (p.wlanInklusive) t.push("WLAN ohne Aufpreis");
     const f = this.filterAusStand(p);
     if (f.ausstattung.length) t.push(f.ausstattung.map((x) => (typeof AMENITY_LABELS !== "undefined" && AMENITY_LABELS[x]) || x).join(", "));
@@ -15311,6 +15467,9 @@ const Werkzeugkasten = {
       maxStrand: p.maxStrand ?? null,
       mindestbewertung: p.mindestbewertung || null,
       mindestSterne: p.mindestSterne || null,
+      // Von der Seite uebernommen, wenn die Person sie behalten wollte (04.12.2026)
+      sterne: (p.sterneGenau || []).map(String),
+      kategorien: p.kategorien || [],
       wlanInklusive: !!p.wlanInklusive,
       /* Ohne Flug (22.11.2026, Variante A): Die Seite sucht ohne Flug, also
          rechnet auch der Agent Budget und Preise nur fuer die Unterkunft.
@@ -15406,6 +15565,19 @@ const Werkzeugkasten = {
          Spalte meldet, was sie nicht einstellen konnte. */
       nichtEinstellbar: kern?.lauf?.nichtGesetzt || null,
     });
+    /* Nie still mit einer anderen Zahl weiter (04.12.2026, Ben: "erst
+       alles einstellen und sichtbar das noch vorhandene Angebot
+       begutachten"). Liess sich eine Vorgabe nicht einstellen, sagt der
+       Agent das - einmal je Vorgabe. */
+    const nicht = kern?.lauf?.nichtGesetzt || [];
+    if (kern?.lauf && nicht.length) {
+      const schon = (kern.lauf.nichtGesetztGesagt ||= []);
+      const neu = nicht.filter((x) => !schon.includes(x));
+      if (neu.length) {
+        schon.push(...neu);
+        this.grenzeSagen(kern, "suche", `${neu.join(" und ")} ließ sich auf der Seite nicht einstellen. Die Liste zeigt deshalb ${karten} ${karten === 1 ? "Haus" : "Häuser"}, nach deinen Angaben wären es ${gezaehlt}.`);
+      }
+    }
     return karten;
   },
 
