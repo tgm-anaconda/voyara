@@ -1,0 +1,63 @@
+/* Waechter-Test (06.12.2026): Erkennt der Waechter Verstoesse - und nur die?
+ *   node agent/waechter-test.cjs
+ * Jeder Fall: Stand vorher, Nachricht(en), Stand nachher, Saetze des Agenten,
+ * Ereignisse im Zug -> erwartete Regeln (leer = kein Verstoss). */
+const fs = require("fs"), vm = require("vm");
+const ctx = { console }; vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(__dirname + "/waechter.js", "utf8") + "\nthis.Waechter = Waechter;", ctx);
+const Waechter = ctx.Waechter;
+ctx.Werkzeugkasten = { seiteZeigtStand: (p, l) => !!l.__stand, seitenAuswahlWunsch: () => new Set(), seitenTyp: () => "hotel" };
+const fall = (name, { vor = {}, nach = {}, du, botDavor = "", saetze = [], ereignisse = [], stand = false, verlauf = [] }, erwartet) => ({ name, vor, nach, du, botDavor, saetze, ereignisse, stand, verlauf, erwartet });
+const F = [
+  // G1 Monat - der Fehler vom 04.12.2026
+  fall("sommer wird juli", { du: "gerne im sommer", nach: { monat: 7 } }, ["beleg_monat"]),
+  fall("juli genannt", { du: "im Juli", nach: { monat: 7 } }, []),
+  fall("datum genannt", { du: "ab dem 08.08", nach: { monat: 8, anreise: "2027-08-08" } }, []),
+  fall("ja auf monatsvorschlag", { du: "ja gerne", botDavor: "Soll ich August nehmen?", nach: { monat: 8 } }, []),
+  fall("ja auf anderes", { du: "ja gerne", botDavor: "Soll ich mit Flug suchen?", nach: { monat: 8 } }, ["beleg_monat"]),
+  fall("egal such du aus", { du: "Egal, such du aus", nach: { monat: 8 } }, []),
+  fall("monat bleibt", { du: "eher kalt", vor: { monat: 8 }, nach: { monat: 8 } }, []),
+  // G2 Reisende
+  fall("zahl genannt", { du: "ich und meine zwei kleinen 7,19", nach: { erwachsene: 1, kinder: 2 } }, []),
+  fall("mit frau", { du: "mit meiner Frau", nach: { erwachsene: 2, kinder: 0 } }, []),
+  fall("reisende erfunden", { du: "eher kalt bitte", nach: { erwachsene: 2, kinder: 0 } }, ["beleg_reisende"]),
+  // G3 Dauer
+  fall("2,5 wochen", { du: "2,5 Wochen", nach: { naechte: 17 } }, []),
+  fall("dauer erfunden", { du: "beides", nach: { naechte: 7 } }, ["beleg_dauer"]),
+  // G4 Budget
+  fall("3500", { du: "3500 €", nach: { budgetGesamt: 3500 } }, []),
+  fall("ja auf anheben", { du: "Ja", botDavor: "Ich würde eher bis 4.550 € suchen. Wie möchtest du es?", nach: { budgetGesamt: 4550 } }, []),
+  fall("pro person oder zusammen", { du: "Für alle zusammen", botDavor: "Gelten die 40 € pro Person oder für alle zusammen?", vor: { maxPreis: 20 }, nach: { maxPreis: 40 } }, []),
+  fall("relativ in tagen", { du: "Gerne in ungefähr 70 Tagen", nach: { monat: 2 } }, []),
+  fall("alle erwachsen", { du: "wir sind alle erwachsen", vor: { erwachsene: 2, kinder: 1 }, nach: { erwachsene: 3, kinder: 0 } }, []),
+  fall("budget erfunden", { du: "frühstück", nach: { maxPreis: 200 } }, ["beleg_budget"]),
+  // G5 Knappheit
+  fall("knapp vor stand", { du: "nur Hotels", saetze: ["Mit 3.500 € bleiben nur 4 Hotels."] }, ["knappheit_ohne_stand"]),
+  fall("knapp nach stand", { du: "nur Hotels", stand: true, saetze: ["Mit 3.500 € bleiben nur 4 Hotels."] }, []),
+  fall("nur hotels ist keine knappheit", { du: "nur Hotels", saetze: ["Gut, dann suche ich nur Hotels."] }, []),
+  fall("region ist keine knappheit", { du: "max 10 grad", saetze: ["Bis 10 Grad gibt es im August leider keine Region."] }, []),
+  // G6 Zahl
+  fall("zahl weicht ab", { du: "such", ereignisse: [{ ereignis: "zahl_abweichung", agent: 13, karten: 40 }] }, ["zahl_ungleich_karten"]),
+  fall("zahl weicht ab, gesagt", { du: "such", ereignisse: [{ ereignis: "zahl_abweichung", agent: 13, karten: 40, nichtEinstellbar: ["Strandhotel"] }] }, []),
+  // G8 Schleife
+  fall("dreimal gleiche frage", { du: "hm", verlauf: ["Wann möchtest du reisen?", "Ok. Wann möchtest du reisen?", "Wann möchtest du reisen?"] }, ["schleife"]),
+  fall("zweimal ist ok", { du: "hm", verlauf: ["Wohin?", "Wann möchtest du reisen?", "Wann möchtest du reisen?"] }, []),
+];
+let gut = 0;
+for (const f of F) {
+  const prot = [];
+  const kern = { lauf: { profil: { ...f.vor }, verlauf: [{ rolle: "bot", text: f.botDavor }], protokoll: [] }, notieren(e, d) { prot.push({ ereignis: e, ...d }); this.lauf.protokoll.push({ ereignis: e, ...d }); } };
+  Waechter.beginnen(kern, f.du);
+  Object.assign(kern.lauf.profil, f.nach);
+  kern.lauf.__stand = f.stand;
+  for (const s of f.saetze) { Waechter.satz(kern, s); kern.lauf.verlauf.push({ rolle: "bot", text: s }); }
+  for (const t of f.verlauf) kern.lauf.verlauf.push({ rolle: "bot", text: t });
+  kern.lauf.protokoll.push(...f.ereignisse);
+  const orig = console.warn; console.warn = () => {};
+  const v = Waechter.abschliessen(kern).map((x) => x.regel);
+  console.warn = orig;
+  const ok = JSON.stringify([...new Set(v)].sort()) === JSON.stringify([...f.erwartet].sort());
+  if (ok) gut++; else console.log("FALSCH", f.name, "->", v.join(",") || "nichts", "erwartet", f.erwartet.join(",") || "nichts");
+}
+console.log(`${gut} richtig, ${F.length - gut} falsch`);
+process.exitCode = gut === F.length ? 0 : 1;

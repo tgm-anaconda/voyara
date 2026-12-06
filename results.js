@@ -430,12 +430,9 @@ function renderFilters() {
        in dieser Liste nie vorkommt. `matches(h, "gesamt")` prueft alles
        ausser der Gesamtgrenze selbst, sonst schnitte sich der Regler
        seine eigene Spanne weg. */
-    const bestand = [...(typeof HOTELS !== "undefined" ? HOTELS : []), ...(typeof APARTMENTS !== "undefined" ? APARTMENTS : [])]
-      .filter((h) => (state.type === "unterkunft" || h.type === state.type) && matches(h, "gesamt"));
-    const summen = bestand.map(gesamtpreisFuer).filter((x) => x != null && x > 0);
-    if (summen.length > 1) {
-      const gMin = Math.floor(Math.min(...summen) / 50) * 50;
-      const gMax = Math.ceil(Math.max(...summen) / 50) * 50;
+    const spanne = gesamtSpanne();
+    if (spanne) {
+      const { gMin, gMax } = spanne;
       const wert = state.gesamtMax == null ? gMax : Math.min(gMax, Math.max(gMin, state.gesamtMax));
       const naechte = typeof Reisedaten !== "undefined" ? Reisedaten.naechte(7) : 7;
       const mitFlug = state.withFlight && ["unterkunft", "hotel", "apartment"].includes(state.type);
@@ -835,9 +832,43 @@ function renderFlightAddon() {
    die Spalte springen lassen. Also werden nur die Zahlen ersetzt - nach
    jeder Filteraenderung, damit sie zeigen, was wirklich in der Liste
    steht. Bei null bleibt das Feld leer. */
+/* Spanne des Gesamtreglers aus den Haeusern, die gerade in Frage kommen
+   (alles ausser der Gesamtgrenze selbst). Eigene Funktion seit 06.12.2026,
+   weil sie nach jeder Filteraenderung neu gilt - siehe zahlenAktualisieren. */
+function gesamtSpanne() {
+  const bestand = [...(typeof HOTELS !== "undefined" ? HOTELS : []), ...(typeof APARTMENTS !== "undefined" ? APARTMENTS : [])]
+    .filter((h) => (state.type === "unterkunft" || h.type === state.type) && matches(h, "gesamt"));
+  const summen = bestand.map(gesamtpreisFuer).filter((x) => x != null && x > 0);
+  if (summen.length <= 1) return null;
+  return { gMin: Math.floor(Math.min(...summen) / 50) * 50, gMax: Math.ceil(Math.max(...summen) / 50) * 50 };
+}
+
+/* Der Gesamtregler folgt den anderen Filtern (06.12.2026). Gefunden ueber
+   den Wiederholungstest mit Bens Gespraech vom 04.12.: War beim Laden ein
+   Strandhotel-Filter gespeichert, wurde die Spanne fuer Strandhotels
+   berechnet (oder der Regler fehlte ganz, weil es dort keine gab) - und
+   blieb so, nachdem der Filter weg war. "3500 € insgesamt" liess sich dann
+   nicht einstellen. Jetzt wird die Spanne nach jeder Aenderung neu
+   gerechnet; fehlt der Regler oder kommt er neu dazu, wird die Spalte neu
+   gezeichnet (nicht waehrend jemand gerade an einem Regler zieht). */
+function gesamtReglerNachziehen(panel) {
+  const g = panel.querySelector("#fGesamt");
+  const sp = gesamtSpanne();
+  const ziehtGerade = document.activeElement?.type === "range" && panel.contains(document.activeElement);
+  if (!!g !== !!sp) { if (!ziehtGerade) { renderFilters(); return true; } return false; }
+  if (!g || (+g.min === sp.gMin && +g.max === sp.gMax)) return false;
+  g.min = String(sp.gMin); g.max = String(sp.gMax);
+  const wert = state.gesamtMax == null ? sp.gMax : Math.min(sp.gMax, Math.max(sp.gMin, state.gesamtMax));
+  g.value = String(wert);
+  const out = panel.querySelector("#fGesamtOut");
+  if (out) out.textContent = wert >= sp.gMax ? "ohne Grenze" : formatPrice(wert);
+  return false;
+}
+
 function zahlenAktualisieren() {
   const panel = document.getElementById("filterPanel");
   if (!panel || !["unterkunft", "hotel", "apartment"].includes(state.type)) return;
+  if (gesamtReglerNachziehen(panel)) return zahlenAktualisieren();
   const setze = (el, n) => {
     const feld = el.closest(".check-row")?.querySelector(".count");
     if (feld) feld.textContent = n ? String(n) : "";

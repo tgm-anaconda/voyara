@@ -1,0 +1,149 @@
+/* Waechter: Grundsaetze, die nach jedem Zug gelten muessen (06.12.2026)
+   ==========================================================================
+   Ben am 04.12.2026: "Wie koennen wir verhindern, dass wir Sachen, die
+   klappen, wieder durch andere Regeln zerstoeren?"
+
+   Die Fehler vom 04.12. kamen zurueck, obwohl sie schon behoben waren:
+   Eine neue Regel (die zweite Lesung) durfte einen Monat eintragen, an der
+   Monatsregel vorbei. Einzelne Testszenen merken so etwas nicht, wenn sie
+   den neuen Weg nicht befahren.
+
+   Der Waechter prueft deshalb nicht Szenen, sondern Grundsaetze - am
+   tatsaechlichen Stand nach jedem Zug, egal welcher Weg dorthin gefuehrt
+   hat. Er greift nicht ein (der Kern prueft, er entscheidet nicht), er
+   meldet: Ereignis "grundsatz" im Protokoll und eine Zeile "GRUNDSATZ" in
+   der Konsole. Die Browserlaeufe werten jede solche Zeile als Fehler, in
+   jeder Szene. In echten Gespraechen steht der Verstoss im Protokoll.
+
+   Die Grundsaetze (Regelregister im Vault: "Agentic Commerce - Regelregister"):
+   G1 beleg_monat      Kein Monat ohne Monat oder Datum in der Nachricht
+                       (oder Ja auf einen Vorschlag mit diesem Monat).
+   G2 beleg_reisende   Keine Zahl Reisender ohne Zahl oder Personenwort.
+   G3 beleg_dauer      Keine Dauer ohne Zahl, Woche, Tag oder Datum.
+   G4 beleg_budget     Kein Budget ohne Betrag (oder Ja auf einen Betrag).
+   G5 knappheit_ohne_stand
+                       Keine Aussage ueber Knappheit, bevor die Liste mit
+                       allen Vorgaben eingestellt ist.
+   G6 zahl_ungleich_karten
+                       Die Zahl des Agenten und die Karten stimmen ueberein,
+                       oder er sagt, was sich nicht einstellen liess.
+   G7 fremder_filter   Nach der Suche wirkt kein Filter, der weder im Stand
+                       steht noch erfragt wurde.
+   G8 schleife         Dieselbe Frage nicht dreimal hintereinander.
+   Dazu als Hinweis (kein Verstoss): zug_lang - ein Arbeitszug ueber 30 s,
+   mit Rundgang ueber die Haeuser ueber 45 s. */
+const Waechter = {
+  ZUG_HOECHSTENS_MS: 30000,
+  RUNDGANG_HOECHSTENS_MS: 45000,   // Ben 06.12.: fuer den Rundgang ueber die Haeuser bis 45 s, damit man versteht, was passiert
+  FELDER: ["monat", "naechte", "erwachsene", "kinder", "personen", "maxPreis", "budgetGesamt", "von", "bis", "anreise"],
+
+  ZAHLWORT: /\b(\d+|eins?|eine[mnrs]?|zwei|drei|vier|fünf|fuenf|sechs|sieben|acht|neun|zehn|elf|zwölf|zwoelf|dreizehn|vierzehn|fünfzehn|zwanzig|dreißig|dreissig|hundert|tausend|halbe?|paar)\b/i,
+  MONATWORT: /januar|februar|m(ä|ae)rz|april|\bmai\b|juni|juli|august|september|oktober|november|dezember|\b(jan|feb|apr|jun|jul|aug|sep|sept|okt|nov|dez)\b|\d{1,2}\.\s*\d{1,2}\.?|\d{4}-\d{2}-\d{2}|\bmonat|ostern|pfingsten|weihnacht|silvester|neujahr|\bin\s+(\S+\s+)?(\d+|einem|einer|zwei|drei|vier|f(ü|ue)nf|sechs|acht|zehn)\s+(tag|woche|monat)|n(ä|ae)chste[nm]?\s+(woche|monat)|(ü|ue)bermorgen|\bmorgen\b/i,
+  PERSONWORT: /\ballein|\bsolo\b|zu (zweit|dritt|viert|fünft|fuenft|sechst)|\bpaar\b|\bfrau\b|\bmann\b|partner|freund|\behe(frau|mann|paar|partner)|famili|kind|sohn|söhne|soehne|tochter|töchter|baby|eltern|mutter|vater|mama|papa|\boma\b|\bopa\b|schwester|bruder|brüder|kolleg|erwachsen|jungs|mädels|maedels|enkel|\bich\b.*\bmein/i,
+  DAUERWORT: /woche|wochenende|\btag|nacht|nächte|naechte|monat|\d{1,2}\.\s*\d{1,2}\.?|\d{4}-\d{2}-\d{2}|bis\s+(zum|ende)/i,
+  BETRAGWORT: /€|euro|\beur\b|\bk\b|tausend|hundert|\d/i,
+  JA: /^\s*(ja|jo|jep|gern|gerne|ok|okay|passt|genau|klar|einverstanden|mach das|so machen|klingt gut|nimm|bis\s+\d)/i,
+  KNAPP: /\b(nur( noch)?\s+(\d+|ein|eine[mn]?|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|wenige)|keine|kaum|zu wenige?)\s+(passende[n]?\s+|weitere[n]?\s+|freie[n]?\s+)?(Häuser|Haus|Hotels?|Unterkünfte|Unterkunft|Ferienwohnung(en)?|Wohnung(en)?|Treffer|Angebote)\b/i,
+
+  bild(p) {
+    const b = {};
+    for (const f of this.FELDER) b[f] = p?.[f] ?? null;
+    return b;
+  },
+  // Beginn einer Nachricht der Person - nach seitenstandUebernehmen, damit
+  // Werte, die sie auf der Seite selbst gewaehlt hat, nicht als neu gelten.
+  beginnen(kern, text) {
+    const l = kern?.lauf;
+    if (!l) return;
+    if (l.waechter) this.abschliessen(kern);
+    l.waechter = { texte: [String(text || "")], profil: this.bild(l.profil), verlauf: (l.verlauf || []).length,
+      protokoll: (l.protokoll || []).length, start: Date.now(), knapp: [], botDavor: this.letzterBot(l) };
+  },
+  nachtrag(kern, text) {
+    const w = kern?.lauf?.waechter;
+    if (w) w.texte.push(String(text || ""));
+  },
+  letzterBot(l) {
+    const v = (l.verlauf || []).filter((n) => n.rolle === "bot");
+    return v.length ? String(v[v.length - 1].text || "") : "";
+  },
+  // Jeder Satz des Agenten geht hier vorbei (aus sagen). Knappheit wird im
+  // Moment des Sagens geprueft, nicht erst am Ende des Zugs.
+  satz(kern, text) {
+    const l = kern?.lauf;
+    if (!l || typeof Werkzeugkasten === "undefined") return;
+    const t = String(text || "");
+    if (!this.KNAPP.test(t)) return;
+    let stand = true;
+    try { stand = Werkzeugkasten.seiteZeigtStand(l.profil || {}, l); } catch { stand = true; }
+    if (stand) return;
+    if (l.waechter) { l.waechter.knapp.push(t.slice(0, 140)); return; }
+    // Ein Zug, den der Agent selbst begonnen hat (keine Nachricht davor): sofort melden
+    const x = { regel: "knappheit_ohne_stand", satz: t.slice(0, 140), text: "(ohne Nachricht)" };
+    kern.notieren("grundsatz", x);
+    try { console.warn("GRUNDSATZ " + JSON.stringify(x)); } catch { /* egal */ }
+  },
+
+  pruefen(kern) {
+    const l = kern.lauf, w = l.waechter, p = l.profil || {}, vor = w.profil, jetzt = this.bild(p);
+    const text = w.texte.join(" \n ");
+    const neu = (f) => jetzt[f] != null && jetzt[f] !== "" && JSON.stringify(jetzt[f]) !== JSON.stringify(vor[f]);
+    const datumNeu = neu("von") || neu("bis") || neu("anreise");
+    const jaAuf = (re) => this.JA.test(text) && re.test(w.botDavor);
+    const v = [];
+    // "egal / such du aus" ueberlaesst die Wahl dem Kern (Monatsvergleich) - wie die Regel im Kern selbst
+    const ueberlassen = /egal|gleich|such du|du entscheid|dein vorschlag|nimm|w(ä|ae)hl du|such(e)? (den|einen) aus/i.test(text);
+    if (neu("monat") && !this.MONATWORT.test(text) && !datumNeu && !ueberlassen) {
+      const name = ["januar", "februar", "m(ä|ae)rz", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "dezember"][jetzt.monat - 1];
+      if (!(name && jaAuf(new RegExp(name, "i")))) v.push({ regel: "beleg_monat", wert: jetzt.monat });
+    }
+    if ((neu("erwachsene") || neu("kinder")) && !this.ZAHLWORT.test(text) && !this.PERSONWORT.test(text) && !jaAuf(/\d|reisende|person|erwachsen|kind/i))
+      v.push({ regel: "beleg_reisende", wert: { e: jetzt.erwachsene, k: jetzt.kinder } });
+    if (neu("naechte") && !datumNeu && !this.ZAHLWORT.test(text) && !this.DAUERWORT.test(text) && !jaAuf(/nächte|naechte|nacht|woche|tage/i))
+      v.push({ regel: "beleg_dauer", wert: jetzt.naechte });
+    // Auch die Antwort auf "pro Person oder fuer alle zusammen?" zu einem genannten Betrag
+    const zuBetrag = /€/.test(w.botDavor) && /zusammen|insgesamt|gesamt|pro (person|nacht|kopf|tag)|f(ü|ue)r alle|je person/i.test(text);
+    if ((neu("maxPreis") || neu("budgetGesamt")) && !this.BETRAGWORT.test(text) && !jaAuf(/€/) && !zuBetrag)
+      v.push({ regel: "beleg_budget", wert: jetzt.maxPreis ?? jetzt.budgetGesamt });
+    for (const s of w.knapp) v.push({ regel: "knappheit_ohne_stand", satz: s });
+    const ereig = (l.protokoll || []).slice(w.protokoll);
+    for (const e of ereig) {
+      if (/^(lage_)?zahl_abweichung$/.test(e.ereignis) && !(e.nichtEinstellbar || []).length)
+        v.push({ regel: "zahl_ungleich_karten", agent: e.agent ?? e.kern, karten: e.karten ?? e.seite });
+    }
+    try {
+      const gesucht = ereig.some((e) => e.ereignis === "suche" || e.ereignis === "filter_gesetzt");
+      if (gesucht && typeof Werkzeuge !== "undefined" && Werkzeuge.seite?.() === "results" && typeof Werkzeuge.seitenAuswahl === "function") {
+        const wunsch = Werkzeugkasten.seitenAuswahlWunsch(p), hotel = Werkzeugkasten.seitenTyp(p) === "hotel";
+        const fremd = Werkzeuge.seitenAuswahl().filter((x) => !(["kategorie", "sterne", "verpflegung"].includes(x.art) && !hotel)
+          && !(x.art === "gesamt" && p.budgetGesamt) && !wunsch.has(x.schluessel));
+        if (fremd.length) v.push({ regel: "fremder_filter", was: fremd.map((x) => x.label) });
+      }
+    } catch { /* Seite ohne Filter */ }
+    // G8: die letzte Frage des Agenten dreimal hintereinander gleich
+    const frage = (s) => { const m = String(s || "").match(/[^.!?]*\?(?=[^?]*$)/); return m ? m[0].trim().toLowerCase().replace(/\d+/g, "#") : null; };
+    const bots = (l.verlauf || []).filter((n) => n.rolle === "bot").slice(-3).map((n) => frage(n.text));
+    if (bots.length === 3 && bots[0] && bots.every((f) => f === bots[0]) && (l.verlauf || []).length > w.verlauf)
+      v.push({ regel: "schleife", frage: bots[0].slice(0, 100) });
+    return v;
+  },
+
+  abschliessen(kern) {
+    const l = kern?.lauf;
+    if (!l?.waechter) return [];
+    let v = [];
+    try { v = this.pruefen(kern); } catch (e) { v = []; try { console.warn("WAECHTER-FEHLER", e.message); } catch { /* egal */ } }
+    const dauer = Date.now() - l.waechter.start;
+    const text = l.waechter.texte.join(" | ").slice(0, 80);
+    const rundgang = (l.protokoll || []).slice(l.waechter.protokoll).some((e) => e.ereignis === "rundgang_start");
+    l.waechter = null;
+    for (const x of v) {
+      kern.notieren("grundsatz", { ...x, text });
+      try { console.warn("GRUNDSATZ " + JSON.stringify({ ...x, text })); } catch { /* egal */ }
+    }
+    if (dauer > 1500) kern.notieren("zugdauer", { ms: dauer, text, rundgang });
+    if (dauer > (rundgang ? this.RUNDGANG_HOECHSTENS_MS : this.ZUG_HOECHSTENS_MS)) { try { console.warn("HINWEIS zug_lang " + JSON.stringify({ ms: dauer, text, rundgang })); } catch { /* egal */ } }
+    return v;
+  },
+};
+if (typeof module !== "undefined" && module.exports) module.exports = { Waechter };

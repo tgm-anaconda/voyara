@@ -4837,6 +4837,8 @@ const Werkzeugkasten = {
          Nachricht steht, wird nachgefragt statt still weitergemacht. */
       const netzRoh = Object.fromEntries(Werkzeugkasten.NETZ_FELDER.filter((f) => a[f] != null).map((f) => [f, a[f]]));
       if (typeof Absicherung !== "undefined" && Absicherung.lesung) await Absicherung.nachlesenAbwarten(a, kern);
+      // Was die zweite Lesung eingesetzt hat, faengt das Netz genauso auf (06.12.2026)
+      for (const f of Werkzeugkasten.NETZ_FELDER) if (a[f] != null && netzRoh[f] == null) netzRoh[f] = a[f];
       /* Das Letzte zaehlt (25.11.2026): "ach doch, Mallorca kann rein" hebt
          einen frueheren Ausschluss auf - wenn die Nachricht die Region nennt
          und sie gerade nicht ablehnt. */
@@ -6232,6 +6234,30 @@ const Werkzeugkasten = {
          "insgesamt"; ein blankes "5000 Euro" blieb beim Modell, und das
          machte daraus 5.000 Euro pro Nacht - gemeldet am 02.10.2026.
          Jetzt entscheidet bei fehlendem Wort die Hoehe gegen die Daten. */
+      /* Kein Betrag ohne Betrag (06.12.2026). Der Waechter (beleg_budget)
+         meldete im Wiederholungstest: Auf "Allein" - Antwort auf die
+         Reisendenfrage - kam vom Modell ein Gesamtbudget von 4.550 €, und
+         der Kern uebernahm es. Wie beim Monat: Ein neuer Betrag braucht
+         eine Zahl in der Nachricht, oder das Modell sagt ausdruecklich,
+         dass die Preisfrage beantwortet ist. Das Netz fragt nicht nach -
+         in der Nachricht steht kein Betrag, den man vorlegen koennte. */
+      /* Auch nicht, wenn das Modell "Preis beantwortet" meldet: Ohne jede
+         Zahl in der Nachricht ist ein Betrag erfunden. Ausnahme ist der
+         Betrag, den der Agent selbst eben genannt hat (Ja auf "bis 4.550 €",
+         Antwort auf "pro Person oder zusammen?"). */
+      if (a.maxPreis || a.budgetGesamt) {
+        const zuletzt = String((kern.lauf.gespraech || []).filter((n) => n.role === "user").slice(-1)[0]?.content || "");
+        const botDavor = [String([...(kern.lauf.verlauf || [])].reverse().find((n) => n.rolle === "bot")?.text || ""),
+          String([...(kern.lauf.gespraech || [])].reverse().find((n) => n.role === "assistant" && n.content)?.content || "")].join(" ");
+        // Ein Ja auf einen Vorschlag mit Betrag: welcher Betrag gilt, regeln die Absprache und der Kern weiter unten
+        const jaAufBetrag = /€|euro/i.test(botDavor) && /^\s*(ja|jo|ok|okay|gern|gerne|passt|genau|klar|mach (das|so)|einverstanden|nimm)/i.test(zuletzt);
+        const betragGenannt = (w) => jaAufBetrag || (w && (botDavor.includes(Number(w).toLocaleString("de-DE")) || botDavor.includes(String(w))));
+        const neu = (a.maxPreis && a.maxPreis !== p.maxPreis && !betragGenannt(a.maxPreis)) || (a.budgetGesamt && a.budgetGesamt !== p.budgetGesamt && !betragGenannt(a.budgetGesamt));
+        if (neu && !/\d|€|euro|\beur\b|tausend|hundert|zwei|drei|vier|f(ü|ue)nf|sechs|sieben|acht|neun|zehn|zwanzig|drei(ß|ss)ig|vierzig|f(ü|ue)nfzig/i.test(zuletzt)) {
+          kern.notieren("preis_verworfen", { maxPreis: a.maxPreis || null, budgetGesamt: a.budgetGesamt || null, text: zuletzt.slice(0, 40) });
+          delete a.maxPreis; delete a.budgetGesamt;
+        }
+      }
       if (a.maxPreis || a.budgetGesamt) {
         // Nur aus der Zusage (ABSPRACHE): "20 mehr" ist kein Betrag, das rechnet das Modell
         const letzteTexte = Werkzeugkasten.zusageTeil((kern.lauf.gespraech || []).filter((n) => n.role === "user").slice(-1).map((n) => String(n.content)).join(" "), "preis");
@@ -7090,7 +7116,12 @@ const Werkzeugkasten = {
          auch `artGenannt` (Antwort auf seine Art-Frage, Karte "Beides offen
          lassen"), machte diese Zeile aus der ersten Suche still eine reine
          Hotelsuche - seitenTyp liest dann `typ`. */
-      if (!p.typ && !p.artEgal) p.typ = "hotel";
+      /* Kein stiller Hotel-Standard mehr (06.12.2026, Code-Pruefung). Hier
+         stand `if (!p.typ && !p.artEgal) p.typ = "hotel"`: Jede Suche,
+         bevor die Art geklaert war, grenzte still auf Hotels ein - Liste,
+         Lage und Zahlen zeigten nur Hotels, ohne dass die Person das gesagt
+         hatte. Ohne Art sucht der Agent jetzt in beidem (seitenTyp liefert
+         dann "unterkunft"), bis die Art-Frage beantwortet ist. */
       kern.standAnzeigen();
 
       // Kein Flughafen genannt, aber Flug gewuenscht und egal welcher:
@@ -7139,19 +7170,25 @@ const Werkzeugkasten = {
       const zeitText = fest ? `${zeitraum.von} bis ${zeitraum.bis}` : (flex ? `flexibel im ${flex.monat}, ${flex.naechte} Naechte` : "Zeit noch offen");
 
       // Was das Modell zurueckbekommt
-      const antwort = async (liste, weg, gesamt) => {
+      const antwort = async (liste, weg, gesamt, katalog = null) => {
+        const katalogZahl = katalog ? katalog.length : null;
         const fh = kern.lauf.flughafenGewaehlt;
         const flughafenSatz = fh
           ? `Sag in einem Satz, dass du ab ${fh.ab} rechnest${p.flugAbAuswahl?.length ? " - von den beiden, die sie genannt hat" : ""}: ${fh.airline}, ${fh.direkt ? "direkt" : "mit einem Stopp"}, ab ${fh.preis} € pro Strecke${fh.zweiter && fh.aufpreis > 0 ? `, ab ${fh.zweiter} waeren es ${fh.aufpreis} € mehr` : ""}. Und dass sie den Flughafen aendern kann. `
           : "";
         if (fh) kern.lauf.flughafenGewaehlt = null;
-        const umfang = Werkzeugkasten.umfang(liste, p);
+        // Die Lage aus dem ganzen Katalog, nicht aus der Stichprobe der gelesenen Karten (06.12.2026)
+        const umfang = Werkzeugkasten.umfang(katalog || liste, p);
         // Bei einer Richtung (warm, Meer) zaehlt der eingegrenzte Katalog, nicht
         // die Seite - die kennt nur eine Region auf einmal
         const eingegrenzt = !p.zielId && p.zieleErlaubt?.length;
         /* Die Zahl, die gesagt wird, wird vorher gegen die Karten geprueft -
            steht die Liste vor der Person, gilt die Liste. */
-        const gerechnet = eingegrenzt ? liste.length : (gesamt ?? liste.length);
+        /* Mit katalogZahl (06.12.2026): Beim Vorschlagen ist `liste` nur die
+           Stichprobe der gelesenen Karten (8). Bei einer Richtung ging diese
+           8 als Trefferzahl an das Modell, waehrend 31 auf der Liste standen
+           - der Waechter meldete es (zahl_ungleich_karten, Reihenfolge-Lauf). */
+        const gerechnet = eingegrenzt ? (katalogZahl ?? liste.length) : (gesamt ?? liste.length);
         const basis = { weg, gesuchtMit: Werkzeugkasten.filterText(p), zeitraum: zeitText, trefferGesamt: Werkzeugkasten.kartenAbgleich(p, kern, gerechnet), lage: umfang,
           ...(p.typ !== "apartment" ? { verpflegungsLage: Werkzeugkasten.verpflegungsLage(liste) } : {}) };
         // Der Kern braucht den Aufpreis fuer seine Verpflegungsfrage
@@ -7755,7 +7792,7 @@ const Werkzeugkasten = {
       kern.lauf.runde = (kern.lauf.runde || 0) + 1;
       const gesamt = Werkzeuge.zustand().trefferGesamt ?? liste.length;
       kern.notieren("suche", { weg: "seite", treffer: gesamt, filter: Werkzeugkasten.filterText(p), empfehlung: darfEmpfehlen, selbst });
-      const e = await antwort(liste, "Seite bedient, Trefferliste steht", gesamt);
+      const e = await antwort(liste, "Seite bedient, Trefferliste steht", gesamt, darfEmpfehlen ? imKatalog : null);
       return { ergebnis: e, log: `Trefferliste: ${gesamt} Treffer (${Werkzeugkasten.filterText(p)})${darfEmpfehlen || selbst ? "" : " - erst die Beratung, dann Vorschläge"}` };
     },
 
@@ -8838,6 +8875,13 @@ const Werkzeugkasten = {
           aspekt: wunsch?.label || "",
           verpflegung: p.verpflegung || null,
           personenProZimmer: Math.ceil(((p.erwachsene || 0) + (p.kinder || 0)) / Math.max(1, p.zimmer || 1)),
+          /* Ab dem dritten Haus kompakter (06.12.2026). Ben: "wenn es 45
+             Sekunden dauert, damit man es vernuenftig versteht, dann koennen
+             wir dem Agenten auch diese Zeit lassen." Die ersten zwei Haeuser
+             sieht er ausfuehrlich an (so sieht man, wie er prueft), weitere
+             mit einer Stimme und kuerzerem Durchlauf - sonst dauerte ein
+             Rundgang ueber drei Haeuser rund eine Minute. */
+          kompakt: r.i >= 2,
         });
         kern.sperreAus();
         if (e.text) kern.logZeile(e.text, "ergebnis");
@@ -10342,6 +10386,10 @@ const Werkzeugkasten = {
     if (!p || !lauf) return null;
     const hoch = lauf.alterZuHoch;
     if (!hoch || !hoch.length || lauf.alterGefragt) return null;
+    /* Nur, wenn feststeht, wer mitreist (06.12.2026). Sonst stand "Reist
+       ihr zu 1 als Erwachsene" da - die Zahl der Erwachsenen war gerade
+       offen. Dann klaert erst die Reisendenfrage, wer wer ist. */
+    if (!Number.isInteger(p.erwachsene) || p.erwachsene < 1 || !p.kinder) return null;
     const n = p.kinder || hoch.length;
     const wort = n === 1 ? "eine Person" : `${n} Personen`;
     const erw = (p.erwachsene || 0) + n;
@@ -10967,7 +11015,11 @@ const Werkzeugkasten = {
     else if (Array.isArray(t.satz)) {
       // Ein Eintrag darf auch eine Funktion sein, wenn der Satz aus den
       // Daten kommt (die Liste der Flughaefen)
-      const e = t.satz[Math.min(mal, t.satz.length - 1)];
+      /* Abwechselnd statt ab dem zweiten Mal immer dieselbe (06.12.2026):
+         Gab die Person dreimal etwas anderes an, stand dreimal wortgleich
+         "Habt ihr eine Vorstellung, wie viele Naechte ..." da - der
+         Waechter meldete eine Schleife (Reihenfolge-Lauf). */
+      const e = t.satz[mal % t.satz.length];
       satz = typeof e === "function" ? e(p, this, lauf) : e;
     } else satz = t.satz || null;
     /* Der zweite Anlauf sagt, was sonst passiert (10.11.2026)
@@ -11446,6 +11498,13 @@ const Werkzeugkasten = {
     }
     // Zwei Lesungen, zwei Ergebnisse (26.11.2026, Absicherung.nachlesenAbwarten)
     const rf = lauf.reisendeFrage;
+    if (rf && rf.zug === lauf.zugSeit && rf.e1 != null && !schonGefragt(`reisende:${rf.e1}+${rf.k1}|${rf.e}+${rf.k}`)) {
+      const wort = (e, k) => `${e} ${e === 1 ? "Erwachsener" : "Erwachsene"} und ${k === 0 ? "keine Kinder" : k === 1 ? "ein Kind" : `${k} Kinder`}`;
+      const a1 = wort(rf.e1, rf.k1), a2 = wort(rf.e, rf.k);
+      return { grund: "bestaetigen", schluessel: `reisende:${rf.e1}+${rf.k1}|${rf.e}+${rf.k}`, thema: "reisende",
+        satz: `Da bin ich nicht sicher: Seid ihr ${a1}, oder ${a2}?`,
+        chips: [a1, a2, NEIN], wirkung: { [a1]: { erwachsene: rf.e1, kinder: rf.k1, personen: rf.e1 + rf.k1 }, [a2]: { erwachsene: rf.e, kinder: rf.k, personen: rf.e + rf.k }, [NEIN]: {} } };
+    }
     if (rf && rf.zug === lauf.zugSeit) {
       const r = bau(`reisende:${rf.e}+${rf.k}`, `Ihr seid ${rf.e} ${rf.e === 1 ? "Erwachsener" : "Erwachsene"} und ${rf.k === 0 ? "keine Kinder" : rf.k === 1 ? "ein Kind" : `${rf.k} Kinder`}`,
         { erwachsene: rf.e, kinder: rf.k, personen: rf.e + rf.k }, "reisende");

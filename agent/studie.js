@@ -1400,6 +1400,25 @@ const Studie = {
               .flatMap((e) => e.ziele || [e.ziel]).filter(Boolean))].join(","),
           };
         })(),
+        /* Agentenfehler und sichtbare Arbeit je Person (06.12.2026).
+           --------------------------------------------------------------
+           Ben: Fehler "mindern das Vertrauen in den Agenten und das waere
+           dann natuerlich auch wieder ein Bias" - und die Arbeitsphase muss
+           in beiden Gruppen haeufig vorkommen, "damit man die Manipulation
+           auch sicher nachweisen kann". Der Waechter (waechter.js) notiert
+           Verstoesse gegen die Grundsaetze und die Dauer jedes Zugs; hier
+           werden sie Spalten - als Kontrollvariable bzw. Ausschlussgrund
+           und als Mass fuer die Staerke der Manipulation. */
+        ...(() => {
+          const g = protokoll.filter((e) => e.ereignis === "grundsatz");
+          const zuege = protokoll.filter((e) => e.ereignis === "zugdauer" && e.ms >= 5000);
+          return {
+            [p + "agentFehler"]: g.length,
+            [p + "agentFehlerArten"]: [...new Set(g.map((e) => e.regel))].join(","),
+            [p + "arbeitsZuege"]: zuege.length,
+            [p + "arbeitsSekunden"]: Math.round(zuege.reduce((s, e) => s + e.ms, 0) / 1000),
+          };
+        })(),
         [p + "uebergebenAnteil"]: z(r.uebergeben?.anteil),
         [p + "gebucht"]: z(r.buchung?.id),
         [p + "gebuchtGesamt"]: z(r.buchung?.gesamt),

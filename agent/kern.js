@@ -1464,6 +1464,7 @@ const Kern = {
     // Saetze des Modells sind die, die danebengehen koennen. Der Pruefstand
     // bewertet nur die zweiten.
     if (extra) Object.assign(n, extra);
+    if (rolle === "bot" && typeof Waechter !== "undefined") Waechter.satz(this, text);
     this.lauf.verlauf.push(n);
     AgentPanel.say(text, rolle, { links, aktionen: n.aktionen ? this.aktionenBinden(n.aktionen) : undefined });
     this.sichern();
@@ -1854,6 +1855,7 @@ const Kern = {
     const liefSchon = this.laeuft;
     if (!liefSchon && !this.lauf.ausstehend && String(text || "").trim()) this.rahmenMerken(text);
     const fest = this.festeWerte();
+    const standVor = JSON.stringify(this.FESTE_FELDER.map((f) => this.lauf.profil?.[f] ?? null));
     this.lauf.festeWerteErlaubt = false;
     await this.eingabeInnen(text, opts);
     this.festeWerteSichern(fest);
@@ -1871,6 +1873,17 @@ const Kern = {
     if (kurzeAntwort && frage) {
       this.notieren("schleife_aufgefangen", { text: String(text).slice(0, 20), frage: frage.slice(0, 80) });
       this.sagenUndMerken("Entschuldige, da hänge ich gerade. Sag mir bitte in einem Satz, was ich tun soll, zum Beispiel „stell auf August um“ oder „zeig mir die Auswahl noch einmal“.");
+      return;
+    }
+    /* Aufgenommen ist nicht "nicht eingeordnet" (06.12.2026). Wiederholungs-
+       test mit Bens Gespraech: Stand die Reisendenfrage offen und kam "Mit
+       Flug", merkte sich der Kern den Flug - der Satz des Modells war aber
+       wortgleich die alte Frage und fiel weg, und dann stand "Entschuldige,
+       das habe ich nicht ganz einordnen koennen" da. Hat sich der Stand
+       geaendert, wird das bestaetigt und die offene Frage gestellt. */
+    if (frage && JSON.stringify(this.FESTE_FELDER.map((f) => this.lauf.profil?.[f] ?? null)) !== standVor) {
+      this.notieren("aufgenommen_frage_offen", { text: String(text).slice(0, 40), frage: frage.slice(0, 80) });
+      this.sagenUndMerken(/^Habe ich mir gemerkt/.test(String(letzte?.text || "")) ? `Danke, ist notiert. Offen ist noch: ${frage}` : `Habe ich mir gemerkt. Eine Sache fehlt mir noch: ${frage}`);
       return;
     }
     const schonEntschuldigt = /^Entschuldige, das habe ich nicht ganz/.test(String(letzte?.text || ""));
@@ -1955,6 +1968,8 @@ const Kern = {
       }
     }
     if (!this.laeuft) { try { this.seitenstandUebernehmen(); } catch { /* Seite ohne Stand */ } }
+    // Grundsaetze (06.12.2026): Stand am Anfang der Nachricht merken
+    if (typeof Waechter !== "undefined") { if (this.laeuft) Waechter.nachtrag(this, t); else Waechter.beginnen(this, t); }
     if (/^stopp?$/i.test(t)) {
       if (!opts.gezeigt) this.sagen(t, "user");
       this.notieren("stopp", { seite: Werkzeuge.seite() });
@@ -3621,6 +3636,12 @@ const Kern = {
             };
             let vorspann = fpJetzt.nurKern ? "" : Werkzeugkasten.saetze(String(text || ""))
               .filter((x) => x.trim() && !/\?/.test(x))
+              /* Ein Angebot gehoert zu seiner Frage (06.12.2026). Faellt die
+                 Frage des Modells weg, weil der Kern seine eigene stellt,
+                 stand "Wenn es dir gleich ist, suche ich den passendsten aus."
+                 allein VOR der Frage des Kerns - im Wiederholungstest mit
+                 Bens Gespraech auf "gerne im sommer". */
+              .filter((x) => !/^\s*(wenn es dir (gleich|egal) ist|sonst (lege|lasse|rechne|nehme|suche)|oder (ist|soll|darf) )/i.test(x))
               .filter((x) => { if (istGruss(x)) { gruessteJetzt = true; return true; } const n = norm(x); return n.length > 8 && !frageNorm.includes(n); })
               .filter((x) => !sagtDasselbe(x))
               .filter((x) => !schonGesagt(x))
@@ -3957,6 +3978,8 @@ const Kern = {
     // sich an genau dessen Stelle, also vor die Antwort dieses Zuges.
     this.schritteAblegen();
     if (!this.lauf.ausstehend) this.lauf.zugSeit = null;
+    // Grundsaetze pruefen, wenn der Zug wirklich vorbei ist (nicht beim Seitenwechsel)
+    if (!this.lauf.ausstehend && !(this.lauf.nachtrag || []).length && typeof Waechter !== "undefined") Waechter.abschliessen(this);
     AgentPanel.arbeitAus?.();
     AgentPanel.status(this.lauf.phase === "angehalten" ? "angehalten · du hast übernommen" : "online");
     AgentPanel.oeffnen?.();
@@ -6554,6 +6577,8 @@ const Kern = {
        was bis dahin passiert ist. */
     this.schritteAblegen();
     if (!this.lauf.ausstehend) this.lauf.zugSeit = null;
+    // Grundsaetze pruefen, wenn der Zug wirklich vorbei ist (nicht beim Seitenwechsel)
+    if (!this.lauf.ausstehend && !(this.lauf.nachtrag || []).length && typeof Waechter !== "undefined") Waechter.abschliessen(this);
     AgentPanel.arbeitAus?.();
     AgentPanel.status("angehalten · du hast übernommen");
     this.sichern();

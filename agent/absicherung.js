@@ -312,11 +312,18 @@ const Absicherung = {
     const ganz = (v, min, max) => (Number.isFinite(v) && v >= min && v <= max ? v : null);
     const raeumen = (felder) => { for (const f of felder) delete a[f]; };
     const einig = (felder) => { l.gleichGelesen = [...(l.gleichGelesen || []), ...felder]; };
+    /* Die zweite Lesung liefert nur den Wert (06.12.2026, Code-Pruefung).
+       Bis hierhin setzte sie zusaetzlich frage_beantwortet "ja" und meldete
+       das Feld als "selbst genannt" - genau die beiden Zeichen, mit denen
+       die Pruefungen des Kerns (klarBeantwortet) einen Wert durchlassen.
+       So kam am 04.12. Juli aus "gerne im Sommer" in den Stand, an der
+       Monatsregel vorbei; dasselbe galt fuer Dauer, Reisende und Budget.
+       Jetzt durchlaeuft der Wert dieselben Pruefungen wie jeder andere
+       Modellwert; steht er woertlich in der Nachricht und faellt trotzdem
+       durch, fragt das Netz nach. */
     const ersatz = (werte) => {
       if (frage) return;                                                              // eine Frage legt nichts fest
       Object.assign(a, werte);
-      a.frage_beantwortet = "ja";
-      a.selbst_genannt = [...new Set([...(Array.isArray(a.selbst_genannt) ? a.selbst_genannt : []), ...Object.keys(werte)])];
       kern.notieren("nachgelesen_ersatz", { thema: th, werte });
     };
     if (z.unklar === true) {
@@ -337,7 +344,14 @@ const Absicherung = {
       kern.notieren("nachgelesen", { thema: th, gleich, erste: { e: e1, k: k1, g: g1 }, zweite: { e: e2, k: k2 } });
       if (gleich) { einig(["erwachsene", "kinder"]); return; }
       raeumen(["erwachsene", "kinder", "personenGesamt", "kinderAlter"]);
-      l.reisendeFrage = { e: e2, k: k2, zug: l.zugSeit };
+      /* Beide Lesungen zur Wahl (06.12.2026). Welche stimmt, kann der Kern
+         nicht wissen: In Bens Gespraech ("ich und meine zwei kleinen") lag
+         die erste richtig (1 + 2), in der Szene "23 und 25" die zweite
+         (2 + 0). Gefragt wurde bis dahin immer mit der zweiten. Jetzt
+         stehen beide als Knopf da, und die Person entscheidet. */
+      const k1v = k1 ?? (e1 != null && g1 != null ? g1 - e1 : null);
+      const ersteDa = e1 != null && k1v != null && k1v >= 0 && !(e1 === e2 && k1v === k2);
+      l.reisendeFrage = { e: e2, k: k2, ...(ersteDa ? { e1, k1: k1v } : {}), zug: l.zugSeit };
       return;
     }
     const FELD = { zeit: "monat", dauer: "naechte" }[th];

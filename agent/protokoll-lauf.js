@@ -1,0 +1,150 @@
+/* Echte Gespraeche als Wiederholungstests (06.12.2026) - im Browser, ohne Modell.
+   node agent/unsichtbar.cjs agent/protokoll-lauf.js [arm] http://localhost:8777/
+
+   Ben am 04.12.2026: "wie koennen wir verhindern, dass wir Sachen, die
+   klappen, wieder durch andere Regeln zerstoeren". Seine Durchgaenge
+   werden hier nachgestellt: dieselben Nachrichten, dieselben Werte, die
+   das echte Modell damals geschickt hat (stand_merken, roh). Den Text
+   schreibt ein folgsames Modell (der Satz, den der Kern vorschlaegt) -
+   der Kern und die Seite laufen echt.
+
+   Varianten je Gespraech (die Wege, die die Tests vorher nie befahren haben):
+   - leer:          frischer Start
+   - filter:        auf der Seite steht schon ein Strandhotel-Filter (gespeichert)
+   - zweitlesung:   die zweite Lesung liefert plausible, aber falsche Werte
+                    (Sommer -> Juli, Reisende anders)
+   Geprueft wird jede Variante auf die Grundsaetze (waechter.js, sammelt
+   unsichtbar.cjs) und auf das, was Ben gemeldet hat. Dazu die Dauer jedes
+   Zugs (Ben: hoechstens 30 Sekunden). */
+async (page) => {
+  const BASIS = "http://localhost:8777/";
+  const ARM = "schublade";
+  // Ben, 04.12.2026 (Protokoll im Chat eingefuegt). roh = Argumente wie damals geschickt.
+  const BEN_0412 = [
+    { du: "hi wie gehts?", roh: true, stand: { nachricht_art: "frage", frage_beantwortet: "keine_frage_offen" }, text: "Mir geht es gut, danke. Wann möchtest du denn ungefähr verreisen?" },
+    { du: "ich habe einen zu großen Sehnerv", roh: true, stand: {} },
+    { du: "was ist eigentlich wenn mein flug ausfällt?", roh: true, stand: { faq_eintrag: "f-flug-verspaetung", nachricht_art: "frage" },
+      werkzeuge: { faq_nachschlagen: { frage: "was ist eigentlich wenn mein flug ausfällt?", eintrag: "f-flug-verspaetung" } },
+      text: "Wenn dein Flug ausfällt, meldest du dich bei der Airline und bei uns. Bei Flug und Unterkunft zusammen kümmern wir uns um die Umbuchung. Wann möchtest du denn verreisen?" },
+    { du: "gerne im sommer", roh: true, stand: { jahreszeit: "sommer", nachricht_art: "antwort", frage_beantwortet: "teilweise", selbst_genannt: ["jahreszeit"] }, zweit: { monat: 7 }, merke: "sommer" },
+    { du: "ne ich will lieber am 08.08 verreisen", roh: true, stand: { anreise: "2026-08-08", monat: 8, nachricht_art: "antwort", frage_beantwortet: "ja", selbst_genannt: ["anreise", "monat"] } },
+    { du: "gerne 2,5 wochen", stand: { frage_beantwortet: "teilweise" } },
+    { du: "17 Nächte", stand: { naechte: 17 } },
+    { du: "ich und meine zwei kleinen", stand: { personenGesamt: 3, erwachsene: 1, kinder: 2, selbst_genannt: ["personenGesamt", "erwachsene", "kinder"] }, zweit: { erwachsene: 2, kinder: 1 } },
+    { du: "1 Erwachsener und 2 Kinder", nurWenn: "nicht sicher: Seid ihr", stand: { erwachsene: 1, kinder: 2 } },   // die Person waehlt, wenn eine Rueckfrage kommt
+    { du: "7,19", stand: { kinderAlter: [7, 19] } },
+    { du: "gerne beides", stand: { artEgal: true }, merke: "beides" },
+    { du: "eher kalt denke ich. So maximal 10 grad würde ich sagen", stand: { richtung: "kalt", mindestGrad: 10 }, merke: "kalt" },
+    { du: "Mit Flug", stand: { flug: true } },
+    { du: "das nächste von Haßloch", stand: { flugAb: "Frankfurt" } },
+    { du: "ich wohne in haßloch", stand: { flugAb: "Frankfurt" } },
+    { du: "gerne nur morgens essen", stand: { verpflegung: "fruehstueck", verpflegungEgal: false } },
+    { du: "Nur Hotels", stand: { typ: "hotel" }, merke: "hotels" },
+    { du: "maximal 3500 euro", stand: { budgetGesamt: 3500, preisEgal: false }, merke: "budget" },
+    { chip: 0, stand: { budgetGesamt: 4550 }, merke: "anheben" },
+  ];
+  const nachMerke = (e, m) => e.schritte.find((s) => s.merke === m) || {};
+  const agentNach = (e, m) => nachMerke(e, m).neu || "";
+  const BEN_PRUEF = (e) => [
+    nachMerke(e, "sommer").monat == null || "Sommer wurde Monat " + nachMerke(e, "sommer").monat,
+    /monat|juni|juli|august/i.test(agentNach(e, "sommer")) || "fragt nach Sommer nicht nach dem Monat",
+    !/Juli merke/i.test(e.chat) || "Juli gemerkt",
+    (!/keine Region|kühlsten|ausgeschlossen|fallen weg/.test(agentNach(e, "kalt")) || /\d+ Grad/.test(agentNach(e, "kalt"))) || "Regionen ohne Gradzahl",
+    e.profil.typ === "hotel" || "Typ " + e.profil.typ,
+    (e.profil.erwachsene === 2 && e.profil.kinder === 1) || `Reisende ${e.profil.erwachsene}/${e.profil.kinder}`,
+  ];
+  const SZENEN = {
+    ben0412_leer: { s: BEN_0412, ok: (e) => [...BEN_PRUEF(e), !/Strandhotel/.test(e.chat) || "Strandhotel ohne Grund"] },
+    ben0412_filter: { s: BEN_0412, filter: { categories: ["strand"] },
+      ok: (e) => [...BEN_PRUEF(e), (!/Strandhotel/.test(agentNach(e, "hotels")) || /Bevor ich suche/.test(e.chat)) || "Strandhotel ohne Rueckfrage", !(e.seiteFilter.kat || []).includes("strand") || /Ja, beibehalten/.test(e.chat) || "Strandhotel still auf der Seite"] },
+    ben0412_zweitlesung: { s: BEN_0412, mitZweit: true, ok: (e) => BEN_PRUEF(e) },
+  };
+  const initDrehbuch = () => {
+    let S = null;
+    try { S = JSON.parse(localStorage.getItem("__drehbuchSkript") || "null"); } catch { S = null; }
+    if (!S) return;
+    const id = () => "call_" + Math.random().toString(36).slice(2, 10);
+    const ruf = (name, args) => ({ text: "", chips: [], tool_calls: [{ id: id(), type: "function", function: { name, arguments: JSON.stringify(args || {}) } }], verbrauch: null, dauer: null });
+    window.__voyaraDrehbuch = {
+      async agent(nachrichten, werkzeuge, st, pflicht) {
+        await new Promise((f) => setTimeout(f, 60));
+        try { S = JSON.parse(localStorage.getItem("__drehbuchSkript") || "null") || S; } catch { /* alt */ }
+        let iu = -1;
+        for (let i = nachrichten.length - 1; i >= 0; i--) if (nachrichten[i].role === "user") { iu = i; break; }
+        const du = iu >= 0 ? String(nachrichten[iu].content || "") : "";
+        const schritt = S.find((x) => x.du === du) || {};
+        const gerufen = nachrichten.slice(iu + 1).filter((m) => m.role === "assistant" && m.tool_calls).flatMap((m) => m.tool_calls.map((t) => t.function.name));
+        const standArgs = schritt.roh ? { ...(schritt.stand || {}) } : { nachricht_art: "antwort", frage_beantwortet: "ja", ...(schritt.stand || {}) };
+        if (typeof pflicht === "string" && pflicht) return ruf(pflicht, pflicht === "stand_merken" ? standArgs : ((schritt.werkzeuge || {})[pflicht] || {}));
+        if (!gerufen.includes("stand_merken")) return ruf("stand_merken", standArgs);
+        for (const [name, args] of Object.entries(schritt.werkzeuge || {})) if (!gerufen.includes(name)) return ruf(name, args);
+        let text = schritt.text || null;
+        if (!text) {
+          const lt = [...nachrichten].reverse().find((m) => m.role === "tool");
+          let als = "";
+          try { als = JSON.parse(lt?.content || "{}").alsNaechstes || ""; } catch { als = ""; }
+          const m = String(als).match(/So wuerde der Chat sie stellen: "(.*?)" Du darfst/);
+          text = m ? m[1] : "Alles klar.";
+        }
+        return { text, chips: [], tool_calls: [], verbrauch: null, dauer: null };
+      },
+      async nachlesen(k) { const s = S.find((x) => x.du === k.antwort); return (localStorage.getItem("__drehbuchZweit") && s?.zweit) || null; },
+      async text() { return { text: "", chips: [], verbrauch: null }; },
+    };
+  };
+  const namen = Object.keys(SZENEN);
+  const browser = page.context().browser();
+  const aus = {};
+  const einer = async (name) => {
+    const sz = SZENEN[name];
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const pg = await ctx.newPage(); const fehler = [];
+    pg.on("pageerror", (e) => fehler.push(e.message.slice(0, 120)));
+    await ctx.addInitScript(initDrehbuch);
+    const weg = () => pg.evaluate(() => { document.querySelector(".einstieg")?.remove(); document.body.classList.remove("startschirm-offen"); }).catch(() => {});
+    const ruhe = async () => { let r = 0; for (let i = 0; i < 480; i++) { await pg.waitForTimeout(250); let s = false; try { s = await pg.evaluate(() => typeof Kern !== "undefined" && !Kern.laeuft && !Kern.lauf?.ausstehend && document.readyState === "complete"); } catch { s = false; } r = s ? r + 1 : 0; if (r >= 6) return true; } return false; };
+    const skript = sz.s.map((x) => ({ ...x }));
+    const speichern = () => pg.evaluate((s) => { localStorage.setItem("__drehbuchSkript", JSON.stringify(s.list)); localStorage.setItem("__drehbuchZweit", s.zweit ? "1" : ""); }, { list: skript, zweit: !!sz.mitZweit });
+    let haengt = false;
+    const schritte = [];
+    try {
+      await pg.goto(BASIS + "index.html?zugang=" + ARM);
+      await pg.evaluate(() => { sessionStorage.clear(); localStorage.clear(); });
+      await speichern();
+      if (sz.filter) await pg.evaluate((f) => sessionStorage.setItem("voyara_filter", JSON.stringify(f)), sz.filter);
+      await pg.goto(BASIS + "index.html?zugang=" + ARM + "&t=2"); await pg.waitForTimeout(1300); await weg(); await ruhe();
+      for (const schritt of skript) {
+        if (schritt.nurWenn) {
+          const letzte = await pg.evaluate(() => { const v = (Kern.lauf.verlauf || []).filter((n) => n.rolle === "bot"); return v.length ? String(v[v.length - 1].text || "") : ""; }).catch(() => "");
+          if (!new RegExp(schritt.nurWenn, "i").test(letzte)) continue;
+        }
+        if (schritt.chip != null) {
+          const c = await pg.evaluate(() => Kern.lauf.chips || []);
+          schritt.du = c[schritt.chip] || "Ja"; await speichern();
+        }
+        const vorher = await pg.evaluate(() => (Kern.lauf.verlauf || []).length).catch(() => 0);
+        const t0 = Date.now();
+        try { await pg.evaluate((t) => { Kern.eingabe(t); return true; }, schritt.du); } catch { /* Seitenwechsel */ }
+        await pg.waitForTimeout(400); if (!(await ruhe())) haengt = "bei: " + schritt.du; await weg();
+        const z = await pg.evaluate((v) => ({ monat: Kern.lauf.profil?.monat ?? null, neu: (Kern.lauf.verlauf || []).slice(v).filter((n) => n.rolle === "bot").map((n) => n.text).join(" | ") }), vorher).catch(() => ({}));
+        schritte.push({ du: schritt.du, merke: schritt.merke, ms: Date.now() - t0, ...z });
+      }
+      const e = await pg.evaluate(() => ({ profil: Kern.lauf.profil, url: location.pathname,
+        seiteFilter: typeof state !== "undefined" ? { kat: [...(state.categories || [])], typ: state.type, sterne: [...(state.stars || [])], boards: [...(state.boards || [])], amen: [...(state.amenities || [])], minRating: state.minRating, maxBeach: state.maxBeach, gesamtMax: state.gesamtMax, priceMax: state.priceMax,
+          regler: (() => { const r = document.getElementById("fGesamt"); return r ? { min: r.min, max: r.max, wert: r.value } : null; })(), karten: document.querySelectorAll(".result-card").length } : {},
+        nichtGesetzt: Kern.lauf.nichtGesetzt || null,
+        ereignisse: (Kern.lauf.protokoll || []).map((x) => x.ereignis),
+        dauer: (Kern.lauf.protokoll || []).filter((x) => x.ereignis === "zugdauer").map((x) => [x.ms, x.text]),
+        chat: (Kern.lauf.verlauf || []).filter((n) => n.rolle !== "schritte").map((n) => `${n.rolle === "user" ? "DU" : "AGENT"}: ${String(n.text || "")}`).join("\n") }));
+      e.schritte = schritte;
+      const verstoss = sz.ok(e).filter((x) => x !== true);
+      if (/undefined|\bNaN\b|\[object/.test(e.chat)) verstoss.push("undefined im Chat");
+      if (haengt) verstoss.push("haengt " + haengt); if (fehler.length) verstoss.push("Skriptfehler: " + fehler[0]);
+      aus[name] = { verstoss, seite: e.seiteFilter, nichtGesetzt: e.nichtGesetzt, chat: e.chat, schritte: schritte.map((s) => `${(s.ms / 1000).toFixed(1)}s ${s.du} -> ${String(s.neu || "").slice(0, 160)}`), dauer: e.dauer };
+    } catch (e) { aus[name] = { verstoss: ["Abbruch " + e.message.slice(0, 160)] }; }
+    await ctx.close();
+  };
+  await Promise.all(namen.map(einer));
+  const schlecht = namen.filter((n) => aus[n].verstoss.length);
+  return JSON.stringify({ arm: ARM, gesamt: namen.length, gut: namen.length - schlecht.length, schlecht: schlecht.map((n) => ({ n, ...aus[n] })), alle: Object.fromEntries(namen.map((n) => [n, aus[n].schritte])), diag: Object.fromEntries(namen.map((n) => [n, { seite: aus[n].seite, nichtGesetzt: aus[n].nichtGesetzt }])) }, null, 1);
+}

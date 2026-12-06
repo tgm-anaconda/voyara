@@ -2906,7 +2906,8 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     pruefe("Engpass: mit Auswahl heisst es 'die Auswahl der Regionen'", /label: p\.zieleAuswahl\?\.length \? "die Auswahl der Regionen"/.test(wq5) ? "ja" : "nein", "ja");
     pruefe("Regionsueberblick kennt Auswahl und abgelehnte Regionen", /const gebiet = Werkzeugkasten\.zielListe\(p\);\s*const regionen = Werkzeugkasten\.regionenInSaison/.test(wq5) ? "ja" : "nein", "ja");
     // Neu gefunden: "beides" wird bei der ersten Suche nicht zu "nur Hotels"
-    pruefe("'Beides' bleibt beides (kein stiller Hotel-Standard)", /if \(!p\.typ && !p\.artEgal\) p\.typ = "hotel";/.test(wq5) ? "ja" : "nein", "ja");
+    // 06.12.2026: der Standard ist ganz weg - auch ohne "beides" grenzt keine Suche still auf Hotels ein
+    pruefe("'Beides' bleibt beides (kein stiller Hotel-Standard)", !/if \(!p\.typ[^)]*\) p\.typ = "hotel";/.test(wq5) ? "ja" : "nein", "ja");
     // D: wer die Art schreibt, setzt auch das Merkmal, an dem 'erledigt' haengt
     const schreiber = wq5.split("\n").filter((z) => /setze\("typ"|typ: "(hotel|apartment)"|typ: null/.test(z) && !/^\s*(\/\/|\*)/.test(z) && !/`/.test(z));
     const ohne = schreiber.filter((z) => !/artGenannt|artEgal/.test(z));
@@ -3837,7 +3838,8 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     pruefe("Kern: der Modellweg ist nur bei Regionssatz gesperrt, der Filter haengt an derselben Bedingung",
       [/!annahmen && !regionKernImZug && planThema/.test(kt), /!\(regionKernImZug && Werkzeugkasten\.regionRede\(x\)\)/.test(kt)], [true, true]);
     const wz = fs.readFileSync(alt && fs.existsSync(quelle + "werkzeuge.js") ? quelle + "werkzeuge.js" : B + "agent/werkzeuge.js", "utf8");
-    pruefe("Tempo: hoechstens 7500 px/s, Ziel 17 s", /Math\.min\(7500, Math\.max\(3000, \(bis - von\) \/ 17\)\)/.test(wz), true);
+    // 06.12.2026: feste Zielzeit je Strecke statt fester Geschwindigkeit (Ben: hoechstens 30 s je Zug)
+    pruefe("Tempo: Zielzeit je Strecke, Liste 5 s, Bewertungen 3 s, Bild fuer Bild", [/Math\.min\(24000, Math\.max\(2500, \(bis - von\) \/ zielSek\)\)/.test(wz), /zaehlwort: "Bewertungen", tempoMs: 24, zielSek, zurueck: false/.test(wz) && /anzahl = 4, zielSek = 3/.test(wz), /tempoMs: 22, zielSek: 5/.test(wz)], [true, true, true]);
     pruefe("Nach dem Filtern kein Klick auf Suchen mehr", /async trefferZahlZeigen\(\)[\s\S]{0,900}const knopf = null;/.test(wz), true);
   }
   // Bens zweiter Lauf vom 22.11.2026. Gegenprobe: --alt=_backup/gp-lauf22b

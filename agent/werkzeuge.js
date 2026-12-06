@@ -694,7 +694,7 @@ const Werkzeuge = {
       const rest = vorhanden.slice(3).filter((id) => !zuerst.includes(id));
       const weitere = [];
       const n = sichtbareKarten.length;
-      for (const anteil of [0.35, 0.6, 0.85]) {
+      for (const anteil of [0.6]) {   // ein Halt weiter unten statt drei (06.12.2026, Zugdauer)
         const ziel = anteil * (n - 1);
         const frei = rest.filter((id) => !weitere.includes(id) && pos.get(id) > Math.max(...zuerst.map((x) => pos.get(x)), -1));
         if (!frei.length) break;
@@ -732,10 +732,10 @@ const Werkzeuge = {
       const d = this.kartenDaten(karte);
       const item = d && typeof getItemById === "function" ? getItemById(d.id) : null;
       const note = item?.rating != null ? String(item.rating).replace(".", ",") : null;
-      await Zeiger.lies(karte, { dauer: 420, hinweis: item ? `${item.name}${note ? ` · ${note} von 5` : ""}` : "vergleiche" });
+      await Zeiger.lies(karte, { dauer: 320, hinweis: item ? `${item.name}${note ? ` · ${note} von 5` : ""}` : "vergleiche" });
     };
     const r = await this.scrollDurch({
-      elemente: alle, halte, beiHalt, zaehlwort: Werkzeugkasten.artWortJetzt(true), tempoMs: 22,
+      elemente: alle, halte, beiHalt, zaehlwort: Werkzeugkasten.artWortJetzt(true), tempoMs: 22, zielSek: 5,
     });
     // Dieselbe Selbstpruefung wie bei den Bewertungen: Steht die Seite still,
     // waehrend der Agent "vergleicht", steht das im Protokoll. Bei wenigen
@@ -771,7 +771,7 @@ const Werkzeuge = {
      `halte` sind Elemente, an denen angehalten wird; `beiHalt` bekommt
      das Element und die laufende Nummer. Rueckgabe sagt, ob sich
      wirklich etwas bewegt hat. */
-  async scrollDurch({ elemente, halte = [], beiHalt = null, zaehlwort = "", tempoMs = 24 }) {
+  async scrollDurch({ elemente, halte = [], beiHalt = null, zaehlwort = "", tempoMs = 24, zielSek = 7, zurueck = true }) {
     /* Erst losscrollen, wenn die Seite steht (19.11.2026).
        Ben: "Die Seite hat noch gar nicht richtig geladen und er scrollt
        schon so ganz verrueckt runter." Gewartet wird auf das Ende des
@@ -901,7 +901,16 @@ const Werkzeuge = {
        Sekunden fuer die Strecke, hoechstens 7500 statt 6000 Pixel pro
        Sekunde - weiterhin Bild fuer Bild (rund 125 Pixel je Bild bei 60
        Bildern pro Sekunde), also ohne die Spruenge von damals. */
-    const geschwindigkeit = Math.min(7500, Math.max(3000, (bis - von) / 17));
+    /* Feste Zeit statt fester Geschwindigkeit (06.12.2026). Ben: "wenn er
+       so eine 600 Seiten Hotelliste sich anschaut, dann braucht er dafuer
+       teilweise 50 Sekunden. Und eigentlich hatten wir ja gesagt, 30
+       Sekunden soll schon maximal sein ... so schnell, dass es trotzdem
+       nicht verbuggt aussieht, aber man das Gefuehl hat, er geht die Liste
+       durch." Gemessen: 14 s je Liste und 14 s je Bewertungsliste, bei
+       zwei Haeusern 66 s fuer den ganzen Zug. Jetzt hat jede Strecke eine
+       Zielzeit (Liste 7 s, Bewertungen 3 s), egal wie lang sie ist -
+       weiter Bild fuer Bild, ohne Spruenge. */
+    const geschwindigkeit = Math.min(24000, Math.max(2500, (bis - von) / zielSek));
     const naechstesBild = () => new Promise((f) => (document.hidden
       ? setTimeout(() => f(performance.now()), 16)
       : requestAnimationFrame(f)));
@@ -1005,6 +1014,7 @@ const Werkzeuge = {
     Zeiger.beschrifte?.("");
     // Zurueck nach oben sichtbar statt mit einem Sprung - der Sprung war
     // das "super schnell wieder nach oben" vom 02.10.2026
+    if (!zurueck) return { gescrollt, strecke: bis - von, gesamt };   // der naechste Schritt scrollt selbst dorthin, wo er hinwill
     window.scrollTo({ top: von, behavior: "smooth" });
     /* Warten, bis die Seite oben steht (21.11.2026). Mit festen 450 ms
        lief der naechste Schritt schon los, waehrend die Seite noch ueber
@@ -1141,7 +1151,7 @@ const Werkzeuge = {
       if (typeof Kern !== "undefined") Kern.notieren?.("haus_ueberflogen", { name, nr });
     };
 
-    const r = await this.scrollDurch({ elemente: karten, halte, beiHalt, zaehlwort: Werkzeugkasten.artWortJetzt(true), tempoMs: 22 });
+    const r = await this.scrollDurch({ elemente: karten, halte, beiHalt, zaehlwort: Werkzeugkasten.artWortJetzt(true), tempoMs: 22, zielSek: 5 });
     // Dieselbe Selbstpruefung wie bei den Bewertungen
     if (!r.gescrollt && karten.length > 6 && typeof Kern !== "undefined") {
       Kern.notieren?.("scroll_ohne_wirkung", { wo: "trefferliste_ueberflogen", karten: karten.length });
@@ -1192,7 +1202,7 @@ const Werkzeuge = {
      erwaehnen) und laedt notfalls nach. Das dauert sechs bis zehn
      Sekunden. Die Bilanz zieht er weiter aus den Daten und nicht aus
      dem DOM - gelesen wird trotzdem, und zwar sichtbar. */
-  async bewertungenLesen(id, { aspekt = "", anzahl = 4 } = {}) {
+  async bewertungenLesen(id, { aspekt = "", anzahl = 4, zielSek = 3 } = {}) {
     const item = typeof getItemById === "function" ? getItemById(id) : null;
     if (!item) return { ok: false, text: `${id} kenne ich nicht.` };
     if (typeof aspektKurzfassung !== "function") return this.fehlt("Die Bewertungsauswertung");
@@ -1203,7 +1213,7 @@ const Werkzeuge = {
     const panel = this.finde("#reviewPanel");
     if (panel) {
       const kopf = this.finde(".review-summary", panel);
-      if (kopf) await Zeiger.lies(kopf, { dauer: 700, hinweis: `Gesamtnote` });
+      if (kopf) await Zeiger.lies(kopf, { dauer: 450, hinweis: `Gesamtnote` });
 
       /* Der schnelle Gang durch die Bewertungen.
          ----------------------------------------------------------------
@@ -1336,7 +1346,7 @@ const Werkzeuge = {
           const label = m.textContent.replace(/^[+\u2212-]\s*/, "").trim();
           if (label) aspekte[label] = m.classList.contains("minus") ? -1 : 1;
         }
-        await Zeiger.lies(el, { dauer: 760, hinweis: `Bewertung ${nummer} von ${reihenfolge.length}${autor ? `: ${autor}` : ""}` });
+        await Zeiger.lies(el, { dauer: 480, hinweis: `Bewertung ${nummer} von ${reihenfolge.length}${autor ? `: ${autor}` : ""}` });
         gelesen.push({ autor, note, titel, text, aspekte });
       };
 
@@ -1345,7 +1355,7 @@ const Werkzeuge = {
          Stimmen an und fuehrt den Zaehler mit der Scrollposition. */
       const alleKarten = [...panel.querySelectorAll(".review-item")];
       const lauf = await this.scrollDurch({
-        elemente: alleKarten, halte: reihenfolge, beiHalt: lesen, zaehlwort: "Bewertungen", tempoMs: 24,
+        elemente: alleKarten, halte: reihenfolge, beiHalt: lesen, zaehlwort: "Bewertungen", tempoMs: 24, zielSek, zurueck: false,
       });
       gescrollt = lauf.gescrollt;
       /* Der Schritt prueft sich selbst: Eine hochlaufende Zahl neben
@@ -1432,14 +1442,14 @@ const Werkzeuge = {
      zum genannten Wunsch), das Zimmer, das zur Gruppe passt, und die
      gewuenschte Verpflegung. Zimmer und Verpflegung werden wirklich
      gesetzt, nicht nur betrachtet - sie gelten spaeter in der Kasse. */
-  async hausPruefen(id, { aspekt = "", verpflegung = null, personenProZimmer = 0 } = {}) {
+  async hausPruefen(id, { aspekt = "", verpflegung = null, personenProZimmer = 0, kompakt = false } = {}) {
     let gewaehltesZimmer = null;
     const item = typeof getItemById === "function" ? getItemById(id) : null;
     if (!item) return { ok: false, text: `${id} kenne ich nicht.` };
     const schritte = [];
 
     if (typeof Kern !== "undefined") Kern.phase?.("Liest Bewertungen");
-    const b = await this.bewertungenLesen(id, { aspekt, anzahl: 3 });
+    const b = await this.bewertungenLesen(id, { aspekt, anzahl: kompakt ? 1 : 2, zielSek: kompakt ? 1.5 : 3 });   // Lob und Kritik (06.12.2026, Zugdauer)
     if (b.daten?.durchgesehen) schritte.push(`${b.daten.durchgesehen.toLocaleString("de-DE")} Bewertungen durchgesehen`);
     else if (b.daten?.sichtbarGelesen) schritte.push(`${b.daten.sichtbarGelesen} Bewertungen gelesen`);
 
@@ -1459,7 +1469,7 @@ const Werkzeuge = {
       const proZimmer = personenProZimmer || 1;
       const i = item.rooms.findIndex((r) => (r.maxGuests || 0) >= proZimmer);
       const passend = i > -1 ? zeilen[i] : null;
-      if (passend) await Zeiger.lies(passend, { dauer: 700, hinweis: "Zimmer prüfen" });
+      if (passend) await Zeiger.lies(passend, { dauer: 450, hinweis: "Zimmer prüfen" });
       const groesser = item.rooms.filter((r) => (r.maxGuests || 0) >= proZimmer).length;
       schritte.push(groesser
         ? `${groesser} ${groesser === 1 ? "Zimmer ist" : "Zimmer sind"} groß genug für ${proZimmer} ${proZimmer === 1 ? "Person" : "Personen"}`
