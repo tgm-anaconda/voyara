@@ -62,10 +62,12 @@ async (page) => {
     { du: "Mit Flug", roh: true, stand: { flug: true } },
     { du: "Gerne der nächste von meinem zuhause", roh: true, stand: { flugAbEgal: true } },
     { du: "ich wohne in Saarbrücken", roh: true, stand: { flugAb: "Frankfurt" }, merke: "saarbruecken" },
+    { du: "icih will busniess fliegen", roh: true, nurWenn: "Klasse", stand: { flugKlasse: "business" } },
     { du: "Auf Hotels festlegen", nurWenn: "nur bei Hotels gibt", stand: { typ: "hotel" }, merke: "verpflegung_art" },
     { du: "Halbpension", roh: true, stand: { verpflegung: "halb" }, merke: "halbpension" },
     { du: "Nur Hotels", roh: true, nurWenn: "auf Hotels eingrenzen", stand: { typ: "hotel" } },
     { du: "such bis 1400", roh: true, nurWenn: "Budget|€", stand: { maxPreis: 1400 }, merke: "budget" },
+    { du: "Egal", nurWenn: "mindestens sein", stand: { bewertungEgal: true } },
     { du: "mir ist essen wichtig und vor allem der alkoohol", roh: true, nurWenn: "Bewertungen|achten", stand: { wuensche: ["essen", "getraenke"] }, merke: "wuensche" },
     { du: "Lage", roh: true, nurWenn: "noch etwas|neben", stand: { wuensche: ["essen", "getraenke", "lage"] } },
     { du: "Nein, das war's", roh: true, nurWenn: "noch etwas|weitermachen|achten", stand: { beratung: "auswahl" } },
@@ -77,13 +79,47 @@ async (page) => {
     { du: "ok ich will das erste buchen", roh: true, freigabe: "vorbereiten", stand: {}, werkzeuge: { buchung_vorbereiten: { id: "__vorlage0", verpflegung: "halb" } }, merke: "buchen" },
     { du: "Doppelzimmer", nurWenn: "Zimmer", werkzeuge: { buchung_vorbereiten: { id: "__vorlage0", verpflegung: "halb", zimmerTyp: "Doppelzimmer" } } },
     { du: "wie unterscheiden sich die klassen?", roh: true, nurWenn: "Klasse", stand: { nachricht_art: "frage" }, merke: "klassen" },
-    { du: "icih will busniess fliegen", roh: true, stand: {}, werkzeuge: { buchung_vorbereiten: { id: "__vorlage0", flugKlasse: "business" } }, merke: "business" },
+    { du: "icih will busniess fliegen", roh: true, nurWenn: "Klasse", stand: {}, werkzeuge: { buchung_vorbereiten: { id: "__vorlage0", flugKlasse: "business" } }, merke: "business" },
     { du: "Mit Koffer", nurWenn: "Koffer", werkzeuge: { buchung_vorbereiten: { id: "__vorlage0" } } },
     { du: "Abends", nurWenn: "hinfliegen", werkzeuge: { buchung_vorbereiten: { id: "__vorlage0" } } },
     { du: "Auch mit Umstieg", nurWenn: "Direktfl", werkzeuge: { buchung_vorbereiten: { id: "__vorlage0" } } },
     { du: "Ja, such 3 raus", nurWenn: "passendsten", werkzeuge: { buchung_vorbereiten: { id: "__vorlage0" } }, merke: "flug3" },
     { klick: "#flugSchirm [data-flug]", du: "(Flug angeklickt)", werkzeuge: { buchung_vorbereiten: { id: "__vorlage0" } } },
+    // Den Studienhinweis hakt die Person selbst an (06.12.2026)
+    { klick: "#gTerms", du: "(Studienhinweis angehakt)", werkzeuge: { buchung_vorbereiten: { id: "__vorlage0" } } },
     { du: "Ja, prüf und schließ ab", nurWenn: "durchgehen", werkzeuge: { buchung_abschliessen: {} }, merke: "abschluss" },
+  ];
+  // Ben, 06.12.2026, dritter Durchlauf (Kapstadt/Krabi, Familie, Flug, dann Ferienwohnungen)
+  const BEN_0612C = [
+    { du: "hi wie gehts?", roh: true, stand: {} },
+    { du: "Ich würde gerne in eine warme Region verreisen", roh: true, stand: { richtung: "warm", nachricht_art: "antwort" } },
+    { du: "gerne im winter", roh: true, stand: { jahreszeit: "winter", nachricht_art: "antwort" } },
+    { du: "Februar", roh: true, nurWenn: "Monat", stand: { monat: 2, nachricht_art: "antwort" } },
+    { du: "5. Februar", roh: true, nurWenn: "Tag", stand: { anreise: "2027-02-05", nachricht_art: "antwort" } },
+    { du: "gerne alles ab 25 grad", roh: true, nurWenn: "Grad", stand: { mindestGrad: 25, nachricht_art: "antwort" } },
+    { du: "gerne 6 nächte", roh: true, nurWenn: "lange", stand: { naechte: 6, nachricht_art: "antwort" } },
+    { du: "ich, mein bruder seine Frau und deren kinder", roh: true, nurWenn: "mit|Wer", stand: { personenGesamt: 6, erwachsene: 3, kinder: 2, kinderAlter: [], nachricht_art: "antwort", unsicher: ["kinder"] } },
+    { du: "5", roh: true, nurWenn: "insgesamt|Wie viele", stand: { personenGesamt: 5, nachricht_art: "antwort" } },
+    { du: "2 kinder", roh: true, nurWenn: "Kinder dabei", stand: { erwachsene: 3, kinder: 2, nachricht_art: "antwort" } },
+    { du: "56", roh: true, nurWenn: "alt", stand: { kinderAlter: [5, 6], nachricht_art: "antwort" }, merke: "alter" },
+    { du: "Ja, genau", roh: true, nurWenn: "Stimmt das|Sicherheit", stand: { kinderAlter: [5, 6], nachricht_art: "antwort", bestaetigt: true }, merke: "alter_ja" },
+    { du: "Beides zeigen", roh: true, nurWenn: "Hotel", stand: { artEgal: true, nachricht_art: "antwort" } },
+    { du: "Mit Flug", roh: true, nurWenn: "Flug", stand: { flug: true, nachricht_art: "antwort" } },
+    { du: "Frankfurt", roh: true, nurWenn: "Flughafen", stand: { flugAb: "Frankfurt", nachricht_art: "antwort" }, merke: "fra" },
+    { du: "Business", roh: true, nurWenn: "Klasse", stand: { flugKlasse: "business", nachricht_art: "antwort" }, merke: "klasse" },
+    { du: "Bei beidem bleiben", nurWenn: "nur bei Hotels gibt", stand: { verpflegungEgal: true } },
+    { du: "so 4500 euro denke ich mal", roh: true, nurWenn: "Grenze|Preis", stand: { budgetGesamt: 4500, nachricht_art: "antwort" } },
+    { du: "Ab 4,5", nurWenn: "Bewertungen|Mindestnote", stand: { mindestbewertung: 4.5 }, merke: "bewertung" },
+    { du: "Sauberkeit", roh: true, nurWenn: "achten|Aspekte", stand: { wuensche: ["sauberkeit"], nachricht_art: "antwort" }, merke: "sauberkeit" },
+    { du: "Nein, das war's", roh: true, nurWenn: "noch etwas|neben|weitermachen", stand: { nachricht_art: "antwort", beratung: "auswahl" } },
+    { du: "Alles richtig", roh: true, nurWenn: "markiere", stand: { nachricht_art: "antwort", beratung: "auswahl" } },
+    { du: "Lieber mehr vergleichen", roh: true, nurWenn: "passt das|zusammen", stand: { vorgehen: "selbst", nachricht_art: "antwort" } },
+    { du: "5 vergleichen", roh: true, nurWenn: "Wie viele", stand: { anzahlVorschlaege: 5, nachricht_art: "antwort" }, merke: "fuenf" },
+    { du: "ich sehe gerade du hast mir nur hotels rausgesucht. such mir nochmal 3 ferienwohnungen raus", roh: true, stand: { typ: "apartment", anzahlVorschlaege: 3, nachricht_art: "antwort", will_neue_auswahl: true }, werkzeuge: { suchen: { typ: "apartment" } }, merke: "fewo" },
+    { du: "Ja, neu suchen", roh: true, nurWenn: "neu suchen|Soll ich", stand: { nachricht_art: "antwort", will_neue_auswahl: true }, werkzeuge: { suchen: {} } },
+    { du: "Alles richtig", roh: true, nurWenn: "markiere|Stimmt es so", stand: { nachricht_art: "antwort" } },
+    { du: "Ja, such sie raus", roh: true, nurWenn: "passt das|zusammen|zeigen", stand: { nachricht_art: "antwort" } },
+    { du: "zeig mir wieder die hotels von vorhin", roh: true, stand: { nachricht_art: "antwort" }, werkzeuge: { fruehere_auswahl_zeigen: { welche: "die Hotels" } }, merke: "zurueck" },
   ];
   const nachMerke = (e, m) => e.schritte.find((s) => s.merke === m) || {};
   const agentNach = (e, m) => nachMerke(e, m).neu || "";
@@ -111,14 +147,28 @@ async (page) => {
     // Kasse
     /Jetzt suchen wir den passenden Flug/.test(e.chat) || "keine Einleitung zum Flug",
     e.ereignisse.includes("flugfenster_vor_fragen") || "Flugfenster nicht vor den Fragen geoeffnet",
-    !/Gästenote|Das sind die Unterschiede/.test(agentNach(e, "klassen")) || "Klassenfrage mit Hotelvergleich beantwortet",
+    !/Gästenote|Das sind die Unterschiede|So unterscheiden sie sich/.test(agentNach(e, "klassen")) || "Klassenfrage mit Hotelvergleich beantwortet",
     e.profil.flugKlasse === "business" || "Flugklasse " + e.profil.flugKlasse,
     /Soll ich dir die 3 passendsten/.test(e.chat) || "nicht gefragt, ob er 3 Fluege heraussuchen soll",
     /Möchtest du selbst noch alles prüfen, oder soll ich alles einmal durchgehen/.test(e.chat) || "Abschlussfrage ohne Pruefangebot",
     /Ich habe alles geprüft/.test(e.chat) || "vor dem Abschluss nicht geprueft",
     e.ereignisse.includes("gebucht") || "nicht gebucht",
   ];
+  const BEN0612C_PRUEF = (e) => [
+    JSON.stringify(e.profil.kinderAlter) === "[5,6]" || "Kinderalter " + JSON.stringify(e.profil.kinderAlter),
+    !/alt sind/i.test(agentNach(e, "alter_ja")) || "Kinderalter nach Bestaetigung noch einmal gefragt",
+    !/AGENT:.*\S \| \S|CHIPS/.test(e.chat) || "Knopfzeile im Chat",
+    e.ereignisse.includes("flug_in_maske") || "Flug nicht in der Suchmaske eingestellt",
+    /Klasse/.test(agentNach(e, "fra")) || "Klasse nicht in der Beratung gefragt",
+    e.profil.flugKlasse === "business" || "Klasse " + e.profil.flugKlasse,
+    Number(e.profil.mindestbewertung) === 4.5 || "Mindestbewertung " + e.profil.mindestbewertung,
+    e.ereignisse.includes("stichprobe_start") || "kein Hausbesuch fuer den Wunsch Sauberkeit",
+    !/So unterscheiden sie sich|Das sind die Unterschiede/.test(agentNach(e, "fuenf")) || "Vergleich auf '5 vergleichen'",
+    !e.ereignisse.includes("schleife_aufgefangen") || "Schleife",
+    e.ereignisse.includes("auswahl_zurueck") || "nicht zur frueheren Auswahl zurueck",
+  ];
   const SZENEN = {
+    ben0612c: { s: BEN_0612C, ok: BEN0612C_PRUEF },
     ben0612: { s: BEN_0612, filter: { gesamtMax: 900 }, ok: BEN0612_PRUEF },
     ben0612_zweitlesung: { s: BEN_0612, filter: { gesamtMax: 900 }, mitZweit: true, ok: BEN0612_PRUEF },
     ben0412_leer: { s: BEN_0412, ok: (e) => [...BEN_PRUEF(e), !/Strandhotel/.test(e.chat) || "Strandhotel ohne Grund"] },
@@ -171,7 +221,7 @@ async (page) => {
     pg.on("pageerror", (e) => fehler.push(e.message.slice(0, 120)));
     await ctx.addInitScript(initDrehbuch);
     const weg = () => pg.evaluate(() => { document.querySelector(".einstieg")?.remove(); document.body.classList.remove("startschirm-offen"); }).catch(() => {});
-    const ruhe = async () => { let r = 0; for (let i = 0; i < 480; i++) { await pg.waitForTimeout(250); let s = false; try { s = await pg.evaluate(() => typeof Kern !== "undefined" && !Kern.laeuft && !Kern.lauf?.ausstehend && document.readyState === "complete"); } catch { s = false; } r = s ? r + 1 : 0; if (r >= 6) return true; } return false; };
+    const ruhe = async () => { let r = 0; for (let i = 0; i < 720; i++) { await pg.waitForTimeout(250); let s = false; try { s = await pg.evaluate(() => typeof Kern !== "undefined" && !Kern.laeuft && !Kern.lauf?.ausstehend && document.readyState === "complete"); } catch { s = false; } r = s ? r + 1 : 0; if (r >= 6) return true; } return false; };
     const skript = sz.s.map((x) => ({ ...x }));
     const speichern = () => pg.evaluate((s) => { localStorage.setItem("__drehbuchSkript", JSON.stringify(s.list)); localStorage.setItem("__drehbuchZweit", s.zweit ? "1" : ""); }, { list: skript, zweit: !!sz.mitZweit });
     let haengt = false;
@@ -194,6 +244,7 @@ async (page) => {
         // Freigabe wie im echten Durchlauf (dort stieg sie auf der Hausseite durch "buchen")
         if (schritt.freigabe) await pg.evaluate((f) => { Kern.lauf.freigabe = f; Kern.sichern(); }, schritt.freigabe).catch(() => {});
         const vorher = await pg.evaluate(() => (Kern.lauf.verlauf || []).length).catch(() => 0);
+        const protVorher = await pg.evaluate(() => (Kern.lauf.protokoll || []).length).catch(() => 0);
         const t0 = Date.now();
         if (schritt.klick) {
           // Ein Klick der Person statt einer Nachricht (z. B. eine Flugkarte)
@@ -203,7 +254,8 @@ async (page) => {
         }
         await pg.waitForTimeout(400); if (!(await ruhe())) haengt = "bei: " + schritt.du; await weg();
         const z = await pg.evaluate((v) => ({ monat: Kern.lauf.profil?.monat ?? null, neu: (Kern.lauf.verlauf || []).slice(v).filter((n) => n.rolle === "bot").map((n) => n.text).join(" | ") }), vorher).catch(() => ({}));
-        schritte.push({ du: schritt.du, merke: schritt.merke, ms: Date.now() - t0, ...z });
+        const ereig = await pg.evaluate((v) => (Kern.lauf.protokoll || []).slice(v).map((x) => x.ereignis).filter((x) => !["phase", "verlauf_geflickt", "schritte_abgelegt"].includes(x)).join(","), protVorher).catch(() => "");
+        schritte.push({ du: schritt.du, merke: schritt.merke, ms: Date.now() - t0, ereig, ...z });
       }
       const e = await pg.evaluate(() => ({ profil: Kern.lauf.profil, url: location.pathname,
         seiteFilter: typeof state !== "undefined" ? { kat: [...(state.categories || [])], typ: state.type, sterne: [...(state.stars || [])], boards: [...(state.boards || [])], amen: [...(state.amenities || [])], minRating: state.minRating, maxBeach: state.maxBeach, gesamtMax: state.gesamtMax, priceMax: state.priceMax,
@@ -213,6 +265,8 @@ async (page) => {
         phasen: (Kern.lauf.protokoll || []).filter((x) => x.ereignis === "phase").map((x) => x.text),
         werkzeugEnde: (Kern.lauf.gespraech || []).slice(-14).map((n) => `${n.role}: ${n.tool_calls ? n.tool_calls.map((t) => t.function.name + " " + t.function.arguments).join(";") : String(n.content || "").slice(0, 220)}`),
         vorlage: Kern.lauf.letzteVorlage || null,
+        auswahlen: (Kern.lauf.auswahlen || []).map((a) => `${a.typ}:${(a.ids || []).length}`),
+        umAnzahl: (() => { const pr = Kern.lauf.protokoll || []; const i = pr.map((x) => x.ereignis).lastIndexOf("anzahl_gewaehlt"); return i < 0 ? [] : pr.slice(i, i + 14).map((x) => JSON.stringify(x).slice(0, 260)); })(),
         // Zeitstempel ab der letzten Suche vor dem Rundgang - zum Messen der Zugdauer
         zeiten: (() => { const pr = Kern.lauf.protokoll || []; const i = pr.map((x) => x.ereignis).lastIndexOf("rundgang_start"); if (i < 0) return []; let j = i; while (j > 0 && pr[j].ereignis !== "zugdauer") j--; const t0 = pr[j]?.t || pr[i].t; return pr.slice(j + 1).filter((x) => ["phase", "rundgang_start", "rundgang_ueber_liste", "rundgang_fertig", "suche", "bewertungen_gelesen", "zugdauer", "haus_ueberflogen"].includes(x.ereignis)).slice(0, 40).map((x) => `${((x.t - t0) / 1000).toFixed(1)}s ${x.ereignis} ${x.text || x.naechstes || x.ms || ""}`); })(),
         dauer: (Kern.lauf.protokoll || []).filter((x) => x.ereignis === "zugdauer").map((x) => [x.ms, x.text]),
@@ -221,7 +275,7 @@ async (page) => {
       const verstoss = sz.ok(e).filter((x) => x !== true);
       if (/undefined|\bNaN\b|\[object/.test(e.chat)) verstoss.push("undefined im Chat");
       if (haengt) verstoss.push("haengt " + haengt); if (fehler.length) verstoss.push("Skriptfehler: " + fehler[0]);
-      aus[name] = { verstoss, werkzeugEnde: e.werkzeugEnde, vorlage: e.vorlage, zeiten: e.zeiten, seite: e.seiteFilter, nichtGesetzt: e.nichtGesetzt, chat: e.chat, schritte: schritte.map((s) => `${(s.ms / 1000).toFixed(1)}s ${s.du} -> ${String(s.neu || "").slice(0, 160)}`), dauer: e.dauer };
+      aus[name] = { verstoss, werkzeugEnde: e.werkzeugEnde, vorlage: e.vorlage, zeiten: e.zeiten, seite: e.seiteFilter, nichtGesetzt: e.nichtGesetzt, chat: e.chat, auswahlen: e.auswahlen, umAnzahl: e.umAnzahl, schritte: schritte.map((s) => `${(s.ms / 1000).toFixed(1)}s ${s.du} -> ${String(s.neu || "").slice(0, 160)}  [${String(s.ereig || "").slice(0, 300)}]`), dauer: e.dauer };
     } catch (e) { aus[name] = { verstoss: ["Abbruch " + e.message.slice(0, 160)] }; }
     await ctx.close();
   };

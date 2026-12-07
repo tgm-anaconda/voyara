@@ -394,7 +394,8 @@ function renderReviews() {
    Unterschied, um den es in dieser Arbeit geht. Wuerde die Seite jedem
    hundert zeigen, waere das Durchscrollen nur noch eine Animation. */
 window.bewertungenAufstocken = function (anzahl) {
-  const ziel = Math.min(Math.max(10, anzahl | 0), item.reviewCount || 0, 400);
+  // Alle Bewertungen, wenn der Agent sie anfordert (06.12.2026, Ben: die echte Zahl statt 100)
+  const ziel = Math.min(Math.max(10, anzahl | 0), item.reviewCount || 0);
   const seiten = Math.ceil(ziel / REVIEWS_PRO_SEITE) - 1;
   if (seiten <= reviewSeite) return document.querySelectorAll(".review-item").length;
   reviewSeite = seiten;

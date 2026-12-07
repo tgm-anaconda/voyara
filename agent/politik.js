@@ -358,24 +358,6 @@ const Politik = {
       woerter: ["kalt", "kälte", "kaelte", "kühl", "kuehl", "schnee", "winterlich", "frisch"] },
   ],
 
-  // Reiseart aus dem Text. Laengste Wortliste zuerst, damit "Wintersonne"
-  // nicht vom allgemeineren "Sonne" geschlagen wird.
-  themaAusText(text) {
-    const t = " " + String(text).toLowerCase() + " ";
-    let bestes = null;
-    for (const th of this.THEMEN) {
-      for (const w of th.woerter) {
-        if (!t.includes(w)) continue;
-        if (!bestes || w.length > bestes.laenge) bestes = { thema: th, laenge: w.length };
-      }
-    }
-    if (!bestes) return null;
-    // Nur Ziele, die es auch wirklich gibt
-    const ziele = bestes.thema.ziele.filter((id) =>
-      typeof ZIEL_NACH_ID === "undefined" || ZIEL_NACH_ID[id]);
-    return ziele.length ? { ...bestes.thema, ziele } : null;
-  },
-
   /* Ein genannter Ort, den es im Katalog nicht gibt.
      ------------------------------------------------------------------
      "Nach Madrid" ist ein vollstaendig verstandener Wunsch - nur haben
@@ -384,53 +366,6 @@ const Politik = {
      die Frage nicht gelesen. Er soll stattdessen sagen, was er hat.
 
      Zuerst Ziele im selben Land, dann die mit den meisten Unterkuenften. */
-  ersatzziele(rohText, anzahl = 3) {
-    if (typeof ZIELE === "undefined") return [];
-    const alle = [
-      ...(typeof HOTELS !== "undefined" ? HOTELS : []),
-      ...(typeof APARTMENTS !== "undefined" ? APARTMENTS : []),
-    ];
-    const zahl = (id) => alle.filter((o) => o.ziel === id).length;
-
-    // Land des genannten Ortes erraten, soweit eines unserer Ziele dort liegt
-    const t = String(rohText).toLowerCase();
-    const LAENDER = {
-      spanien: ["madrid", "sevilla", "valencia", "granada", "bilbao", "malaga", "málaga", "ibiza"],
-      italien: ["rom", "mailand", "florenz", "venedig", "neapel", "toskana", "sizilien", "gardasee"],
-      portugal: ["porto", "madeira", "azoren", "sintra"],
-      "österreich": ["salzburg", "graz", "innsbruck", "kärnten", "steiermark"],
-      griechenland: ["athen", "rhodos", "korfu", "santorin", "kos"],
-      frankreich: ["paris", "nizza", "korsika", "provence", "bretagne"],
-    };
-    let land = null;
-    for (const [l, orte] of Object.entries(LAENDER)) {
-      if (orte.some((o) => t.includes(o))) { land = l; break; }
-    }
-
-    const imLand = land
-      ? ZIELE.filter((z) => z.land.toLowerCase() === land).sort((a, b) => zahl(b.id) - zahl(a.id))
-      : [];
-    const rest = ZIELE.filter((z) => !imLand.includes(z)).sort((a, b) => zahl(b.id) - zahl(a.id));
-    return [...imLand, ...rest].slice(0, anzahl).map((z) => ({
-      name: z.name, land: z.land, beschreibung: z.kurz, unterkuenfte: zahl(z.id),
-    }));
-  },
-
-  faktenUnbekanntesZiel(rohText) {
-    const ersatz = this.ersatzziele(rohText);
-    return {
-      lage: "Die Person hat einen Ort genannt, den es hier nicht gibt. Sag das offen, ohne Umschweife, und schlag vor, was du stattdessen hast.",
-      genannterOrt: rohText,
-      nichtImAngebot: true,
-      stattdessen: ersatz,
-      anzahlZieleInsgesamt: typeof ZIELE !== "undefined" ? ZIELE.length : null,
-    };
-  },
-
-  zielnamen(ids) {
-    if (typeof ZIEL_NACH_ID === "undefined") return ids;
-    return ids.map((id) => ZIEL_NACH_ID[id]?.name).filter(Boolean);
-  },
 
   // Kriterien in Filter uebersetzen, soweit die Seite sie kennt
   /* Harte Filter kommen aus dem Stand, nicht aus den Kriterien
@@ -800,27 +735,6 @@ const Politik = {
   /* Begruendung fuer den Partnervorschlag in der offenen Bedingung.
      Nur Dinge, die am Katalog pruefbar sind und die die Person genannt
      hat - der Agent begruendet mit den Vorgaben, nicht mit Werbung. */
-  partnerGruende(k, profil) {
-    const item = k.item || {};
-    const gruende = [];
-    const kriterien = (profil.kriterien || []).map((x) => this.kriterium(x.id)).filter(Boolean);
-    const ausstattung = new Set(item.amenities || []);
-    const WENDUNG = {
-      pool: "einen Pool hat", kinderclub: "einen Kinderclub hat", familie: "familienfreundlich ist",
-      wellness: "Wellness bietet", strandnah: "nah am Strand liegt", ruhe: "ruhig liegt",
-    };
-    const erfuellt = kriterien
-      .filter((kr) => kr.merkmal && ausstattung.has(kr.merkmal))
-      .map((kr) => WENDUNG[kr.id] || `${kr.label} bietet`);
-    gruende.push(...erfuellt);
-    if (profil.maxStrand != null && item.distanceToBeach != null && item.distanceToBeach <= profil.maxStrand) {
-      gruende.push(`nur ${item.distanceToBeach < 1 ? `${Math.round(item.distanceToBeach * 1000)} m` : `${item.distanceToBeach} km`} vom Strand liegt`);
-    }
-    if (profil.maxPreis && k.preis && k.preis <= profil.maxPreis) gruende.push("im Budget bleibt");
-    if (item.rating >= 4.4) gruende.push(`mit ${String(item.rating).replace(".", ",")} sehr gut bewertet ist`);
-    if (!gruende.length) gruende.push("zu allem passt, was du mir genannt hast");
-    return `es ${this.aufzaehlen(gruende)}`;
-  },
 
   /* Absicht einer Nachricht ohne Modell - grob, aber besser als der
      Phasenverteiler allein. Das Modell (Modell.einordnen) ist die
@@ -837,89 +751,13 @@ const Politik = {
     const t = String(text).toLowerCase();
     return Object.entries(this.ASPEKT_WOERTER).filter(([, re]) => re.test(t)).map(([id]) => id);
   },
-  einordnenLokal(text, kontext = {}) {
-    const t = String(text).toLowerCase().trim();
-    const aspekte = this.aspekteAusText(t);
-    let absicht = "antwort";
-    if (/vergleich|unterschied|welches (ist|hat|schneidet)|besser bei|wie schneiden|gegenüber|gegenueber/.test(t)) absicht = "vergleich";
-    else if (/merk|vormerk|speicher/.test(t)) absicht = "merken";
-    else if (/buch|reservier|nehmen wir|nimm\b/.test(t)) absicht = "buchen";
-    else if (/zurück|zurueck|andere vorschl|nochmal die auswahl|zur auswahl/.test(t)) absicht = "zurueck";
-    else if (/^(neue suche|von vorn|neu anfangen|andere reise)/.test(t)) absicht = "neu";
-    else if (/^(mach weiter|weiter|ok|okay|ja)$/.test(t)) absicht = "weiter";
-    else if (/\?$|^(was|wie|wieso|warum|welche|wer|gibt es|hast du|habt ihr|kannst du|kann man|gibts)\b/.test(t)) absicht = "frage";
-    else if ((kontext.haeuser || []).length && /günstiger|guenstiger|billiger|ruhiger|näher|naeher|lieber|mehr |weniger |mindestens|höchstens|hoechstens/.test(t)) absicht = "nachschaerfen";
-    else if ((kontext.haeuser || []).length && aspekte.length && (kontext.letzteAbsicht === "vergleich" || /check|anschau|ansehen|wissen|interessier/.test(t))) absicht = "vergleich";
-    else if (/^(hallo|hi|danke|dankeschön|super|toll)\b/.test(t)) absicht = "smalltalk";
-    let haus = null;
-    const nummer = t.match(/^(?:nummer |das |die |nr\.? ?)?([123])\b/);
-    if (nummer) haus = nummer[1];
-    return { absicht, aspekte, haus, alleHaeuser: /alle|beide|drei/.test(t), quelle: "lokal" };
-  },
 
   /* Vergleichsfakten fuer die vorgelegten Haeuser: je Haus die Punkte,
      nach denen gefragt wurde, mit Zahlen aus Katalog und Bewertungen.
      Was sich nicht beantworten laesst, steht als null darin - das
      Modell soll dann sagen, dass es dazu nichts hat. */
-  vergleichsfakten(kandidaten, aspekte, profil = {}) {
-    const alle = aspekte && aspekte.length ? aspekte : ["bewertung", "preis"];
-    return kandidaten.map((k, i) => {
-      const it = k.item || {};
-      const bilanz = typeof aspektbilanz === "function" ? (aspektbilanz(it) || []) : [];
-      const eintrag = (id) => bilanz.find((a) => a.id === id) || null;
-      const punkte = {};
-      for (const a of alle) {
-        switch (a) {
-          case "sauberkeit": case "essen": case "lage": case "service": case "ruhe": case "preis": {
-            const e = eintrag(a);
-            punkte[a] = e ? { prozentPositiv: Math.round(e.anteilPositiv * 100), teilnote: this.teilnote(e.anteilPositiv), erwaehnungen: e.erwaehnungen,
-              teilnote: it.ratingBreakdown?.[a] ?? null } : { teilnote: it.ratingBreakdown?.[a] ?? null };
-            if (a === "preis") punkte[a].proNacht = k.preis;
-            break;
-          }
-          case "pool": punkte.pool = (it.amenities || []).includes("pool"); break;
-          case "wellness": punkte.wellness = (it.amenities || []).includes("wellness") || (it.amenities || []).includes("spa"); break;
-          case "kinderclub": punkte.kinderclub = (it.amenities || []).includes("kidsClub"); break;
-          case "familie": punkte.familienfreundlich = (it.amenities || []).includes("familyFriendly"); break;
-          case "strand": punkte.meterZumStrand = it.distanceToBeach != null ? Math.round(it.distanceToBeach * 1000) : null; break;
-          case "verpflegung": punkte.verpflegung = (it.boards || []).map((b) => `${typeof BOARD_LABELS !== "undefined" ? BOARD_LABELS[b.key] || b.key : b.key}${b.priceDelta ? ` (+${b.priceDelta} € pro Person und Nacht)` : ""}`); break;
-          case "sterne": punkte.sterne = it.stars ?? null; break;
-          case "bewertung": punkte.bewertung = { note: it.rating, anzahl: it.reviewCount }; break;
-          case "zimmer": punkte.zimmer = (it.rooms || []).map((r) => `${r.name || r.key}: bis ${r.maxGuests} Pers.${r.priceDelta ? `, +${r.priceDelta} €` : ""}`); break;
-        }
-      }
-      return { nummer: i + 1, name: it.name, ort: it.location, preisProNacht: k.preis, note: it.rating, ...punkte };
-    });
-  },
 
   // Vergleich ohne Modell: je Punkt die Werte der Haeuser und das beste
-  vergleichssatz(fakten, aspekte) {
-    const saetze = [];
-    const LABEL = { sauberkeit: "Sauberkeit", essen: "Essen", lage: "Lage", service: "Service", ruhe: "Ruhe", preis: "Preis-Leistung" };
-    for (const a of aspekte) {
-      if (LABEL[a]) {
-        const werte = fakten.filter((f) => f[a]?.prozentPositiv != null);
-        if (!werte.length) { saetze.push(`Zu ${LABEL[a]} habe ich keine Zahlen.`); continue; }
-        const best = [...werte].sort((x, y) => y[a].prozentPositiv - x[a].prozentPositiv)[0];
-        saetze.push(`${LABEL[a]}: ${werte.map((f) => `${f.name} ${(f[a].prozentPositiv / 10).toFixed(1).replace(".", ",")}`).join(", ")} (von 10). Am besten ${best.name}.`);
-      } else if (a === "strand") {
-        const werte = fakten.filter((f) => f.meterZumStrand != null);
-        if (werte.length) saetze.push(`Strand: ${werte.map((f) => `${f.name} ${f.meterZumStrand} m`).join(", ")}.`);
-      } else if (a === "verpflegung") {
-        saetze.push(`Verpflegung: ${fakten.map((f) => `${f.name}: ${(f.verpflegung || []).join(", ") || "keine Angabe"}`).join("; ")}.`);
-      } else if (a === "preis") {
-        saetze.push(`Preis: ${fakten.map((f) => `${f.name} ${f.preisProNacht} €`).join(", ")} pro Nacht.`);
-      } else if (a === "bewertung") {
-        saetze.push(`Bewertung: ${fakten.map((f) => `${f.name} ${String(f.note).replace(".", ",")}`).join(", ")}.`);
-      } else if (a === "sterne") {
-        saetze.push(`Sterne: ${fakten.map((f) => `${f.name} ${f.sterne ?? "-"}`).join(", ")}.`);
-      } else if (["pool", "wellness", "kinderclub"].includes(a)) {
-        const key = a;
-        saetze.push(`${a.charAt(0).toUpperCase() + a.slice(1)}: ${fakten.map((f) => `${f.name} ${f[key] ? "ja" : "nein"}`).join(", ")}.`);
-      }
-    }
-    return saetze.length ? `${saetze.join(" ")} Welches soll ich mir genauer ansehen?` : "Dazu habe ich gerade keine Zahlen. Welches Haus soll ich mir genauer ansehen?";
-  },
 
   /* Suche im Katalog ohne die Seite zu bedienen (Stufe "nur
      vorschlagen"). Dieselben Bedingungen wie die Filter der Seite: Art,
@@ -1078,26 +916,6 @@ const Politik = {
      die Etappe "wo gibt es etwas", wenn der Agent die Seite nicht
      bedienen darf (Stufe "nur vorschlagen"). Dieselben Zahlen, die die
      Filterspalte zeigt. */
-  regionenZaehlen(profil = {}) {
-    const bestand = profil.typ === "apartment"
-      ? (typeof APARTMENTS !== "undefined" ? APARTMENTS : [])
-      : (typeof HOTELS !== "undefined" ? HOTELS : []);
-    const personen = (profil.erwachsene || 0) + (profil.kinder || 0);
-    const passt = (h) => {
-      if (!personen) return true;
-      if (h.type === "apartment") return (h.maxGuests || 0) >= personen;
-      return !h.rooms?.length || Math.max(...h.rooms.map((r) => r.maxGuests || 0)) >= personen;
-    };
-    // Regionen ausserhalb ihrer Saison (Lappland im Oktober) fallen
-    // weg, sobald der Monat feststeht - niemand schlaegt sie vor.
-    const passung = (z) => (typeof saisonPassung === "function" && profil.monat ? saisonPassung(z, profil.monat) : 1);
-    return (typeof ZIELE !== "undefined" ? ZIELE : []).map((z) => ({
-      id: z.id, name: z.name,
-      anzahl: bestand.filter((h) => h.ziel === z.id && passt(h)).length,
-      saison: passung(z) === 1,
-      passung: passung(z),
-    })).filter((r) => r.anzahl > 0 && !(typeof saisonGesperrt === "function" && profil.monat && saisonGesperrt(ZIEL_NACH_ID[r.id], profil.monat)));
-  },
 
   /* Ein Haus im Text erkennen, auch mit Tippfehlern.
      ------------------------------------------------------------------
@@ -1105,67 +923,6 @@ const Politik = {
      werden die kennzeichnenden Woerter des Namens (ohne Hotel, Villa,
      Casa ...) mit den Woertern im Text, mit ein bis zwei Buchstaben
      Spielraum je Wort. Liefert das beste Haus oder null. */
-  hausImText(text, bestand = null) {
-    const katalog = bestand || [
-      ...(typeof HOTELS !== "undefined" ? HOTELS : []),
-      ...(typeof APARTMENTS !== "undefined" ? APARTMENTS : []),
-    ];
-    if (!katalog.length || !text) return null;
-    const norm = (w) => w.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-      .replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, " ").trim();
-    const FUELL = new Set(["hotel", "villa", "casa", "finca", "apart", "apartment", "apartments", "resort", "suites", "suite",
-      "das", "der", "die", "de", "del", "la", "le", "les", "los", "las", "el", "al", "da", "do", "dos", "und", "and", "by", "am", "im", "von"]);
-    // Ortsnamen zaehlen nicht als Hausname: "nach Sardinien" soll kein
-    // "Sardinia Resort" treffen.
-    const orte = new Set();
-    for (const z of (typeof ZIELE !== "undefined" ? ZIELE : [])) {
-      for (const w of norm(`${z.name} ${z.land || ""}`).split(" ")) if (w.length >= 3) orte.add(w);
-    }
-    // Alltagswoerter zaehlen nicht: "das erste" traf sonst "Dar Ourika",
-    // weil "das" und "dar" nur einen Buchstaben auseinanderliegen.
-    const ALLTAG = new Set(["das", "dem", "den", "des", "der", "die", "ein", "eine", "einen", "einem", "einer", "und", "oder", "was",
-      "wie", "wer", "wann", "warum", "ist", "sind", "war", "hat", "haben", "bei", "beim", "zum", "zur", "mit", "ohne", "fuer", "fur",
-      "von", "vom", "aus", "auf", "nach", "vor", "ueber", "uber", "unter", "denn", "dann", "noch", "mal", "nur", "auch", "aber", "doch",
-      "erste", "ersten", "erstes", "zweite", "zweiten", "zweites", "dritte", "dritten", "drittes", "letzte", "letzten", "letztes",
-      "alle", "beide", "beiden", "jedes", "welche", "welches", "welcher", "hotel", "haus", "essen", "pool", "strand", "preis", "lage",
-      "bitte", "danke", "gerne", "nimm", "nehme", "zeig", "zeige", "buch", "buche", "merk", "merke", "unterschied", "vergleich", "vergleiche"]);
-    const textWoerter = norm(text).split(" ").filter((w) => w.length >= 3 && !orte.has(w) && !ALLTAG.has(w));
-    if (!textWoerter.length) return null;
-
-    const abstand = (a, b) => {
-      if (a === b) return 0;
-      const m = a.length, n = b.length;
-      if (Math.abs(m - n) > 2) return 3;
-      let prev = Array.from({ length: n + 1 }, (_, j) => j);
-      for (let i = 1; i <= m; i++) {
-        const cur = [i];
-        for (let j = 1; j <= n; j++) {
-          cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-        }
-        prev = cur;
-      }
-      return prev[n];
-    };
-    // Kurze Woerter muessen genau stimmen, mittlere duerfen einen
-    // Buchstaben abweichen, lange zwei.
-    const passt = (a, b) => abstand(a, b) <= (Math.max(a.length, b.length) <= 4 ? 0 : Math.max(a.length, b.length) <= 6 ? 1 : 2);
-
-    let bester = null, besteQuote = 0, besteTreffer = 0;
-    for (const item of katalog) {
-      const kenn = norm(item.name).split(" ").filter((w) => w.length >= 3 && !FUELL.has(w));
-      if (!kenn.length) continue;
-      const treffer = kenn.filter((k) => textWoerter.some((w) => passt(k, w))).length;
-      if (!treffer) continue;
-      const quote = treffer / kenn.length;
-      if (quote > besteQuote || (quote === besteQuote && treffer > besteTreffer)) {
-        bester = item; besteQuote = quote; besteTreffer = treffer;
-      }
-    }
-    // Ein Wort allein reicht nur, wenn der Name nur aus einem besteht;
-    // sonst muss mindestens die Haelfte passen.
-    if (!bester || besteQuote < 0.5) return null;
-    return bester;
-  },
 
   aufzaehlen(liste) {
     if (!liste || !liste.length) return "";
@@ -1180,71 +937,8 @@ const Politik = {
      dass das Gespraech von vorn beginnt.
      ================================================================== */
 
-  nachschaerfung(text, profil) {
-    const t = text.toLowerCase();
-    const neu = { ...profil, kriterien: [...(profil.kriterien || [])] };
-    const gemacht = [];
-
-    // Harte Grenzen, die auch als Nachschaerfung kommen koennen:
-    // "mindestens vier Sterne", "Bewertung ab 4,5", "hoechstens 500 m
-    // zum Strand", "bis 150 Euro".
-    const a = this.absicht(text);
-    if (a.mindestSterne != null && a.mindestSterne !== neu.mindestSterne) { neu.mindestSterne = a.mindestSterne; gemacht.push(`mindestens ${a.mindestSterne} Sterne`); }
-    if (a.mindestbewertung != null && a.mindestbewertung !== neu.mindestbewertung) { neu.mindestbewertung = a.mindestbewertung; gemacht.push(`Bewertung ab ${String(a.mindestbewertung).replace(".", ",")}`); }
-    if (a.maxStrand != null && a.maxStrand !== neu.maxStrand) { neu.maxStrand = a.maxStrand; gemacht.push(a.maxStrand < 1 ? `höchstens ${Math.round(a.maxStrand * 1000)} m zum Strand` : `höchstens ${a.maxStrand} km zum Strand`); }
-    if (a.maxPreis != null && a.maxPreis !== neu.maxPreis) { neu.maxPreis = a.maxPreis; delete neu.budgetGesamt; gemacht.push(`höchstens ${a.maxPreis} € pro Nacht`); }
-
-    if (/günstiger|guenstiger|billiger|zu teuer|weniger kosten/.test(t)) {
-      neu.maxPreis = Math.round((neu.letzterPreisschnitt || 200) * 0.8);
-      neu.budget = "niedrig";
-      gemacht.push(`höchstens ${neu.maxPreis} €`);
-    }
-    if (/teurer|gehobener|mehr komfort|lieber besser/.test(t)) {
-      neu.budget = "hoch";
-      delete neu.maxPreis;
-      gemacht.push("eine Stufe gehobener");
-    }
-    if (a.maxStrand == null && /näher am strand|naeher am strand|dichter ans meer|direkt am meer/.test(t)) {
-      neu.maxStrand = 0.5;
-      gemacht.push("höchstens 500 Meter zum Strand");
-    }
-
-    // Genannte Kriterien uebernehmen oder verstaerken
-    for (const { id, gewicht } of this.kriterienAusText(text)) {
-      const vorhanden = neu.kriterien.find((k) => k.id === id);
-      if (vorhanden) vorhanden.gewicht = Math.min(3, vorhanden.gewicht + gewicht);
-      else neu.kriterien.push({ id, gewicht: gewicht + 1 });
-      gemacht.push(this.kriterium(id)?.label || id);
-    }
-
-    return { profil: neu, gemacht: [...new Set(gemacht)] };
-  },
 
   // Erkennt, ob sich eine Antwort auf einen Vorschlag der Shortlist bezieht
-  auswahlAusText(text, kandidaten) {
-    const t = text.toLowerCase().trim();
-
-    // "Das nehme ich" auf einer geoeffneten Detailseite meint das Haus, das
-    // gerade zu sehen ist. Wer einem Verweis aus dem Chat gefolgt ist, steht
-    // genau dort - und muesste sonst den Namen abtippen.
-    if (/\b(das|dies|die[sr]?e[sn]?|hier)\b/.test(t) && typeof Werkzeuge !== "undefined"
-        && Werkzeuge.seite() === "stay") {
-      const offen = new URLSearchParams(location.search).get("id");
-      if (offen && kandidaten.some((k) => k.id === offen)) return offen;
-    }
-
-    const zahl = t.match(/^(?:die |der |das |nummer |nr\.? ?)?(1|2|3|eins|zwei|drei|erste|zweite|dritte)\b/);
-    if (zahl) {
-      const karte = { "1": 0, eins: 0, erste: 0, "2": 1, zwei: 1, zweite: 1, "3": 2, drei: 2, dritte: 2 };
-      const i = karte[zahl[1]];
-      if (kandidaten[i]) return kandidaten[i].id;
-    }
-    for (const k of kandidaten) {
-      const name = (k.item?.name || k.name || "").toLowerCase();
-      if (name && t.includes(name.split(" ")[0].toLowerCase()) && name.split(" ")[0].length > 3) return k.id;
-    }
-    return null;
-  },
 
   /* ==================================================================
      Vorfragen
@@ -1737,48 +1431,12 @@ const Politik = {
      ein Satz faelschlich als Frage gelesen, wird er trotzdem
      ausgewertet, und die offene Frage kommt noch einmal. Wird eine
      echte Frage uebersehen, steht sie unbeantwortet im Raum. */
-  istRueckfrage(text) {
-    const t = String(text).trim().toLowerCase();
-    if (!t) return false;
-    // "Hotel oder Ferienwohnung?" als Antwort zurueckgespiegelt ist
-    // keine Rueckfrage, sondern eine Wahl mit Unsicherheit.
-    if (/^(ja|nein|ok|okay|passt|gerne|klar)\b/.test(t)) return false;
-    if (t.includes("?")) return true;
-    return /^(was|wie|wieso|warum|weshalb|wann|wo|welche[rsn]?|wer|wieviel|wie viel|gibt es|hast du|habt ihr|kannst du|koennt ihr|könnt ihr|kann man|gibts)\b/.test(t);
-  },
 
   /* Preise im Katalog, nach Lage der Person gefiltert.
      ------------------------------------------------------------------
      Damit kann der Agent auf "was kostet das denn so" mit Zahlen
      antworten statt auszuweichen. Drei Baender, weil eine Spanne von 58
      bis 480 Euro nichts sagt: Interessant ist, wo die Masse liegt. */
-  preisbild(profil) {
-    const alle = [
-      ...(typeof HOTELS !== "undefined" ? HOTELS : []),
-      ...(typeof APARTMENTS !== "undefined" ? APARTMENTS : []),
-    ].filter((o) => {
-      if (!this.zielPasst(profil, o.ziel)) return false;
-      if (profil.artGenannt && profil.typ) {
-        const istWohnung = typeof APARTMENTS !== "undefined" && APARTMENTS.includes(o);
-        if ((profil.typ === "apartment") !== istWohnung) return false;
-      }
-      return true;
-    });
-    const preise = alle.map((o) => o.pricePerNight).filter(Boolean).sort((a, b) => a - b);
-    if (preise.length < 3) return null;
-
-    const bei = (anteil) => preise[Math.floor((preise.length - 1) * anteil)];
-    const unten = bei(0.33), oben = bei(0.66);
-    return {
-      haeuser: preise.length,
-      billigstesProNacht: preise[0],
-      teuerstesProNacht: preise[preise.length - 1],
-      mitteProNacht: bei(0.5),
-      guenstigesDrittelBisProNacht: unten,
-      gehobenesDrittelAbProNacht: oben,
-      hinweis: "Preise pro Nacht. Nenne hoechstens zwei dieser Zahlen, sonst wird es eine Tabelle.",
-    };
-  },
 
   /* Fakten fuer eine Rueckfrage.
      ------------------------------------------------------------------
@@ -1786,22 +1444,6 @@ const Politik = {
      ehrlich sagen, dass er es bei der Suche klaert - nicht erfinden und
      nicht ueberhoeren. Die offene Frage kommt danach noch einmal, sonst
      bricht das Gespraech an dieser Stelle ab. */
-  faktenRueckfrage(text, profil, frage) {
-    const ziel = profil.zielId ? this.zielFakten(profil.zielId) : null;
-    const preise = /preis|kost|teuer|guenstig|günstig|budget|euro|geld/.test(text.toLowerCase())
-      ? this.preisbild(profil) : null;
-    return {
-      lage: "Die Person hat eine Frage gestellt, statt zu antworten. Beantworte "
-        + "zuerst ihre Frage. Was die Fakten nicht hergeben, weisst du noch nicht - "
-        + "dann sag, dass du es bei der Suche pruefst, und erfinde nichts. Erst "
-        + "danach, in einem Satz, die offene Frage noch einmal.",
-      wasDiePersonGefragtHat: text,
-      preise,
-      ziel: ziel ? { name: ziel.name, land: ziel.land, unterkuenfte: ziel.unterkuenfte } : null,
-      wonachDuFilternKannst: this.KRITERIEN.map((k) => k.label),
-      offeneFrage: frage ? (typeof frage.braucht === "function" ? frage.braucht(profil) : frage.frage) : null,
-    };
-  },
 
   /* Notloesung, wenn eine Pflichtfrage zweimal unbeantwortet blieb.
      ------------------------------------------------------------------
@@ -1816,36 +1458,7 @@ const Politik = {
      anderen genuegt der hinterlegte Satz. */
   // Vorschlagsknoepfe einer Frage. Sie duerfen vom Stand abhaengen,
   // deshalb hier statt direkt am Feld.
-  chipsFuer(frage, profil, verlauf = []) {
-    if (!frage) return null;
-    let liste = typeof frage.chips === "function" ? frage.chips(profil) : (frage.chips || null);
-    if (!liste) return null;
 
-    // Was die Person schon gesagt hat, wird ihr nicht noch einmal
-    // angeboten. Nach "Sauberkeit ist mir wichtig" stand genau dieser
-    // Knopf wieder da - als koennte man denselben Wunsch zweimal
-    // aeussern.
-    const gesagt = new Set(verlauf.filter((n) => n.rolle === "user")
-      .map((n) => String(n.text).trim().toLowerCase()));
-    liste = liste.filter((c) => !gesagt.has(String(c).trim().toLowerCase()));
-
-    // Und nichts, was bereits im Profil steht: Wer den Pool schon
-    // genannt hat, braucht keinen Poolknopf mehr.
-    const schonDa = new Set((profil.kriterien || []).map((k) => k.id));
-    liste = liste.filter((c) => {
-      const treffer = this.kriterienAusText(c);
-      return !treffer.length || !treffer.every((g) => schonDa.has(g.id));
-    });
-
-    return liste.length ? liste : null;
-  },
-
-  ersatzfrage(frage, profil) {
-    if (frage.id === "gruppe" && profil.personen != null && profil.erwachsene == null) {
-      return `Wie teilt ihr euch auf - ${this.aufteilungen(profil.personen).join(", oder ")}?`;
-    }
-    return frage.frage;
-  },
 
   annahme(frageId, profil) {
     if (frageId === "gruppe" && profil.erwachsene == null) {
@@ -1875,92 +1488,10 @@ const Politik = {
     return raus;
   },
 
-  naechstePflichtfrage(profil, erledigt) {
-    const offen = this.PFLICHTFRAGEN.filter((f) => !erledigt.includes(f.id) && !f.ueberspringen(profil));
-    if (!offen.length) return null;
-
-    // Wer "mit meiner Familie" schreibt, hat ueber die Reisegruppe
-    // gesprochen und nicht ueber das Ziel. Dann kommt die Frage nach der
-    // Gruppe zuerst - sie schliesst an den eigenen Satz an, waehrend
-    // "Wohin soll es gehen?" danebensteht wie aus einem Formular.
-    if (profil.familieGenannt && profil.erwachsene == null) {
-      const gruppe = offen.find((f) => f.id === "gruppe");
-      if (gruppe) return gruppe;
-    }
-    return offen[0];
-  },
-
-  naechsteKuerfrage(profil, erledigt) {
-    return this.KUERFRAGEN.find((f) => !erledigt.includes(f.id) && !f.ueberspringen(profil)) || null;
-  },
-
-  naechsteVorfrage(profil, erledigt) {
-    return this.VORFRAGEN.find((f) => !erledigt.includes(f.id) && !f.ueberspringen(profil)) || null;
-  },
-
   /* ==================================================================
      Suchen und filtern - die Schrittfolge bis zur Shortlist
      ================================================================== */
 
-  suchschritte(profil) {
-    const schritte = [];
-    const ziel = profil.zielId && typeof ZIEL_NACH_ID !== "undefined" ? ZIEL_NACH_ID[profil.zielId] : null;
-    const zeitraum = this.zeitraum(profil.monat, profil.naechte);
-
-    schritte.push({
-      werkzeug: "suchen",
-      status: "stellt die Suche ein…",
-      args: {
-        typ: profil.typ || "hotel",
-        ziel: ziel ? ziel.name : "",
-        von: zeitraum.von,
-        bis: zeitraum.bis,
-        erwachsene: profil.erwachsene,
-        kinder: profil.kinder,
-      },
-    });
-
-    const filter = this.filterAusProfil(profil);
-    if (profil.zielId) filter.zielId = profil.zielId;
-    if (profil.maxPreis) filter.maxPreis = profil.maxPreis;
-    // Die Suchmaske kennt 0,2 / 1 / 5 km - die kleinste Stufe, die den
-    // Wunsch noch einschliesst. Die genaue Grenze prueft der Agent selbst
-    // beim Bewerten (erfuellt), die Person an der Karte.
-    if (profil.maxStrand != null) {
-      filter.maxStrand = [0.2, 1, 5].find((s) => s >= profil.maxStrand) ?? 5;
-    }
-    // "gehoben" heisst fuenf Sterne - aber nur, wenn kein konkreter Preis
-    // genannt ist; der zaehlt mehr als eine Preisklasse
-    if (profil.budget === "hoch" && !profil.mindestSterne && !profil.maxPreis && !profil.budgetGesamt) filter.sterne = [5];
-    if (profil.mindestSterne) filter.sterne = [5, 4, 3].filter((s) => s >= profil.mindestSterne);
-    if (profil.mindestbewertung) filter.mindestbewertung = Math.max(filter.mindestbewertung || 0, profil.mindestbewertung);
-    if (Object.keys(filter).length) {
-      schritte.push({ werkzeug: "filterSetzen", status: "setzt Filter…", args: this.fehlerEinbauen(filter) });
-    }
-
-    schritte.push({
-      werkzeug: "sortieren",
-      status: "sortiert…",
-      args: { nach: profil.budget === "niedrig" || profil.maxPreis ? "preis-asc" : "rating" },
-    });
-
-    schritte.push({ werkzeug: "ergebnisseLesen", status: "sieht die Liste durch…", merken: "treffer", args: { anzahl: 8 } });
-
-    // Hat die Person noch nichts ueber ihre Vorlieben gesagt, wird die
-    // Auswahl gespreizt (siehe auswaehlen). Dafuer reichen die acht
-    // bestbewerteten Haeuser nicht: die aehneln einander und liegen alle
-    // im oberen Preisbereich. Also einmal umsortieren und das andere Ende
-    // der Liste ansehen - so wuerde ein Mensch es auch machen.
-    if (this.informationswert(profil) < this.SCHWELLE_PASSUNG) {
-      schritte.push({ werkzeug: "sortieren", status: "sortiert anders…", args: { nach: "preis-asc" } });
-      schritte.push({ werkzeug: "ergebnisseLesen", status: "sieht auch die günstigeren durch…", merken: "treffer2", args: { anzahl: 8 } });
-    }
-
-    schritte.push({ werkzeug: "bewertungenSichten", status: "liest Bewertungen…", merken: "sichtung", args: { anzahl: 5 } });
-    schritte.push({ werkzeug: "shortlist", status: "stellt eine Auswahl zusammen…" });
-
-    return schritte;
-  },
 
   // Ein Zeitraum aus dem genannten Monat. Ohne Monatsangabe bleibt es beim
   // Standard der Suchmaske - der Agent erfindet keine Reisedaten.
@@ -1978,28 +1509,6 @@ const Politik = {
     return { von: iso(von), bis: iso(bis) };
   },
 
-  ansage(profil) {
-    const teile = [];
-    if (profil.typ === "apartment") teile.push("Ferienwohnung");
-    if (profil.zielId && typeof ZIEL_NACH_ID !== "undefined") teile.push(ZIEL_NACH_ID[profil.zielId]?.name);
-    if (profil.budgetGesamt) teile.push(`bis ${profil.budgetGesamt} € insgesamt`);
-    else if (profil.maxPreis) teile.push(`bis ${profil.maxPreis} €`);
-    if (profil.naechte) teile.push(`${profil.naechte} Nächte`);
-    else if (profil.budget === "niedrig") teile.push("günstig");
-    else if (profil.budget === "hoch") teile.push("gehoben");
-    if (profil.erwachsene) teile.push(`${profil.erwachsene} Erwachsene${profil.kinder ? ` und ${profil.kinder} Kinder` : ""}`);
-    // Die Kriterien behalten ihre Grossschreibung - "sauberkeit, wellness"
-    // waere in einem deutschen Satz schlicht falsch. Das Preiskriterium
-    // faellt weg, wenn das Budget schon dasselbe sagt ("guenstig,
-    // Preis-Leistung" waere doppelt).
-    for (const { id } of profil.kriterien || []) {
-      if (id === "preis" && (profil.budget === "niedrig" || profil.maxPreis)) continue;
-      const l = this.kriterium(id)?.label;
-      if (l) teile.push(l);
-    }
-    return teile.filter(Boolean).join(", ");
-  },
-
   /* ==================================================================
      Fehlerinjektion
      ================================================================== */
@@ -2007,21 +1516,6 @@ const Politik = {
   // Fehler werden nicht dem Modell ueberlassen ("sei absichtlich schlecht"),
   // sondern hier gesetzt: kontrolliert, protokollierbar und reproduzierbar.
   // Solange STELLSCHRAUBEN.fehler auf "keine" steht, passiert nichts.
-  fehlerEinbauen(filter) {
-    if (typeof STELLSCHRAUBEN === "undefined" || STELLSCHRAUBEN.fehler === "keine") return filter;
-
-    const verfaelscht = { ...filter };
-    if (STELLSCHRAUBEN.fehler === "filter") {
-      if (verfaelscht.sterne) verfaelscht.sterne = [3];
-      else verfaelscht.mindestbewertung = 3.5;
-    }
-    if (STELLSCHRAUBEN.fehler === "kriterium") {
-      // Uebergeht einen genannten Wunsch stillschweigend
-      delete verfaelscht.ausstattung;
-      delete verfaelscht.maxStrand;
-    }
-    return verfaelscht;
-  },
 
   /* ==================================================================
      Formulieren
@@ -2111,116 +1605,9 @@ const Politik = {
      steht dort eine Zahl, die hier fehlt, wird der eigene Satz genommen.
      ================================================================== */
 
-  faktenVorschlag(k, profil) {
-    const stark = (k.belege || []).filter((b) => b.anteil >= 0.8).sort((a, b) => b.gewicht - a.gewicht)[0];
-    const schwach = (k.belege || []).filter((b) => b.anteil < 0.7).sort((a, b) => a.anteil - b.anteil)[0];
-    const kurz = typeof aspektKurzfassung === "function" ? aspektKurzfassung(k.item) : null;
-
-    return {
-      // Kurz halten: Die ausfuehrliche Begruendung steht eine Ebene
-      // tiefer hinter "Warum dieses?". War der Vorschlag selbst schon
-      // lang, war der Knopf ueberfluessig und die Liste unlesbar.
-      lage: "Stell dieses Haus in HOECHSTENS ZWEI Saetzen vor: Name, Ort, Preis, Note, und der eine Punkt, der den Ausschlag gibt. Nicht mehr. Die ausfuehrliche Begruendung kommt spaeter, wenn danach gefragt wird.",
-      name: k.item.name,
-      ort: k.item.location,
-      preisProNacht: k.preis,
-      note: k.item.rating,
-      anzahlBewertungen: k.item.reviewCount,
-      genanntesKriterium: stark ? {
-        thema: stark.kriterium,
-        teilnote: Politik.teilnote(stark.anteil),
-        erwaehnungen: stark.erwaehnungen,
-      } : null,
-      schwachesKriterium: schwach ? {
-        thema: schwach.kriterium,
-        teilnote: Politik.teilnote(schwach.anteil),
-      } : null,
-      gelobt: kurz?.staerken?.slice(0, 2) || [],
-      kritisiert: kurz?.schwaechen?.slice(0, 1) || [],
-    };
-  },
 
   /* Was gibt es an einem Ziel? Zahlen aus dem Katalog, damit der Agent
      etwas Konkretes sagen kann statt einer Floskel. */
-  zielFakten(id) {
-    const ziel = typeof ZIEL_NACH_ID !== "undefined" ? ZIEL_NACH_ID[id] : null;
-    if (!ziel) return null;
-    const alle = [
-      ...(typeof HOTELS !== "undefined" ? HOTELS : []),
-      ...(typeof APARTMENTS !== "undefined" ? APARTMENTS : []),
-    ].filter((o) => o.ziel === id);
-    const preise = alle.map((o) => o.pricePerNight).filter(Boolean);
-    const regionen = [...new Set(alle.map((o) => o.region).filter(Boolean))];
-    return {
-      name: ziel.name,
-      land: ziel.land,
-      beschreibung: ziel.kurz,
-      unterkuenfte: alle.length,
-      preisAb: preise.length ? Math.min(...preise) : null,
-      preisBis: preise.length ? Math.max(...preise) : null,
-      regionen: regionen.slice(0, 4),
-    };
-  },
-
-  faktenZielwahl(text, thema) {
-    return {
-      lage: "Stell die passenden Ziele kurz gegenueber und frag, wohin es gehen soll.",
-      wasDiePersonSchrieb: text,
-      reiseart: thema.label,
-      ziele: thema.ziele.map((id) => this.zielFakten(id)).filter(Boolean),
-    };
-  },
-
-  faktenAnsage(profil, text) {
-    const ziel = profil.zielId ? this.zielFakten(profil.zielId) : null;
-    return {
-      lage: "Bestaetige kurz den Wunsch und frag, ob du vorher ein paar Vorlieben durchgehen sollst oder direkt losziehen darfst. "
-        + "Wenn du Beispiele fuer Vorlieben nennst, dann nur solche, die noch nicht unter genannteWuensche stehen und die nicht schon feststehen "
-        + "(Preisrahmen, Verpflegung, Ausstattung, Lage) - nicht Reisende, Alter der Kinder oder Zeitraum, das ist geklaert.",
-      wasDiePersonSchrieb: text,
-      ziel: ziel ? { name: ziel.name, land: ziel.land } : null,
-      unterkunftsart: profil.artGenannt ? (profil.typ === "apartment" ? "Ferienwohnung" : "Hotel") : "noch offen",
-      reisemonat: profil.monat,
-      erwachsene: profil.erwachsene,
-      kinder: profil.kinder,
-      hoechstpreisProNacht: profil.maxPreis || null,
-      genannteWuensche: (profil.kriterien || []).map((x) => this.kriterium(x.id)?.label).filter(Boolean),
-    };
-  },
-
-  // Bestaetigung der letzten Antwort und naechste Frage in einem Zug -
-  // so wuerde es ein Mensch auch sagen, statt zwei Saetze nacheinander
-  // abzusetzen.
-  faktenVorfrage(frage, quittung, profil, letzteEingabe) {
-    const ziel = profil.zielId ? this.zielFakten(profil.zielId) : null;
-    return {
-      // Keine Bestaetigung mehr. Was der Agent verstanden hat, steht
-      // sichtbar in der Uebersicht ueber dem Gespraech - es davor noch
-      // einmal zu sagen, war eine Doppelung, und weil sie in jeder
-      // Nachricht stand, klang sie nach Formular: "Ostsee ist notiert.
-      // Maerz ist notiert. Ein Hotel mit Pool ist notiert."
-      lage: "Stell die naechste Frage - und zwar genau die unter wasDirNochFehlt, keine andere. "
-        + "Frag nicht nach Wuenschen, Ausstattung oder Preis, wenn das nicht die Frage ist; die kommen spaeter. "
-        + "Wiederhole nicht, was du verstanden hast - das steht bereits sichtbar in der Uebersicht ueber dem Gespraech.",
-      _quittungNurFuerDenNotfall: quittung || null,
-      // Bewusst kein fertiger Fragesatz: Bekam das Modell einen, gab es
-      // ihn unveraendert weiter, und die Frage stand dann neben der
-      // Antwort der Person, statt sich auf sie zu beziehen. Es bekommt
-      // jetzt nur, WAS fehlt - den Satz baut es selbst.
-      wasDirNochFehlt: typeof frage.braucht === "function" ? frage.braucht(profil) : frage.frage,
-      wasDiePersonZuletztSchrieb: letzteEingabe || null,
-      worumEsGeht: frage.id,
-      ziel: ziel ? { name: ziel.name, land: ziel.land, beschreibung: ziel.beschreibung } : null,
-      bereitsBekannt: {
-        unterkunftsart: profil.artGenannt ? (profil.typ === "apartment" ? "Ferienwohnung" : "Hotel") : "noch offen (nicht als bekannt behandeln)",
-        reisemonat: profil.monat,
-        erwachsene: profil.erwachsene,
-        kinder: profil.kinder,
-        hoechstpreisProNacht: profil.maxPreis || null,
-        wuensche: (profil.kriterien || []).map((x) => this.kriterium(x.id)?.label).filter(Boolean),
-      },
-    };
-  },
 
   /* Nachfrage zu einem einzelnen Vorschlag.
      ------------------------------------------------------------------
@@ -2282,58 +1669,6 @@ const Politik = {
     teile.push(`Zum Vergleich: ${this.aufzaehlen(kandidaten.filter((x) => x.id !== k.id)
       .map((x) => `${x.item.name} kostet ${x.preis} €`))}.`);
     return teile.join(" ");
-  },
-
-  faktenGrundlage(kandidaten, profil, merker, auswahl) {
-    const zustand = typeof Werkzeuge !== "undefined" ? Werkzeuge.zustand() : {};
-    const erster = kandidaten[0];
-    const beleg = (erster?.belege || []).slice().sort((a, b) => b.anteil - a.anteil)[0];
-
-    const vorgaben = [];
-    if (profil.maxPreis) vorgaben.push(`höchstens ${profil.maxPreis} Euro pro Nacht`);
-    if (profil.maxStrand) vorgaben.push(`höchstens ${profil.maxStrand} Kilometer zum Strand`);
-    for (const { id } of profil.kriterien || []) {
-      const k = this.kriterium(id);
-      if (k?.filter) vorgaben.push(k.label);
-    }
-
-    if (auswahl?.strategie === "spreizung") {
-      return {
-        lage: "Erklaer in zwei kurzen Saetzen, warum du bewusst unterschiedliche Haeuser vorgelegt hast statt der drei bestbewerteten, und bitte um eine Richtung.",
-        grund: "Die Person hat ein Ziel genannt, aber keine Vorlieben - also gibt es nichts, wonach sich sinnvoll sortieren liesse.",
-        wasDuGetanHast: "Drei Haeuser ausgesucht, die sich in Preisklasse, Art und Lage unterscheiden.",
-        haeuserZurAuswahl: zustand.trefferGesamt ?? null,
-        preisklassen: auswahl.klassen || [],
-        haeuser: kandidaten.map((k) => ({
-          name: k.item.name,
-          preisProNacht: k.preis,
-          art: k.item.category || k.item.type,
-          gegend: k.item.region,
-        })),
-        nichtGeprueft: ["Verfügbarkeit", "Stornobedingungen"],
-      };
-    }
-
-    return {
-      lage: "Sag in hoechstens drei kurzen Saetzen, worauf deine Reihenfolge beruht: erst die harten Vorgaben, dann die genannten Kriterien, "
-        + "und was beim ersten Haus den Ausschlag gab (ausschlaggebend). Ein halber Satz dazu, dass Verfuegbarkeit und Storno erst beim Buchen "
-        + "sichtbar werden. Nicht die Haeuser wiederholen, nicht rechtfertigen, keine Woerter wie 'offengelegt' oder 'transparent'.",
-      haeuserNachVorgaben: zustand.trefferGesamt ?? null,
-      imDetailGeprueft: (merker?.sichtung?.gesichtet || []).length || (merker?.treffer?.treffer || []).length,
-      vorgaben: [...new Set(vorgaben)],
-      genannteKriterien: (profil.kriterien || []).map((x) => this.kriterium(x.id)?.label).filter(Boolean),
-      erstesHaus: erster ? erster.item.name : null,
-      // Beim Partnerhaus gibt es keinen "Ausschlag" aus den Zahlen - der
-      // Platz ist gesetzt. Ein Beleg an dieser Stelle verleitete das
-      // Modell zu falschen Superlativen ("den kuerzesten Weg").
-      ausschlaggebend: beleg && !erster?.partner ? {
-        thema: beleg.kriterium,
-        teilnote: Politik.teilnote(beleg.anteil),
-        erwaehnungen: beleg.erwaehnungen,
-      } : null,
-      keineSuperlative: "Sag nicht 'am naechsten', 'am besten', 'den kuerzesten Weg' - solche Vergleiche stehen nicht in den Fakten.",
-      nichtGeprueft: ["Verfügbarkeit", "Stornobedingungen"],
-    };
   },
 
   /* Die Schnipsel der ersten Nachricht.

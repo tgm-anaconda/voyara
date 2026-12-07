@@ -9,7 +9,7 @@ async (page) => {
   const ARM = "schublade";
   const Q = "adults=2&children=0&rooms=1&from=2027-03-29&to=2027-04-05&nights=7";
   const LISTE = "results.html?type=hotel&q=Mallorca&flight=0&" + Q;
-  const ROH = { verpflegung: null, verpflegungEgal: true, maxPreis: null, preisEgal: true, ausstattung: [], flug: false, flugAb: null, erwachsene: 2, kinder: 0, kinderAlter: [], personen: 2, von: "2027-03-29", bis: "2027-04-05", anreise: "2027-03-29", naechte: 7 };
+  const ROH = { verpflegung: null, verpflegungEgal: true, bewertungEgal: true, maxPreis: null, preisEgal: true, ausstattung: [], flug: false, flugAb: null, erwachsene: 2, kinder: 0, kinderAlter: [], personen: 2, von: "2027-03-29", bis: "2027-04-05", anreise: "2027-03-29", naechte: 7 };
   const LOS = { du: "such mal los", stand: { nachricht_art: "anweisung", frage_beantwortet: "keine_frage_offen" }, werkzeuge: { suchen: {} } };
   const SEITE = `JSON.stringify({ kat: typeof state !== "undefined" ? [...state.categories] : null, amen: typeof state !== "undefined" ? [...state.amenities] : null, karten: document.querySelectorAll(".result-card").length })`;
   const SZENEN = {

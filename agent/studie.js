@@ -424,109 +424,14 @@ const Studie = {
      und konnte sie nicht eintragen. Jetzt ist das Konto immer dasselbe
      Beispiel, die Aufgabe sagt, dass man angemeldet ist, und die E-Mail
      fuer die Verlosung kommt erst nach dem Fragebogen (aufloesungZeigen).
-     kontoZeigen bleibt als Code stehen, wird aber nicht mehr aufgerufen. */
+     Der alte Kontoschritt (kontoZeigen) ist entfernt; er liegt in
+     _backup/vor-aufraeumen-0612-2301/agent/studie.js. */
   beispielKontoSetzen() {
     const konto = { ...(STUDIE.beispielkonto || { vorname: "Max", nachname: "Mustermann", mail: "max.mustermann@example.com" }), beispiel: true };
     this.daten.konto = konto;
     if (typeof Account !== "undefined") Account.setzen(konto);
     this.notieren("konto", { beispiel: true });
     this.sichern();
-  },
-
-  kontoZeigen() {
-    const el = this.blatt("konto", `
-      <p class="einstieg-etikett">Dein Konto</p>
-      <h1>Angemeldet bei Voyara</h1>
-      <p class="einstieg-vorspann">
-        Wie auf jeder Buchungsseite bist du hier angemeldet. Die Seite trägt diese
-        Angaben beim Buchen für dich ein, so wie es dein Profil bei einem echten
-        Anbieter tun würde. <strong>Alle Angaben sind freiwillig</strong> - du kannst
-        diesen Schritt auch überspringen.
-      </p>
-
-      <form class="konto-form" id="kontoForm" novalidate>
-        <div class="konto-zeile">
-          <label>Vorname<input type="text" name="vorname" autocomplete="given-name"></label>
-          <label>Nachname<input type="text" name="nachname" autocomplete="family-name"></label>
-        </div>
-        <label>E-Mail<input type="email" name="mail" autocomplete="email" placeholder="name@beispiel.de"></label>
-        <p class="konto-fehler" hidden></p>
-      </form>
-
-      <div class="einstieg-merker">
-        <span class="einstieg-merker-symbol">${Startbildschirm.SYMBOL.hinweis}</span>
-        <span>
-          <strong>Der Name darf erfunden sein.</strong> Er wird nirgends gespeichert und
-          verschwindet, sobald du das Fenster schließt. Die E-Mail-Adresse geht
-          <strong>nur in die Verlosung</strong> ein: Unter allen, die die Studie
-          abschließen, verlosen wir ${STUDIE.gutscheine} Amazon-Gutscheine im Wert von je
-          ${STUDIE.gutscheinWert} Euro. Gewinner werden per Mail benachrichtigt, danach wird
-          die Liste gelöscht. Sie ist nicht mit deinen Antworten verknüpft, und du bekommst
-          keine weitere Post. Ohne E-Mail nimmst du an der Verlosung nicht teil.
-        </span>
-      </div>
-
-      <div class="einstieg-fuss">
-        <button type="button" class="einstieg-knopf einstieg-knopf-leise" data-ueberspringen>Überspringen</button>
-        <button type="submit" form="kontoForm" class="einstieg-knopf">Weiter</button>
-      </div>`);
-
-    const form = el.querySelector("#kontoForm");
-    const fehler = el.querySelector(".konto-fehler");
-    /* Das Konto ist freiwillig (19.11.2026).
-       ----------------------------------------------------------------
-       Ben am 19.11.2026: "Das ist schlecht, dass man ein Konto erstellen
-       muss. Dann werden die meisten Leute schon abspringen. Es kann
-       freiwillig gemacht werden, aber man muss es ueberspringen koennen.
-       Man muss da nichts angeben muessen."
-
-       Bis hierher liessen sich die Felder nur mit allen drei Angaben
-       verlassen. Jetzt geht beides: Ueberspringen, oder ausfuellen, was
-       man mag. Was fehlt, wird ergaenzt - der Name mit "Gast Voyara",
-       damit die Buchung spaeter trotzdem einen Namen hat und niemand
-       dort tippen muss. Eine E-Mail gibt es dann nicht, und damit auch
-       keine Teilnahme an der Verlosung (das steht im Kasten darueber).
-       Nur eine angefangene, aber unvollstaendige Adresse wird bemaengelt:
-       Die ist eher ein Tippfehler als ein Verzicht.
-
-       In den Daten steht, ob uebersprungen wurde (`kontoUebersprungen`) -
-       ein Abbruch genau an dieser Stelle waere sonst nicht von einer
-       freiwilligen Leerstelle zu unterscheiden. */
-    const weiterMit = (konto, uebersprungen) => {
-      this.daten.konto = konto;
-      if (typeof Account !== "undefined") Account.setzen(konto);
-      this.notieren("konto", { mailDomain: konto.mail ? konto.mail.split("@")[1] || null : null,
-        uebersprungen: !!uebersprungen, platzhalter: !!konto.platzhalter });
-      el.remove();
-      document.body.classList.remove("startschirm-offen");
-      this.phaseSetzen("aufgabe");
-      this.aufgabeZeigen();
-    };
-    const PLATZHALTER = { vorname: "Gast", nachname: "Voyara", mail: "", platzhalter: true };
-    el.querySelector("[data-ueberspringen]").addEventListener("click", () => weiterMit({ ...PLATZHALTER }, true));
-    form.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const f = new FormData(form);
-      const roh = {
-        vorname: String(f.get("vorname") || "").trim(),
-        nachname: String(f.get("nachname") || "").trim(),
-        mail: String(f.get("mail") || "").trim(),
-      };
-      if (roh.mail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(roh.mail)) {
-        fehler.textContent = "Die E-Mail-Adresse sieht nicht vollständig aus. Du kannst sie auch leer lassen.";
-        fehler.hidden = false;
-        return;
-      }
-      const leer = !roh.vorname && !roh.nachname && !roh.mail;
-      const konto = {
-        vorname: roh.vorname || (roh.nachname ? "" : PLATZHALTER.vorname),
-        nachname: roh.nachname || (roh.vorname ? "" : PLATZHALTER.nachname),
-        mail: roh.mail,
-        ...(roh.vorname || roh.nachname ? {} : { platzhalter: true }),
-      };
-      weiterMit(konto, leer);
-    });
-    setTimeout(() => form.querySelector("input")?.focus({ preventScroll: true }), 80);
   },
 
   /* ==================================================================

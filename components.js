@@ -667,7 +667,6 @@ const Account = {
     this.refresh();
   },
   login(name) { this.setzen({ vorname: name.split(" ")[0] || name, nachname: name.split(" ").slice(1).join(" "), mail: "" }); },
-  logout() { sessionStorage.removeItem(this.key); this.refresh(); },
 
   /* Gespeicherte Mitreisende - wie bei jedem Buchungsportal.
      ==================================================================

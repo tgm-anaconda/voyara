@@ -107,6 +107,21 @@ const Fluege = {
     return f ? { zeit: f.zeit || null, stopps: f.stopps || "egal", klasse: f.klasse || "economy", koffer: !!f.koffer } : null;
   },
 
+  // Ein Ankreuzfeld der Abflugzeit: angehakt, wenn "alle" oder in der Liste
+  zeitBox(wert, label, aktuell, n) {
+    const liste = String(aktuell || "").split(",").filter(Boolean);
+    const an = !liste.length || liste.includes(wert);
+    return `<label class="check-row"><input type="checkbox" data-flugfilter="zeit" value="${wert}" ${an ? "checked" : ""}/><span>${label}</span><span class="count">${n == null ? "" : n}</span></label>`;
+  },
+  // Aus den angehakten Feldern den gespeicherten Wert machen
+  filterWertAusSpalte(name) {
+    const el = document.getElementById("flugSchirm");
+    const an = [...(el?.querySelectorAll(`[data-flugfilter="${name}"]`) || [])].filter((x) => x.checked).map((x) => x.value);
+    if (name === "zeit") return an.length === 0 || an.length === 3 ? "" : an.join(",");
+    if (name === "stopps") return an.length === 1 ? an[0] : "egal";
+    return null;
+  },
+
   /* Die Filterspalte, gebaut wie auf der Trefferliste (results.js group/radioRow) */
   spalteHtml() {
     const f = this.daten?.filter;
@@ -118,15 +133,19 @@ const Fluege = {
     const kofferPreis = typeof Flug !== "undefined" && this.daten.kandidaten[0] ? Flug.kofferPreis(this.daten.kandidaten[0].flug) : 25;
     return `
       <aside class="filter-panel flug-spalte" aria-label="Flugfilter">
+        ${/* Ankreuzfelder, anfangs alle angehakt (Ben, 06.12.2026: "dass erst mal
+             alles ausgewaehlt ist bei solchen Entweder-oder-Dingern und dass
+             der Agent dann einen abwaehlt"). Gespeichert wird weiter ein Wert:
+             zeit "" = alle, "frueh" oder eine Liste "frueh,abend";
+             stopps "egal" = beide, "direkt" oder "umstieg". */ ""}
         <div class="filter-group"><h4>Abflug Hinflug</h4>
-          ${radio("zeit", "", "Alle Tageszeiten", !f.zeit, (z.zeit?.frueh || 0) + (z.zeit?.mittag || 0) + (z.zeit?.abend || 0))}
-          ${radio("zeit", "frueh", "Morgens", f.zeit === "frueh", z.zeit?.frueh)}
-          ${radio("zeit", "mittag", "Mittags", f.zeit === "mittag", z.zeit?.mittag)}
-          ${radio("zeit", "abend", "Abends", f.zeit === "abend", z.zeit?.abend)}
+          ${this.zeitBox("frueh", "Morgens", f.zeit, z.zeit?.frueh)}
+          ${this.zeitBox("mittag", "Mittags", f.zeit, z.zeit?.mittag)}
+          ${this.zeitBox("abend", "Abends", f.zeit, z.zeit?.abend)}
         </div>
         <div class="filter-group"><h4>Stopps</h4>
-          ${radio("stopps", "direkt", "Nur Direktflüge", f.stopps === "direkt", z.stopps?.direkt)}
-          ${radio("stopps", "egal", "Auch mit Umstieg", f.stopps !== "direkt", z.stopps?.egal)}
+          <label class="check-row"><input type="checkbox" data-flugfilter="stopps" value="direkt" ${f.stopps !== "umstieg" ? "checked" : ""}/><span>Direktflüge</span>${zahl(z.stopps?.direkt)}</label>
+          <label class="check-row"><input type="checkbox" data-flugfilter="stopps" value="umstieg" ${f.stopps !== "direkt" ? "checked" : ""}/><span>Mit Umstieg</span>${zahl(z.stopps?.egal != null && z.stopps?.direkt != null ? z.stopps.egal - z.stopps.direkt : null)}</label>
         </div>
         <div class="filter-group"><h4>Klasse</h4>
           ${radio("klasse", "economy", "Economy", (f.klasse || "economy") === "economy", null)}
@@ -209,7 +228,8 @@ const Fluege = {
     el.querySelectorAll("[data-flugfilter]").forEach((inp) =>
       inp.addEventListener("change", () => {
         const name = inp.dataset.flugfilter;
-        this.filterAendern(name, name === "koffer" ? inp.checked : inp.value, { durch: this.agentStellt ? "agent" : "person" });
+        const wert = name === "koffer" ? inp.checked : (name === "zeit" || name === "stopps") ? this.filterWertAusSpalte(name) : inp.value;
+        this.filterAendern(name, wert, { durch: this.agentStellt ? "agent" : "person" });
       }));
   },
 
@@ -340,6 +360,22 @@ const Fluege = {
     if (!el) return null;
     return name === "koffer" ? el.querySelector('[data-flugfilter="koffer"]')
       : el.querySelector(`[data-flugfilter="${name}"][value="${wert}"]`);
+  },
+  /* Die Felder, die der Agent fuer einen Wunsch anklicken muss (06.12.2026):
+     bei den Ankreuzfeldern die, deren Haken nicht zum Wunsch passt. */
+  filterKlicks(name, wert) {
+    const el = document.getElementById("flugSchirm");
+    if (!el) return [];
+    if (name === "zeit" || name === "stopps") {
+      const soll = name === "zeit"
+        ? (String(wert || "").split(",").filter(Boolean).length ? String(wert).split(",") : ["frueh", "mittag", "abend"])
+        : (wert === "direkt" ? ["direkt"] : wert === "umstieg" ? ["umstieg"] : ["direkt", "umstieg"]);
+      return [...el.querySelectorAll(`[data-flugfilter="${name}"]`)].filter((x) => x.checked !== soll.includes(x.value));
+    }
+    const f = this.filterFeld(name, wert);
+    if (!f) return [];
+    if (name === "koffer") return f.checked !== !!wert ? [f] : [];
+    return f.checked ? [] : [f];
   },
 
   /* Die gezeigten Verbindungen als Text fuer das Modell (22.11.2026).

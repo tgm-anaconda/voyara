@@ -16,7 +16,7 @@ let gut = 0, schlecht = 0;
 const pruefe = (n, ist, soll = true) => { if (JSON.stringify(ist) === JSON.stringify(soll)) gut++; else { schlecht++; console.log(`  FEHLT: ${n}\n    ist  ${JSON.stringify(ist)}\n    soll ${JSON.stringify(soll)}`); } };
 const T = (p) => WK.katalogTreffer(p, WK.filterAusStand(p));
 const BEN = { monat: 3, von: "2027-03-29", bis: "2027-04-16", anreise: "2027-03-29", naechte: 18, erwachsene: 3, kinder: 1, kinderAlter: [17], personen: 4, zimmer: 1,
-  typ: "hotel", artGenannt: true, zielId: "mallorca", verpflegung: "ai", flug: true, flugAb: "Hamburg", vorgehen: "top3",
+  typ: "hotel", artGenannt: true, zielId: "mallorca", verpflegung: "ai", flug: true, flugAb: "Hamburg", flugKlasse: "economy", bewertungEgal: true, vorgehen: "top3",   // Klasse und Bewertung seit 06.12.2026 in der Beratung
   vonPerson: { maxPreis: true, zielId: true, typ: true, verpflegung: true, monat: true, naechte: true, erwachsene: true, kinder: true } };
 const kern = (p, text, frage) => ({ lauf: { profil: p, gespraech: [{ role: "assistant", content: "Frage?" }, { role: "user", content: text }], protokoll: [], annahmeOffen: [], gefragtWie: {}, verlauf: [],
   nachrichtArt: "antwort", runde: 1, zugSeit: 7, gefragt: frage, zuletztGefragt: frage, gefragtVorher: frage, gesagt: [] },

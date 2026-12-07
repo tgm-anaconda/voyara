@@ -1086,6 +1086,39 @@ const Werkzeuge = {
      Ben: "Er soll dann ja die Tabelle durchgehen, 'n paar Haeuser kurz
      scannen und dann weitergehen." Die erste Umschau bleibt ohne Halte
      (Ben, 21.11.). */
+  /* Flug in der Suchmaske sichtbar einstellen (06.12.2026): Haken "Flug
+     dazubuchen", Abflughafen, Klasse. Keine Suche - an den Haeusern aendert
+     der Flug nichts. Die Maske schreibt jede Aenderung sofort in Flug.set. */
+  async flugInMaskeSetzen({ mit = true, ab = null, klasse = null } = {}) {
+    const gesetzt = [];
+    const box = this.finde("#sbWithFlight");
+    if (box && box.checked !== !!mit) { await Zeiger.klicke(box, { hinweis: mit ? "Flug dazubuchen" : "ohne Flug" }); gesetzt.push(mit ? "Flug" : "ohne Flug"); }
+    if (mit && ab && typeof Flug !== "undefined") {
+      const code = Flug.code(ab);
+      const knopf = this.finde("#sbFlightFrom");
+      const pop = this.finde("#sbFlightPop");
+      if (code && knopf && pop && !Flug.abListe(Flug.get().ab).includes(code)) {
+        await Zeiger.klicke(knopf, { hinweis: "Abflughafen" });
+        for (const el of pop.querySelectorAll(".js-sb-ab")) {
+          if (el.checked && el.value !== code) await Zeiger.klicke(el, { hinweis: el.value });
+          if (!el.checked && el.value === code) await Zeiger.klicke(el, { hinweis: ab });
+        }
+        const ok = this.finde("#sbFlightApply");
+        if (ok) await Zeiger.klicke(ok, { hinweis: "übernehmen" });
+        gesetzt.push(`ab ${ab}`);
+      }
+    }
+    if (mit && klasse) {
+      const sel = this.finde("#sbFlightClass");
+      if (sel && sel.value !== klasse) {
+        await Zeiger.setzeWert(sel, klasse, { hinweis: "Klasse" });
+        sel.dispatchEvent(new Event("change", { bubbles: true }));
+        gesetzt.push(typeof Flug !== "undefined" && Flug.KLASSEN[klasse] ? Flug.KLASSEN[klasse].label : klasse);
+      }
+    }
+    return { ok: true, text: gesetzt.length ? `In der Suchmaske eingestellt: ${gesetzt.join(", ")}.` : "Der Flug stand schon so in der Suchmaske.", daten: { gesetzt } };
+  },
+
   async listeUeberfliegen({ zielSek = 5, halteAnteile = [], halteHinweis = null } = {}) {
     const liste = this.finde("#resultList");
     if (!liste) return this.fehlt("Die Trefferliste");
@@ -1247,7 +1280,7 @@ const Werkzeuge = {
          dem Agenten deshalb einen eigenen Weg bereit: hundert Stimmen in
          einem Zug. Fuer die Person bleibt es bei zehn je Klick - der
          Unterschied ist gewollt und ist das, was er ihr voraushat. */
-      const menge = Math.min(item.reviewCount || 0, 100);
+      const menge = item.reviewCount || 0;   // alle (06.12.2026), vorher hoechstens 100
       let geladen = panel.querySelectorAll(".review-item").length;
       if (typeof window.bewertungenAufstocken === "function" && menge > geladen) {
         // Ehrlich, wie viele von wie vielen (C13, 21.11.2026)
@@ -1459,6 +1492,20 @@ const Werkzeuge = {
        Zurueckscrollen, gut 15 s je Haus, 63 s fuer den Rundgang. Jetzt
        auf dem Weg nach unten; im kompakten Hausbesuch (ab dem dritten)
        nur Gesamtnote und eine Stimme. */
+    /* Erst die Eckdaten des Hauses (06.12.2026, Ben: "auf alle wichtigen
+       Aspekte einmal raufgehen kurz und nicht nur mal auf den Bewertungen so
+       fokussiert sein"): Lage, Ausstattung, Preis. */
+    if (!Zeiger.abbruch) {
+      if (typeof Kern !== "undefined") Kern.phase?.("Prüft Lage, Ausstattung und Preis");
+      const fakten = [...document.querySelectorAll(".fact")];
+      if (fakten[0]) { await Zeiger.lies(fakten[0], { dauer: 450, hinweis: item.distanceToBeach != null ? "Entfernung zum Strand" : "Lage" }); }
+      if (fakten[1] && !Zeiger.abbruch) { await Zeiger.lies(fakten[1], { dauer: 350, hinweis: "Entfernung zum Zentrum" }); }
+      if (item.distanceToBeach != null) schritte.push(item.distanceToBeach === 0 ? "direkt am Strand" : `${String(item.distanceToBeach).replace(".", ",")} km zum Strand`);
+      const ausst = document.querySelector(".amenity-grid");
+      if (ausst && !Zeiger.abbruch) await Zeiger.lies(ausst, { dauer: 450, hinweis: "Ausstattung" });
+      const preis = document.querySelector(".bw-total");
+      if (preis && !Zeiger.abbruch) await Zeiger.lies(preis, { dauer: 450, hinweis: "Gesamtpreis" });
+    }
     if (typeof Kern !== "undefined" && !kompakt) Kern.phase?.("Prüft Zimmer und Verpflegung");
 
     /* Zimmer: nachsehen, nicht waehlen.
@@ -1629,22 +1676,6 @@ const Werkzeuge = {
         .toLocaleString("de-DE")} Bewertungen.`,
       daten: { gesichtet },
     };
-  },
-
-  // Hat diese Seite ueberhaupt eine Suchmaske? Auf der Detail-, Buchungs-
-  // und Merkzettelseite gibt es keine.
-  // Regionen mit Trefferzahl aus der Filterspalte - fuer die Etappe
-  // "wo gibt es in dem Zeitraum etwas", bevor das Ziel feststeht.
-  zieleZaehlen() {
-    if (this.seite() !== "results") return { ok: false, text: "Keine Trefferliste offen.", daten: { regionen: [] } };
-    const regionen = [...document.querySelectorAll(".js-ziel")].map((el) => {
-      const zeile = el.closest("label");
-      const name = (zeile?.querySelector("span")?.textContent || "").replace(/·.*$/, "").trim();
-      const anzahl = parseInt(zeile?.querySelector(".count")?.textContent || "0", 10) || 0;
-      const saison = /Saison/.test(zeile?.textContent || "");
-      return { id: el.value, name, anzahl, saison };
-    }).filter((r) => r.id);
-    return { ok: true, text: `${regionen.length} Regionen gezählt.`, daten: { regionen } };
   },
 
   hatSuchmaske() {
@@ -1902,10 +1933,24 @@ const Werkzeuge = {
       // Ohne Landezeit keine Schaetzung: fragen statt raten
       if (feldAnkunft && !feldAnkunft.value) fehlt.push("ungefähre Ankunftszeit am Haus");
 
+      /* Den Hinweis zur Studie hakt die Person selbst an (Ben, 06.12.2026).
+         Es ist ihre Erklaerung ("Ich habe die Hinweise gelesen"), nicht
+         die des Agenten. Er zeigt darauf und wartet; sobald sie anhakt,
+         macht er von selbst weiter (Kern.studienhinweisGesetzt). */
       const feldTerms = this.finde("#gTerms");
       if (feldTerms && !feldTerms.checked) {
-        await Zeiger.klicke(feldTerms, { hinweis: "Studienhinweis bestätigen" });
-        if (feldTerms.checked) geaendert.push("Studienhinweis bestätigt");
+        if (!fehlt.length) {
+          this.zuletztGeaendert = geaendert;
+          if (!feldTerms.dataset.agentWartet) {
+            feldTerms.dataset.agentWartet = "1";
+            feldTerms.addEventListener("change", () => {
+              if (feldTerms.checked && typeof Kern !== "undefined" && Kern.studienhinweisGesetzt) Kern.studienhinweisGesetzt();
+            }, { once: true });
+          }
+          try { await Zeiger.lies(feldTerms.closest(".studienhinweis") || feldTerms, { dauer: 600, hinweis: "Hinweis zur Studie - bitte selbst anhaken" }); } catch { /* egal */ }
+          return { ok: false, daten: { wartetAufHaken: true, fehlt: [], geaendert },
+            text: "Der Hinweis zur Studie muss noch angehakt werden - das macht die Person selbst." };
+        }
       }
 
       if (fehlt.length) {
@@ -2003,7 +2048,8 @@ const Werkzeuge = {
     let details = String(zeitraum || "");
     if (zeit && details.startsWith(zeit)) details = details.slice(zeit.length).replace(/^\s*·\s*/, "");
     details = details.replace(/ · /g, ", ");
-    return { titel, zeitraum: zeit, details, gesamt: wert("Gesamtpreis"), name: wert("Name"), mail: wert("E-Mail") };
+    // Mit Flug steht die Unterkunft als eigene Zeile da - das Budget gilt nur fuer sie (06.12.2026)
+    return { titel, zeitraum: zeit, details, gesamt: wert("Gesamtpreis"), unterkunft: wert("Unterkunft") || wert("Gesamtpreis"), name: wert("Name"), mail: wert("E-Mail") };
   },
 };
 

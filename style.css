@@ -3353,3 +3353,9 @@ html.studie-wartet:not(.arm-fenster):not(.lade-still) #ladeschirm {
 .msg.sammel button:hover { background: var(--brand-500); }
 .msg.sammel.fertig { opacity: .75; }
 .msg.sammel.fertig label, .msg.sammel.fertig input { cursor: default; }
+
+/* Vorschlaege unter dem Suchfeld (06.12.2026) */
+.sb-vorschlaege { position: absolute; top: calc(100% + 4px); left: 0; right: 0; background: #fff; border: 1px solid var(--line);
+  border-radius: var(--r-md, 10px); box-shadow: var(--sh-lg); z-index: 45; overflow: hidden; }
+.sb-vorschlag { padding: 9px 12px; font-size: .92rem; cursor: pointer; }
+.sb-vorschlag:hover, .sb-vorschlag.aktiv { background: var(--bg-soft, #f2f5f3); }

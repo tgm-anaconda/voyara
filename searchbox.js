@@ -55,14 +55,48 @@ const SearchBox = (() => {
     return { start: von, end: bis };
   }
 
-  function destinationOptions() {
-    // Ziele zuerst - danach sucht man am haeufigsten
+  /* Vorschlaege unter dem Suchfeld statt Browser-Ausklappliste (06.12.2026).
+     Ben: Die dunkle Liste mit allen Unterkuenften sah verbuggt aus und
+     lud dazu ein, gleich ein bestimmtes Hotel zu suchen. Jetzt erscheinen
+     erst ab zwei Buchstaben passende Ziele, Laender und Orte - keine Haeuser. */
+  function zielVorschlaege() {
     const ziele = ZIELE.map((z) => z.name);
     const laender = [...new Set(ZIELE.map((z) => z.land))].sort();
-    const regions = [...new Set([...HOTELS, ...APARTMENTS].map((h) => h.region))].sort();
-    const names = [...HOTELS, ...APARTMENTS].map((h) => h.name);
-    return [...ziele, ...laender, ...regions, ...names]
-      .map((d) => `<option value="${d}"></option>`).join("");
+    const orte = [...new Set([...HOTELS, ...APARTMENTS].map((h) => h.region))].sort();
+    return [...new Set([...ziele, ...laender, ...orte])];
+  }
+  function vorschlaegeAnbinden(input) {
+    if (!input || input.dataset.vorschlaege) return;
+    input.dataset.vorschlaege = "1";
+    const feld = input.closest(".field");
+    const box = document.createElement("div");
+    box.className = "sb-vorschlaege"; box.setAttribute("role", "listbox"); box.hidden = true;
+    feld.appendChild(box);
+    const alle = zielVorschlaege();
+    const glatt = (x) => String(x).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    let aktiv = -1, treffer = [];
+    const schliessen = () => { box.hidden = true; aktiv = -1; };
+    const zeigen = () => {
+      const q = glatt(input.value.trim());
+      if (q.length < 2) { schliessen(); return; }
+      const vorn = alle.filter((x) => glatt(x).startsWith(q));
+      const drin = alle.filter((x) => !glatt(x).startsWith(q) && glatt(x).includes(q));
+      treffer = [...vorn, ...drin].slice(0, 6);
+      if (!treffer.length || (treffer.length === 1 && glatt(treffer[0]) === q)) { schliessen(); return; }
+      box.innerHTML = treffer.map((x, i) => `<div class="sb-vorschlag${i === aktiv ? " aktiv" : ""}" role="option" data-i="${i}">${x}</div>`).join("");
+      box.hidden = false;
+    };
+    const waehlen = (i) => { if (treffer[i]) { input.value = treffer[i]; input.dispatchEvent(new Event("change", { bubbles: true })); } schliessen(); };
+    input.addEventListener("input", () => { aktiv = -1; zeigen(); });
+    input.addEventListener("keydown", (e) => {
+      if (box.hidden) return;
+      if (e.key === "ArrowDown") { aktiv = Math.min(treffer.length - 1, aktiv + 1); zeigen(); e.preventDefault(); }
+      else if (e.key === "ArrowUp") { aktiv = Math.max(0, aktiv - 1); zeigen(); e.preventDefault(); }
+      else if (e.key === "Enter" && aktiv > -1) { waehlen(aktiv); e.preventDefault(); }
+      else if (e.key === "Escape") schliessen();
+    });
+    box.addEventListener("mousedown", (e) => { const el = e.target.closest("[data-i]"); if (el) { e.preventDefault(); waehlen(+el.dataset.i); } });
+    input.addEventListener("blur", () => setTimeout(schliessen, 120));
   }
 
   function fieldsFor(type, initial) {
@@ -147,9 +181,8 @@ const SearchBox = (() => {
       <div class="field"><label for="sbTo">Abreise</label><input class="input" type="date" id="sbTo" value="${initial.to}" /></div>`;
     return `
       <div class="field">
-        <label for="sbDest">${type === "apartment" ? "Region oder Wohnung" : (type === "unterkunft" ? "Reiseziel oder Unterkunft" : "Reiseziel oder Hotel")}</label>
-        <input class="input" type="text" id="sbDest" list="sbDestList" placeholder="Wohin soll es gehen?" autocomplete="off" value="${initial.q || ""}" />
-        <datalist id="sbDestList">${destinationOptions()}</datalist>
+        <label for="sbDest">Reiseziel</label>
+        <input class="input" type="text" id="sbDest" placeholder="Wohin soll es gehen?" autocomplete="off" value="${initial.q || ""}" />
       </div>
       ${zeitraumFelder}
       ${guestField}`;
@@ -416,8 +449,10 @@ ${showFlightAddon ? `
     }
     mountEl.querySelector("#sbFlightClass")?.addEventListener("change", (e) => { flightKlasse = e.target.value; merken(); });
 
+    if (activeType !== "car" && activeType !== "flight") vorschlaegeAnbinden(mountEl.querySelector("#sbDest"));
     mountEl.querySelector("#sbForm").addEventListener("submit", (e) => {
       e.preventDefault();
+      mountEl.querySelectorAll(".sb-vorschlaege").forEach((b) => { b.hidden = true; });
       const query = currentQuery();
       if (onSubmit) onSubmit(query);
       else window.location.href = `results.html?${new URLSearchParams(query).toString()}`;

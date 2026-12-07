@@ -1816,7 +1816,7 @@ const liesReisende = async (text, felder, urteil = "ja") => {
              Bewertungen ist ein eigenes Thema und steht als letztes vor
              dem Haltepunkt. Ohne das Feld haelt der Fahrplan ihn fuer
              offen und legt gar nichts vor. */
-          maxPreis: 2000, verpflegungEgal: true, ausstattungEgal: true, gewichtungEgal: true,
+          maxPreis: 2000, verpflegungEgal: true, ausstattungEgal: true, gewichtungEgal: true, bewertungEgal: true,
           wuensche: [], vorgehen: "top3" },
         gesuchtMit: "x", gespraech: [], gefragtWie: {} };
       const fp = WK.fahrplan(lauf.profil, lauf);
@@ -2085,7 +2085,7 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     const lr = { gespraech: [], gefragtWie: {}, besprochen: {}, protokoll: [],
       gesuchtMit: null, gefiltertMit: null, letzteTreffer: [], zugSeit: 1 };
     const ANTWORT = { verpflegung: (x) => { x.verpflegung = "halb"; },
-      preis: (x) => { x.maxPreis = 200; }, ausstattung: (x) => { x.ausstattungEgal = true; },
+      preis: (x) => { x.maxPreis = 200; }, bewertung: (x) => { x.mindestbewertung = 4.0; }, ausstattung: (x) => { x.ausstattungEgal = true; },
       anreise: (x) => { x.anreise = "2027-07-10"; },
       gewichtung: (x) => { x.kriterien = [{ id: "essen", gewicht: 1 }]; x.gewichtungEgal = true; } };
     const ablauf = [];
@@ -2112,9 +2112,9 @@ const liesReisende = async (text, felder, urteil = "ja") => {
       else { ablauf.push("UNERWARTET:" + fp.naechstes); break; }
     }
     pruefe("Die Reihenfolge der Beratung", ablauf.join(" "),
-      "SUCHE verpflegung SUCHE preis SUCHE anreise gewichtung VORSCHLAEGE");   // 25.11.2026: ohne Ausstattungsfrage
-    pruefe("Drei sichtbare Suchen in der Beratung",
-      ablauf.filter((x) => x === "SUCHE").length, 3);
+      "SUCHE verpflegung SUCHE preis SUCHE bewertung SUCHE anreise gewichtung VORSCHLAEGE");   // 25.11.2026: ohne Ausstattungsfrage; 06.12.2026: mit Mindestbewertung (Ben)
+    pruefe("Vier sichtbare Suchen in der Beratung",
+      ablauf.filter((x) => x === "SUCHE").length, 4);
     pruefe("Die Gewichtung steht hinter der Ausstattung",
       ablauf.indexOf("gewichtung") > ablauf.indexOf("ausstattung") ? "ja" : "nein", "ja");
     pruefe("Und unmittelbar vor den Vorschlaegen",
@@ -2401,7 +2401,8 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     const kq = lies("agent/kern.js"), sq = lies("agent/studie.js"), wq = lies("agent/werkzeugkasten.js");
     pruefe("Nach 'mehr vergleichen' wird die Anzahl erfragt", /Wie viele möchtest du vergleichen - \$\{zahlen\}\?/.test(kq) ? "ja" : "nein", "ja");
     pruefe("Und die gewaehlte Zahl gesetzt", /profil\.anzahlVorschlaege = zahl;/.test(kq) ? "ja" : "nein", "ja");
-    pruefe("Das Konto laesst sich ueberspringen", /data-ueberspringen/.test(sq) ? "ja" : "nein", "ja");
+    // Seit 06.12.2026 kein Kontoschritt mehr: immer das Beispielkonto (Ben)
+    pruefe("Beispielkonto statt Kontoschritt", /beispielKontoSetzen\(\)/.test(sq) && !/kontoZeigen\(\) \{/.test(sq) ? "ja" : "nein", "ja");
     pruefe("Kein Kontofeld ist Pflicht", /name="(vorname|nachname|mail)"[^>]*required/.test(sq) ? "Pflicht" : "frei", "frei");
     pruefe("Kein Angebotsfeld mehr im Modell", /nurAngebote: \{ type/.test(wq) ? "noch da" : "weg", "weg");
     pruefe("Keine alten Preise in den Daten", /oldPrice:/.test(fs.readFileSync(B + "data/hotels.js", "utf8")) ? "noch da" : "weg", "weg");
@@ -3068,7 +3069,8 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     pruefe("Formular: Name nur auf der Liste, wenn er im Feld steht",
       /if \(feldName\.value\.trim\(\)\) geaendert\.push\(`Name \$\{i \+ 1\}`\)/.test(wq) ? "ja" : "nein", "ja");
     pruefe("Formular: E-Mail nur, wenn sie im Feld steht", /if \(feldMail\.value\.trim\(\)\) geaendert\.push\("E-Mail"\)/.test(wq) ? "ja" : "nein", "ja");
-    pruefe("Formular: Studienhinweis nur, wenn angehakt", /if \(feldTerms\.checked\) geaendert\.push/.test(wq) ? "ja" : "nein", "ja");
+    // Seit 06.12.2026 hakt die Person den Studienhinweis selbst an (Ben); der Agent wartet darauf
+    pruefe("Formular: Studienhinweis setzt die Person selbst", /wartetAufHaken: true/.test(wq) && !/Zeiger\.klicke\(feldTerms/.test(wq) ? "ja" : "nein", "ja");
     pruefe("Kasse: getan nur bei wirklich umgestelltem Haken", /if \(el\.checked === !!versicherung\) getan\.push/.test(wq) ? "ja" : "nein", "ja");
     const sq = fs.readFileSync(alt && fs.existsSync(quelle + "start.js") ? quelle + "start.js" : B + "agent/start.js", "utf8");
     const st = fs.readFileSync(alt && fs.existsSync(quelle + "studie.js") ? quelle + "studie.js" : B + "agent/studie.js", "utf8");
@@ -3452,7 +3454,7 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     pruefe("C12: keine Bewertungen mehr in der Trefferliste, Halte bei den Kandidaten",
       [/Werkzeuge\.bewertungenSichten\(/.test(wkText), /ergebnisseLesen\(8, \{ halteIds \}\)/.test(wkText), /halteIds = null/.test(wText)], [false, true, true]);
     const hs = versuch(() => WK.hausSchema(H.find((h) => (h.reviewCount || 0) > 100), {}, 0));
-    pruefe("C13: die Zusammenfassung sagt, wie viele gelesen wurden", typeof hs === "string" && /Durchgelesen habe ich 100 davon, die Teilnoten zählen alle/.test(hs), true);
+    pruefe("C13: die Zusammenfassung sagt, wie viele gelesen wurden", typeof hs === "string" && /Durchgesehen habe ich alle [\d.]+ Bewertungen\./.test(hs), true);   // seit 06.12.2026 die echte Zahl (Ben)
     pruefe("C13: der Zeiger nennt 'X von Y Bewertungen laden'", /von \$\{item\.reviewCount\.toLocaleString\("de-DE"\)\} Bewertungen laden/.test(wText), true);
     pruefe("C11: die vorsichtige Preisstufe ist 10 Prozent", versuch(() => WK.PREIS_STUFE), 1.1);
     // Ein knappes Gesamtbudget bekommt eine Rueckfrage mit 10 % mehr

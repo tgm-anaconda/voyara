@@ -1425,6 +1425,16 @@ const Kern = {
     }
     // Ein Satz des Agenten beginnt gross ("höchstens 400 € ..." stand am 25.11.2026 klein da)
     if (rolle === "bot" && /^[a-zäöü]/.test(String(text))) text = String(text).charAt(0).toUpperCase() + String(text).slice(1);
+    /* Keine Knopfzeile im Chattext (06.12.2026). Die eine Stelle, durch die
+       jeder Satz des Agenten geht - siehe Werkzeugkasten.knopfzeileEntfernen. */
+    if (rolle === "bot" && typeof Werkzeugkasten !== "undefined" && Werkzeugkasten.knopfzeileEntfernen) {
+      const k = Werkzeugkasten.knopfzeileEntfernen(text, [...(this.lauf?.chips || []), ...(this.lauf?.chipsAngeboten || [])]);
+      if (k.entfernt) {
+        this.notieren?.("knopfzeile_entfernt", { vorher: String(text).slice(0, 160) });
+        text = k.text;
+        if (!text) return;
+      }
+    }
     /* Kein Platzhalter im Chat (04.10.2026: "undefined € insgesamt").
        Letzte Sicherung fuer jeden Satz: Teilsaetze mit undefined, NaN
        oder null fallen weg, und es wird notiert, damit die Quelle
@@ -1493,6 +1503,16 @@ const Kern = {
      Chat antworten. Die Bitte geht als Nachricht der Person ins
      Gespraech, und der naechste Zug ruft haus_oeffnen (fortsetzenMit) -
      danach liest das Modell die Seite und antwortet. */
+  /* Die Person hat den Hinweis zur Studie angehakt (06.12.2026): weiter
+     zur Pruefung, ohne dass sie etwas schreiben muss. */
+  studienhinweisGesetzt() {
+    if (!this.lauf.hakenWartet || this.laeuft) return;
+    this.notieren("studienhinweis_selbst", { id: this.lauf.hakenWartet });
+    this.lauf.hakenWartet = null;
+    this.lauf.fortsetzenMit = "buchung_vorbereiten";
+    this.eingabe("Ich habe den Hinweis zur Studie angehakt.", { gezeigt: true });
+  },
+
   mehrErfahren(id) {
     const item = typeof getItemById === "function" ? getItemById(id) : null;
     if (!item) return;
@@ -1750,7 +1770,7 @@ const Kern = {
 
     // Flug: sobald er im Gespraech ist oder gleich gefragt wird
     if (p.flug || fp.naechstes === "flug" || fp.naechstes === "flugAb" || p.flug == null) {
-      bloecke.push("FLUG: Zu jeder Unterkunft (Hotel und Ferienwohnung) kann die Seite einen Flug dazubuchen (Hin- und Rueckflug fuer alle Reisenden; Abflughaefen Hamburg, Stuttgart, Duesseldorf, Hannover, Muenchen, Koeln, Frankfurt, Berlin, Zuerich; jeder Flughafen fliegt jedes Ziel an, taeglich; Klassen Economy, Premium Economy (1,5-fach), Business (2,6-fach), gerechnet ist Economy - die Klasse betrifft nur den Flugpreis pro Person, nie die Nacht).");
+      bloecke.push(`FLUG: Zu jeder Unterkunft (Hotel und Ferienwohnung) kann die Seite einen Flug dazubuchen (Hin- und Rueckflug fuer alle Reisenden; Abflughaefen Hamburg, Stuttgart, Duesseldorf, Hannover, Muenchen, Koeln, Frankfurt, Berlin, Zuerich; jeder Flughafen fliegt jedes Ziel an, taeglich; Klassen Economy, ${typeof Werkzeugkasten !== "undefined" && Werkzeugkasten.klassenFaktorText ? Werkzeugkasten.klassenFaktorText() : "Premium Economy und Business teurer"} (pro Person), gerechnet ist Economy - die Klasse betrifft nur den Flugpreis pro Person, nie die Nacht).`);
     }
     // Vorlage und Vergleiche: sobald Haeuser im Spiel sind
     if (this.lauf.letzteVorlage?.length || fp.phase === "vorschlaege" || this.lauf.gewaehlt || seite === "stay") {
@@ -1825,7 +1845,10 @@ const Kern = {
     if (fp.phase === "selbst") return `FAHRPLAN: Die Person schaut selbst durch die Liste. ${this.lauf.vorgehenFuer ? "Antworte nur, wenn sie etwas fragt oder will; keine Vorschlaege von dir, keine Frage hinterher." : "Ruf suchen (stellt die Filter) und sag ihr, dass die Liste steht."}`;
     // vorschlaege
     if (!this.lauf.letzteVorlage?.length) return `FAHRPLAN: Beratung abgeschlossen. Ruf suchen - es legt die drei passendsten Haeuser gleich im Chat vor. Danach ein Satz: welches sie sich ansehen will oder ob etwas fehlt.`;
-    return `FAHRPLAN: Vorschlaege liegen vor. Geh auf die Person ein: Nachfragen mit haus_details, ansehen mit haus_oeffnen, neue Vorgaben mit stand_merken und suchen (legt dann neu vor), buchen nach Freigabe.`;
+    const frueher = (this.lauf.auswahlen || []).length > 1
+      ? ` Fruehere Auswahlen: ${this.lauf.auswahlen.map((x, i) => `${i + 1}) ${x.ids.length} ${x.wort}`).join(", ")} (die letzte liegt gerade vor). Will die Person zu einer frueheren zurueck, ruf fruehere_auswahl_zeigen - nicht suchen.`
+      : "";
+    return `FAHRPLAN: Vorschlaege liegen vor. Geh auf die Person ein: Nachfragen mit haus_details, ansehen mit haus_oeffnen, neue Vorgaben mit stand_merken und suchen (legt dann neu vor), buchen nach Freigabe.${frueher}`;
   },
 
   async denkpause(ms = 1100, text = "denkt nach…") {
@@ -1969,6 +1992,7 @@ const Kern = {
     }
     if (!this.laeuft) { try { this.seitenstandUebernehmen(); } catch { /* Seite ohne Stand */ } }
     // Grundsaetze (06.12.2026): Stand am Anfang der Nachricht merken
+    if (!this.laeuft) this._zugBeginn = Date.now();   // fuer die Vorschlagsansicht (kern.phase)
     if (typeof Waechter !== "undefined") { if (this.laeuft) Waechter.nachtrag(this, t); else Waechter.beginnen(this, t); }
     if (/^stopp?$/i.test(t)) {
       if (!opts.gezeigt) this.sagen(t, "user");
@@ -3729,6 +3753,8 @@ const Kern = {
             kernSatzImZug = ausDemModell ? null : fpJetzt.satz;
           }
         }
+        // Die Knoepfe dieses Zugs, damit die Bereinigung in sagen sie erkennt (06.12.2026)
+        this.lauf.chipsAngeboten = String(fpJetzt?.chips || "").split("|").map((x) => x.trim()).filter(Boolean);
         if (text && !gleich(text, zuletzt)) this.sagen(text, "bot", null, { vomModell: true, ...(kernSatzImZug ? { kernSatz: kernSatzImZug } : {}) });
         if (!nachricht.tool_calls) {
           // Welches Thema des Fahrplans der Agent damit gefragt hat
@@ -4277,6 +4303,18 @@ const Kern = {
 
     this.lauf.kandidaten = kandidaten;
     this.lauf.letzteVorlage = kandidaten.map((k) => k.id);
+    /* Jede Auswahl wird gemerkt, mit ihrem Partnerhaus (06.12.2026), damit
+       die Person zu einer frueheren zurueck kann (fruehere_auswahl_zeigen). */
+    {
+      const pa = this.lauf.profil || {};
+      const typ = pa.typ === "hotel" || pa.typ === "apartment" ? pa.typ : null;
+      const wort = typ === "apartment" ? "Ferienwohnungen" : typ === "hotel" ? "Hotels" : "Unterkünfte";
+      // Mit dem Suchstand, damit das Zurueckholen keine neue Suche ausloest (07.12.2026)
+      const l = this.lauf;
+      (l.auswahlen ||= []).push({ ids: l.letzteVorlage.slice(), partnerId: l.partnerId || null, typ, artEgal: !!pa.artEgal, wort,
+        anzahl: pa.anzahlVorschlaege || null, such: { gesuchtMit: l.gesuchtMit, gesuchtOhneFlug: l.gesuchtOhneFlug, gefiltertMit: l.gefiltertMit, vorlageFuer: l.vorlageFuer, rundgangFuer: l.rundgangFuer } });
+      if (this.lauf.auswahlen.length > 6) this.lauf.auswahlen.shift();
+    }
     if (this.lauf.rahmen) this.lauf.rahmen.bleibt ||= "vorlage";   // C15: neue Vorschlaege sind das Ergebnis
     this.auswahlLeisteZeigen();   // Leiste "Deine Auswahl (N)" (C14)
     this.lauf.vorlageImZug = true;
@@ -6281,7 +6319,10 @@ const Kern = {
        Phase; hier geht die Ansicht zu. Die Vorschlaege bleiben ueber den
        Knopf im Chat erreichbar. */
     try {
-      if (typeof Vorschlaege !== "undefined" && Vorschlaege.offen && document.getElementById("vorschlagSchirm")) {
+      /* Nicht im selben Zug, in dem die Ansicht aufging (06.12.2026): Nach dem
+         Rundgang schloss ein ungefragter Vergleich sie nach einer Sekunde. */
+      const geradeErst = typeof Vorschlaege !== "undefined" && Vorschlaege.geoeffnet && this._zugBeginn && Vorschlaege.geoeffnet >= this._zugBeginn;
+      if (typeof Vorschlaege !== "undefined" && Vorschlaege.offen && !geradeErst && document.getElementById("vorschlagSchirm")) {
         this.notieren?.("vorschlagsansicht_zu", { grund: "agent_arbeitet", phase: text,
           sekunden: Vorschlaege.geoeffnet ? Math.round((Date.now() - Vorschlaege.geoeffnet) / 1000) : null, gewaehlt: false });
         Vorschlaege.schliessen(true, "agent_arbeitet");

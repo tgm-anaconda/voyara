@@ -3,7 +3,7 @@
  *   node agent/unsichtbar.cjs <lauf.js> [arm] [basis] [von] [bis]
  *
  * Ben: Die Testfenster poppen staendig auf und stoeren bei der Arbeit.
- * Faehrt dieselben Laeufe (altfehler-lauf.js, drehbuch-lauf.js) im
+ * Faehrt dieselben Laeufe (altfehler-lauf.js, protokoll-lauf.js usw.) im
  * installierten Chrome ohne Fenster und mit leerem Profil. */
 const fs = require("fs"), os = require("os"), path = require("path");
 const npx = path.join(os.homedir(), ".npm/_npx");
