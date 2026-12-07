@@ -3457,6 +3457,8 @@ const Werkzeugkasten = {
     anzahl: /wie viele|anzahl|h(ä|ae)user|vorschl(ä|ae)ge|unterk(ü|ue)nfte/i,
     preis: /preis|budget|kosten|euro|grenze|ausgeben/i,
     verpflegung: /verpflegung|inclusive|inklusive|halbpension|vollpension|frühstück|fruehstueck|mahlzeit|all ?in/i,
+    // Mindestnote (06.12.2026): "Wie gut sollen die Gästebewertungen mindestens sein?"
+    bewertung: /mindestens|mindestnote|g(ä|ae)stebewertung|\bnote\b/i,
     /* Zwei Themen seit dem 19.11.2026, also zwei Erkennungsworte.
        `ausstattung` fragt nach einer Bedingung ("muss haben"),
        `gewichtung` nach dem Schwerpunkt fuer die Bewertungen. */
@@ -4608,9 +4610,16 @@ const Werkzeugkasten = {
     if (!o) return false;
     l.seitenAuswahlOffen = null;
     const roh = String(t || "").trim().toLowerCase();
-    const nein = /^(nein|ne|nee|nö|noe|nicht)\b|herausnehmen|raus(nehmen)?\b|entfern|weg(nehmen| damit)?\b|l(ö|oe)sch|ohne\b/.test(roh);
-    const ja = !nein && /^(ja|jap|jo|jep|ok|okay|gern|gerne|passt|genau|klar|bitte)\b|beibehalt|behalt|bleib|lass(en)?\b|so lassen/.test(roh);
-    if (!ja && !nein) { kern.notieren("seitenauswahl_unklar", { text: roh.slice(0, 80) }); return false; }
+    /* Nur die eigenen Knoepfe liest der Kern selbst (07.12.2026, Umbau
+       "Modell zuerst"). Alles Getippte entscheidet das Modell im selben Zug
+       (stand_merken -> zusageLesen); bis dahin wartet die Frage. */
+    const ja = roh === "ja, beibehalten", nein = roh === "nein, herausnehmen";
+    if (!ja && !nein) { l.seitenAuswahlWartet = { o, t: String(t || "") }; return false; }
+    return this.seitenAuswahlAnwenden(kern, o, ja, t);
+  },
+
+  seitenAuswahlAnwenden(kern, o, ja, t) {
+    const l = kern.lauf;
     l.seitenAuswahlEntschieden = [...(l.seitenAuswahlEntschieden || []), ...o.fremd.map((x) => x.schluessel)];
     l.seitenAuswahlGerade = { ja, labels: o.fremd.map((x) => x.label), nachricht: String(t || "") };
     if (ja) {
@@ -4651,6 +4660,40 @@ const Werkzeugkasten = {
     for (const f of ["personen", "erwachsene", "kinder", "kinderAlter"]) { delete p[f]; if (p.vonPerson) delete p.vonPerson[f]; }
     if (l.besprochen) l.besprochen.reisende = false;
     kern.notieren("gruppe_zu_gross", { zahl: n, max: this.MAX_REISENDE });
+  },
+
+  /* EIN Ort fuer Ja und Nein (07.12.2026, Umbau "Modell zuerst", Stufe 1).
+     ------------------------------------------------------------------
+     Ben: Das Modell ist die grundlegende Instanz fuer das Verstehen, der
+     Kern nie die alleinige. Bis hierhin las der Kern ein Ja an mindestens
+     sechzehn Stellen mit eigenen Wortlisten - "korrekt" kannte die eine,
+     die andere nicht (Kinderalter-Fehler, 06.12.).
+     Reihenfolge: (1) das Modell (Feld `bestaetigt`), (2) sagt es nichts,
+     die zweite Lesung (Absicherung.zusageStarten), (3) der Kern liest nur
+     gegen: Widerspricht sein Wortmuster dem Modell, oder sagen beide
+     Lesungen nichts, wird einmal nachgefragt ("fragen").
+     Ergebnis: "ja" | "nein" | "anders" | "fragen". */
+  ZUSAGE_JA: /^\s*(ja|jap|jo|jep|jawohl|ok|okay|gern|gerne|passt|genau|klar|stimmt|richtig|korrekt|exakt|einverstanden|mach (das|so|es))\b/i,
+  ZUSAGE_NEIN: /^\s*(nein|ne|nee|nö|noe|nicht|falsch)\b/i,
+  async zusageLesen(kern, a = {}) {
+    const l = kern.lauf;
+    if (l._zusage && l._zusage.zug === l.zugSeit) return l._zusage.wert;
+    const t = String([...(l.gespraech || [])].reverse().find((n) => n.role === "user")?.content || "").trim();
+    const kernSagt = this.ZUSAGE_NEIN.test(t) ? "nein" : this.ZUSAGE_JA.test(t) ? "ja" : null;
+    const kurz = t.split(/\s+/).length <= 4 && !/\d/.test(t);
+    let modell = a.bestaetigt === true ? "ja" : a.bestaetigt === false ? "nein" : null;
+    let zweit = null, wert;
+    if (modell === "ja") wert = kernSagt === "nein" ? "fragen" : "ja";
+    else if (modell === "nein") wert = kernSagt === "ja" && kurz ? "fragen" : "nein";
+    else {
+      zweit = typeof Absicherung !== "undefined" && Absicherung.zusageAbwarten ? await Absicherung.zusageAbwarten() : null;
+      if (zweit === "ja" || zweit === "nein") wert = kernSagt && kernSagt !== zweit ? "fragen" : zweit;
+      else if (zweit === "anders") wert = "anders";
+      else wert = "fragen";
+    }
+    l._zusage = { zug: l.zugSeit, wert };
+    kern.notieren("zusage", { modell, zweit, kern: kernSagt, ergebnis: wert });
+    return wert;
   },
 
   KERN_GEGEN_MODELL: { naechte: "dauer", monat: "zeit", erwachsene: "reisende", kinder: "reisende", maxPreis: "preis", budgetGesamt: "preis", verpflegung: "verpflegung", flugAb: "flugAb", anreise: "anreise", kinderAlter: "kinderAlter" },
@@ -5164,13 +5207,60 @@ const Werkzeugkasten = {
          irgendeine Pruefung laeuft, und laesst das Feld fuer den Rest aus. */
       if (a.will_neue_auswahl === true) { kern.lauf.neuSuchen = true; kern.notieren("neue_auswahl_gewuenscht", { durch: "modell" }); }
       const rfBest = kern.lauf.rueckfrageAbrechnen;
-      if (rfBest && a.bestaetigt === true && rfBest.wert != null && rfBest.feld) {
-        const thema = Werkzeugkasten.KERN_GEGEN_MODELL[rfBest.feld] || rfBest.feld;
-        const zuletztUser = String([...(kern.lauf.gespraech || [])].reverse().find((n) => n.role === "user")?.content || "");
-        Werkzeugkasten.werteUebernehmen(kern, thema, { [rfBest.feld]: rfBest.wert }, zuletztUser, "rueckfrage_bestaetigt");
-        delete a[rfBest.feld];
+      /* Ein Ja mit anderem Wert ist eine Korrektur (07.12.2026, Satztest):
+         Auf "Sind die Kinder 5 und 6?" kam "nein, 4 und 6" - das Modell
+         schickte [4, 6] UND bestaetigt. Dann gilt der neue Wert, nicht die
+         Rueckfrage; er laeuft durch die normalen Pruefungen. */
+      const sortiertW = (x) => JSON.stringify(Array.isArray(x) ? [...x].map(Number).sort((m, n) => m - n) : x);
+      if (rfBest && a.bestaetigt === true && rfBest.feld && a[rfBest.feld] != null && sortiertW(a[rfBest.feld]) !== sortiertW(rfBest.wert)) {
+        kern.notieren("rueckfrage_korrigiert", { feld: rfBest.feld, frage: rfBest.wert, neu: a[rfBest.feld], durch: "modell" });
         kern.lauf.rueckfrageAbrechnen = null;
-        kern.notieren("rueckfrage_bestaetigt", { feld: rfBest.feld, wert: rfBest.wert, durch: "modell" });
+        a.bestaetigt = false;
+      }
+      /* Ja, Nein oder unklar entscheidet zusageLesen (Modell, dann zweite
+         Lesung, Kern nur gegen). Bringt das Modell einen eigenen Wert mit,
+         laeuft der durch die normalen Pruefungen. */
+      if (kern.lauf.rueckfrageAbrechnen && rfBest.wert != null && rfBest.feld && (a[rfBest.feld] == null || sortiertW(a[rfBest.feld]) === sortiertW(rfBest.wert))) {
+        const thema = Werkzeugkasten.KERN_GEGEN_MODELL[rfBest.feld] || { erwachsene: "reisende", personen: "reisende", kinder: "reisende" }[rfBest.feld] || rfBest.feld;
+        const z = await Werkzeugkasten.zusageLesen(kern, a);
+        const zuletztUser = String([...(kern.lauf.gespraech || [])].reverse().find((n) => n.role === "user")?.content || "");
+        if (z === "ja") {
+          const werte = { [rfBest.feld]: rfBest.wert };
+          /* "Ihr seid zwei Erwachsene. Stimmt das?" - ja (21.11.2026, Ben):
+             Dann reisen keine Kinder mit, sonst kaeme gleich die naechste
+             Frage. Vorher in Kern.rueckfrageJaLesen, dort allein per Wortliste. */
+          if (rfBest.feld === "erwachsene") werte.kinder = Number.isFinite(kern.lauf.profil?.kinder) ? kern.lauf.profil.kinder : 0;
+          Werkzeugkasten.werteUebernehmen(kern, thema, werte, zuletztUser, "rueckfrage_bestaetigt");
+          delete a[rfBest.feld];
+          kern.notieren("rueckfrage_bestaetigt", { feld: rfBest.feld, wert: rfBest.wert, durch: a.bestaetigt === true ? "modell" : "zweite_lesung" });
+        } else if (z === "fragen") {
+          kern.lauf.grundlageFrage = { feld: rfBest.feld, wert: rfBest.wert, thema, zug: kern.lauf.zugSeit };
+        }
+        kern.lauf.rueckfrageAbrechnen = null;
+      }
+      /* Ein Ja auf die Anzahl ("Preislich passen gerade 4 ... Soll ich die
+         zeigen?", "Meinst du 5?") - vorher las es der Kern allein vor dem
+         Modell (Kern.eingabeInnen, anzahlMeinst). */
+      const anzJa = kern.lauf.anzahlJaPruefen;
+      if (anzJa) {
+        kern.lauf.anzahlJaPruefen = null;
+        if (a.anzahlVorschlaege == null) {
+          const z = await Werkzeugkasten.zusageLesen(kern, a);
+          if (z === "ja" && kern.lauf.profil) {
+            kern.lauf.profil.anzahlVorschlaege = anzJa;
+            (kern.lauf.profil.vonPerson ||= {}).anzahlVorschlaege = true;
+            kern.lauf.vorgehenFuer = null;
+            kern.notieren("anzahl_gewaehlt", { anzahl: anzJa, durch: a.bestaetigt === true ? "modell" : "zweite_lesung" });
+          } else if (z === "fragen") kern.lauf.grundlageFrage = { feld: "anzahlVorschlaege", wert: anzJa, thema: "anzahl", zug: kern.lauf.zugSeit };
+        }
+      }
+      // Ja oder Nein zu Filtern, die schon auf der Seite stehen (getippt; der Knopf wirkt sofort)
+      const saW = kern.lauf.seitenAuswahlWartet;
+      if (saW) {
+        kern.lauf.seitenAuswahlWartet = null;
+        const z = await Werkzeugkasten.zusageLesen(kern, a);
+        if (z === "ja" || z === "nein") Werkzeugkasten.seitenAuswahlAnwenden(kern, saW.o, z === "ja", saW.t);
+        else kern.notieren("seitenauswahl_unklar", { text: String(saW.t).slice(0, 80), zusage: z });
       }
       /* Rangfolge (24.11.2026), siehe RANGFOLGE weiter unten: erst die
          Schreibweise angleichen, dann dem Chip den Vorrang geben. */
@@ -10057,6 +10147,7 @@ const Werkzeugkasten = {
     anzahl: ["anzahlVorschlaege"],
     preis: ["maxPreis", "budgetGesamt", "preisEgal"],
     verpflegung: ["verpflegung", "verpflegungEgal"],
+    bewertung: ["mindestbewertung", "bewertungEgal"],   // Mindestnote (06.12.2026)
     /* Zwei Themen statt einem (19.11.2026).
        ----------------------------------------------------------------
        `wuensche` trug beides: den Schwerpunkt fuer die Bewertungen und

@@ -2148,7 +2148,7 @@ const Kern = {
     this.lauf.zielBedeutung = null;
     this.lauf.nurGefragt = null;
     this.lauf.chipFest = null;
-    if (typeof Absicherung !== "undefined") { Absicherung.nachrichtLesen(this, t); Absicherung.nachlesenStarten(this, t); }
+    if (typeof Absicherung !== "undefined") { Absicherung.nachrichtLesen(this, t); Absicherung.nachlesenStarten(this, t); Absicherung.zusageStarten?.(this, t); }
     this.budgetUebernehmen();
     this.regionenLesen(t);
     if (this.lauf.filterStandSchon) {
@@ -2313,14 +2313,16 @@ const Kern = {
        2. Nur ein REINES Ja zaehlt. "Ja, August" ist kein Ja zum Vorschlag,
           sondern eine Antwort mit eigenem Wert; die liest wie jede Antwort
           das Modell. */
-    this.vorschlagJaLesen(t);
-    this.rueckfrageJaLesen(t);
+    // Ein getipptes Ja auf eine Rueckfrage liest seit dem 07.12.2026 das Modell (stand_merken -> zusageLesen)
     Werkzeugkasten.seitenAuswahlLesen(this, t);   // schon ausgewaehlte Filter (04.12.2026)
     if (this.lauf.anzahlFrageOffen || this.lauf.anzahlZahlOffen) {
       const roh = String(t || "").toLowerCase();
       let zahl = Werkzeugkasten.anzahlAusText(roh);   // nur aus einer kurzen Antwort (25.11.2026)
       // Ein Ja auf "Meinst du 5?" (siehe unten)
-      if (!zahl && this.lauf.anzahlMeinst && /^\s*(ja|jap|jo|jep|genau|richtig|stimmt|ok|okay)\b/.test(roh)) zahl = this.lauf.anzahlMeinst;
+      /* Ein getipptes Ja ("Meinst du 5?", "Soll ich die 4 zeigen?") entscheidet
+         seit dem 07.12.2026 das Modell im selben Zug (stand_merken ->
+         zusageLesen); hier wird nur gemerkt, worauf sich ein Ja bezoege. */
+      if (!zahl && this.lauf.anzahlMeinst) this.lauf.anzahlJaPruefen = this.lauf.anzahlMeinst;
       this.lauf.anzahlMeinst = null;
       /* Eine Zahl ausserhalb von 2 bis 6 (21.11.2026).
          ----------------------------------------------------------------
@@ -4823,57 +4825,11 @@ const Kern = {
     return false;
   },
 
-  /* Ein getipptes Ja auf den Vorschlag (20.11.2026). Eigene Methode,
-     damit es sich ohne Modell pruefen laesst. Gibt true zurueck, wenn
-     der Vorschlag uebernommen wurde. */
-  vorschlagJaLesen(t) {
-    if (!this.lauf.vorschlagOffen) return false;
-    {
-      const v = this.lauf.vorschlagOffen;
-      this.lauf.vorschlagOffen = null;
-      const zuletztGefragt = [...(this.lauf.gespraech || [])].reverse().find((n) => n.role === "assistant" && n.content)?.content || "";
-      // Der Wert selbst muss dastehen - den ganzen Satz formuliert das
-      // Modell manchmal um
-      const wert = String(v.text || "").replace(/^(den|einer|einem|diesem|diesen) /, "");
-      const standImChat = !!wert && zuletztGefragt.toLowerCase().includes(wert.toLowerCase());
-      if (standImChat && /^\s*(ja|jap|jo|jep|ok|okay|gern|gerne|passt|genau|klar|stimmt|mach (das|so)|einverstanden)[\s.!,]*(bitte|danke|gern|gerne)?[\s.!]*$/i.test(String(t || ""))
-        && !(this.lauf.chipWirkung && Object.keys(this.lauf.chipWirkung).some((c) => c.trim().toLowerCase() === String(t).trim().toLowerCase()))) {
-        Werkzeugkasten.werteUebernehmen(this, v.thema, v.werte, t, "vorschlag_bestaetigt");
-        this.lauf.vorschlag = null;
-        return true;
-      }
-    }
-    return false;
-  },
-
-  /* Ein Ja auf "Ihr seid zwei Erwachsene. Stimmt das?" (21.11.2026).
-     ------------------------------------------------------------------
-     Ben: "Wenn er schon aktiv nachfragt, seid ihr zwei Erwachsene, und man
-     sagt ja, dann muss es jetzt gesetzt sein und er muss nicht nochmal
-     fragen." Gefragt wurde danach zweimal: "Wie viele seid ihr denn
-     insgesamt?" und "Ist ein Kind dabei?". Ursache: Das Thema Reisende
-     gilt erst als erledigt, wenn auch die Kinder feststehen. Aus "ich und
-     meine Cousine" wurden 2 Erwachsene, Kinder unbekannt - und das Ja zu
-     "zwei Erwachsene" setzte die Kinder nicht auf null, obwohl der Satz
-     genau das gesagt hatte.
-
-     Jetzt gilt bei einem reinen Ja, was im Satz stand: die Erwachsenen
-     und die Kinder (ohne genannte Kinder: keine). Nur fuer diese eine
-     Rueckfrage und nur bei einem reinen Ja - "Ja, aber mit Kind" geht
-     wie jede Antwort ans Modell. */
-  rueckfrageJaLesen(t) {
-    const r = this.lauf.rueckfrageOffen;
-    if (!r || r.feld !== "erwachsene") return false;
-    const rein = /^\s*(ja|jap|jo|jep|ok|okay|passt|genau|klar|stimmt|richtig|korrekt)([\s.!,]+(genau|stimmt|richtig|passt|so ist es|danke|gern|gerne))?[\s.!]*$/i;
-    if (!rein.test(String(t || ""))) return false;
-    const p = this.lauf.profil || {};
-    const erwachsene = Number.isFinite(p.erwachsene) ? p.erwachsene : r.wert;
-    if (!Number.isFinite(erwachsene)) return false;
-    const kinder = Number.isFinite(p.kinder) ? p.kinder : 0;
-    Werkzeugkasten.werteUebernehmen(this, "reisende", { erwachsene, kinder }, t, "rueckfrage_bestaetigt");
-    this.notieren("rueckfrage_bestaetigt", { feld: "erwachsene", erwachsene, kinder });
-    return true;
-  },
+  /* Die eigenen Ja-Leser fuer den Vorschlag (20.11.2026) und fuer die
+     Rueckfrage "Ihr seid zwei Erwachsene. Stimmt das?" (21.11.2026) sind am
+     07.12.2026 entfallen: Ein getipptes Ja liest jetzt das Modell
+     (Werkzeugkasten.zusageLesen). Die Regel von Ben bleibt erhalten - bei
+     einem Ja auf die Erwachsenen reisen keine Kinder mit (stand_merken). */
 
   /* Wie viele Haeuser? Fragen, BEVOR der Rundgang laeuft.
      ------------------------------------------------------------------

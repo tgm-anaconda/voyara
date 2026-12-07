@@ -306,6 +306,32 @@ const Absicherung = {
       this.vergleichen(th, a, z, kern, x, geliefert);
     }
   },
+  /* Zweite Lesung fuer ein Ja oder Nein (07.12.2026, Umbau "Modell zuerst").
+     Steht eine Ja/Nein-Frage des Kerns offen (Rueckfrage, Anzahl, Filter
+     auf der Seite), laeuft gleichzeitig mit der ersten Lesung eine kurze
+     zweite: "Stimmt die Person zu?". Sie wird nur gebraucht, wenn das
+     Modell im Feld `bestaetigt` nichts sagt (Werkzeugkasten.zusageLesen).
+     Ein eigener Knopf des Kerns braucht keine Lesung. */
+  zusageStarten(kern, t) {
+    this.zusage = null;
+    const l = kern.lauf;
+    const roh = String(t || "").trim();
+    if (typeof Modell === "undefined" || !Modell.nachlesen || !roh || l.chipFest) return;
+    if (!(l.rueckfrageOffen || l.anzahlMeinst || l.seitenAuswahlOffen)) return;
+    const chips = [...(l.chips || []), ...Object.keys(l.chipWirkung || {})].map((c) => String(c).trim().toLowerCase());
+    if (chips.includes(roh.toLowerCase())) return;
+    const g = (l.gespraech || []).filter((n) => typeof n.content === "string" && n.content && ["user", "assistant"].includes(n.role));
+    const frage = [...g].reverse().find((n) => n.role === "assistant")?.content || "";
+    this.zusage = { roh, prom: Modell.nachlesen({ thema: "zusage", frage, antwort: roh, davor: [], stand: "" }).catch(() => null) };
+  },
+  async zusageAbwarten() {
+    const x = this.zusage;
+    this.zusage = null;
+    if (!x) return null;
+    const z = await Promise.race([x.prom, new Promise((f) => setTimeout(() => f(null), this.WARTEN_MS))]);
+    const w = z && typeof z === "object" ? String(z.zusage || "").toLowerCase() : "";
+    return ["ja", "nein", "anders", "unklar"].includes(w) ? w : null;
+  },
   vergleichen(th, a, z, kern, x, geliefert) {
     const l = kern.lauf, p = l.profil || {};
     const frage = /\?\s*$/.test(x.roh) || a.nachricht_art === "frage";

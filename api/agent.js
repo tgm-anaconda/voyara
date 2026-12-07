@@ -227,6 +227,13 @@ const NACHLESEN = {
     regeln: ["Wird etwas korrigiert, gilt das Letzte; fruehere Reisen zaehlen nicht.", "Angaben wie eine Woche spaeter rechne vom bisherigen Stand aus."], unklar: "Fragt sie nur, oder passen mehrere Monate, setz unklar auf true." },
   dauer: { frage: "Wie viele Naechte will die Person bleiben?", json: '{"naechte": Zahl oder null, "unklar": true/false}',
     regeln: ["Eine Woche sind 7 Naechte; X Tage zaehlen als X Naechte.", "Angaben wie doppelt so lang oder zwei mehr rechne vom bisherigen Stand aus.", "Wird etwas korrigiert, gilt das Letzte."], unklar: "Fragt sie nur, oder steht die Zahl nicht fest, setz unklar auf true." },
+  /* Zustimmung (07.12.2026, Umbau "Modell zuerst"): Hat die Person der
+     letzten Frage oder dem Vorschlag des Agenten zugestimmt? Zweite Lesung,
+     wenn die erste (Feld bestaetigt) nichts sagt. */
+  zusage: { frage: "Stimmt die Person der letzten Frage oder dem Vorschlag des Agenten zu?",
+    json: '{"zusage": "ja" oder "nein" oder "anders" oder "unklar"}',
+    regeln: ["ja: sie bestaetigt ohne Aenderung (zum Beispiel ja, genau, korrekt, richtig, stimmt, passt, gern, mach das).", "nein: sie lehnt ab oder verneint, ohne etwas anderes zu nennen.", "anders: sie nennt einen anderen Wert oder korrigiert etwas.", "unklar: weder Zustimmung noch Ablehnung, oder sie stellt eine Gegenfrage."],
+    unklar: "" },
   preis: { frage: "Welche Preisgrenze nennt die Person, und wofuer gilt sie?", json: '{"betrag": Zahl oder null, "fuer": "nacht" oder "gesamt" oder "person" oder "unklar"}',
     regeln: ["Insgesamt, alles in allem, fuer die ganze Reise bedeutet gesamt.", "Nennt sie eine Spanne, gilt der obere Betrag.", "Angaben wie 20 mehr rechne vom bisherigen Stand aus.", "Sagt sie nichts zum Bezug, setz fuer auf unklar."], unklar: "" },
 };

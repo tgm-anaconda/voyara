@@ -2481,29 +2481,7 @@ const liesReisende = async (text, felder, urteil = "ja") => {
      vorschlag war gemerkt, aber nie im Chat zu sehen - dort stand "Meinst
      du August?". Und "Ja, August" galt als Ja zum Vorschlag.
      Gegenprobe: _backup/20-11-abend/ */
-  if (KN && typeof KN.vorschlagJaLesen === "function") {
-    const kj = (letzte, t) => {
-      const k = Object.create(KN);
-      k.lauf = { profil: { monat: null }, protokoll: [], gespraech: [{ role: "assistant", content: letzte }],
-        vorschlagOffen: { thema: "zeit", werte: { monat: 12 }, text: "Dezember" }, chipWirkung: null };
-      k.notieren = function (e, d) { this.lauf.protokoll.push({ ereignis: e, ...d }); };
-      k.sichern = () => {}; k.standAnzeigen = () => {};
-      const ok = k.vorschlagJaLesen(t);
-      return { ok, monat: k.lauf.profil.monat };
-    };
-    pruefe("'Ja, August' auf 'Meinst du August?' setzt keinen Dezember",
-      kj("Meinst du August?", "Ja, August").monat ?? "nichts", "nichts");
-    pruefe("Auch ein reines Ja nicht, wenn der Vorschlag nie im Chat stand",
-      kj("Meinst du August?", "ja").monat ?? "nichts", "nichts");
-    pruefe("Ja mit eigenem Wert ist kein Ja zum Vorschlag",
-      kj("Damit ich weitermachen kann: Soll ich mit Dezember rechnen?", "Ja, aber lieber August").monat ?? "nichts", "nichts");
-    pruefe("Ein reines Ja auf den sichtbaren Vorschlag wirkt",
-      kj("Damit ich weitermachen kann: Soll ich mit Dezember rechnen, oder möchtest du etwas anderes?", "Ja gerne").monat, 12);
-    const satzZeit = WK.vorschlagText("zeit", { monat: 12 });
-    pruefe("Kein 'mit den Dezember'", /^den /.test(satzZeit) ? "falsch" : satzZeit, "Dezember");
-  } else {
-    pruefe("'Ja, August' auf 'Meinst du August?' setzt keinen Dezember", "Funktion fehlt", "nichts");
-  }
+  /* Der eigene Vorschlags-Leser ist am 07.12.2026 entfallen (war seit dem 26.11. ohne Wirkung, vorschlagOffen wurde nie mehr gesetzt). */
 
   /* Haenger nach Seitenwechsel (20.11.2026, abends). Gemeldet: "Er hat
      ewig geladen, ich habe rumgeklickt, dann ist nichts mehr passiert."
@@ -2630,30 +2608,36 @@ const liesReisende = async (text, felder, urteil = "ja") => {
 
   /* "Seid ihr zwei Erwachsene?" - "Ja, genau" - und trotzdem zweimal
      nachgefragt (21.11.2026). Gegenprobe: _backup/21-11-morgen/ */
-  if (KN && typeof KN.rueckfrageJaLesen === "function") {
-    const rj = (t, extra = {}) => {
-      const k = Object.create(KN);
-      k.lauf = { profil: { erwachsene: 2 }, protokoll: [], gespraech: [{ role: "assistant", content: "Kurz zur Sicherheit: Ich habe dich so verstanden, dass ihr zwei Erwachsene seid. Stimmt das?" }],
-        rueckfrageOffen: { feld: "erwachsene", wert: 2 }, ...extra };
-      k.notieren = function (e, d) { this.lauf.protokoll.push({ ereignis: e, ...d }); };
-      k.sichern = () => {}; k.standAnzeigen = () => {};
-      k.rueckfrageJaLesen(t);
-      return k.lauf.profil;
+  {
+    /* Seit dem 07.12.2026 (Umbau "Modell zuerst", Stufe 1) liest ein Ja auf
+       eine Rueckfrage das Modell (bestaetigt), sonst die zweite Lesung; der
+       Kern liest nur gegen und fragt bei Uneinigkeit einmal nach. */
+    const rj = async (t, a = {}, extra = {}, zweit = null) => {
+      vm.runInContext(`this.__ohneAbs = typeof Absicherung === "undefined"; if (this.__ohneAbs) this.Absicherung = new Proxy({ lesung: null }, { get: (o, k) => (k in o ? o[k] : () => null) }); Absicherung.zusageAbwarten = async () => ${JSON.stringify(zweit)};`, ctx);
+      const kern = { lauf: { profil: { erwachsene: 2 }, protokoll: [], verlauf: [], gefragtWie: {}, annahmeOffen: [], chips: null, zugSeit: 5,
+          gespraech: [{ role: "assistant", content: "Kurz zur Sicherheit: Ich habe dich so verstanden, dass ihr zwei Erwachsene seid. Stimmt das?" }, { role: "user", content: t }],
+          rueckfrageAbrechnen: { feld: "erwachsene", wert: 2 }, ...extra },
+        notieren(e, d) { this.lauf.protokoll.push({ ereignis: e, ...d }); },
+        sagen() {}, gespraechPush() {}, sichern() {}, logZeile() {}, standKurz: () => "", freigabe: () => "suchen", darf: () => false, standAnzeigen() {} };
+      try { await WK.werkzeuge.stand_merken.call(WK, { nachricht_art: "antwort", frage_beantwortet: "ja", ...a }, kern); }
+      finally { vm.runInContext("if (this.__ohneAbs) delete this.Absicherung;", ctx); }
+      return kern.lauf;
     };
-    pruefe("'Ja, genau' setzt 2 Erwachsene und 0 Kinder", JSON.stringify([rj("Ja, genau").erwachsene, rj("Ja, genau").kinder]), "[2,0]");
-    pruefe("'ja' genauso", rj("ja").kinder, 0);
-    pruefe("'Stimmt.' genauso", rj("Stimmt.").kinder, 0);
-    pruefe("'Ja, aber mit Kind' setzt nichts (geht ans Modell)", rj("Ja, aber mit Kind").kinder ?? "offen", "offen");
-    pruefe("'3 Erwachsene' setzt nichts (geht ans Modell)", rj("3 Erwachsene").kinder ?? "offen", "offen");
-    pruefe("Andere Rueckfrage offen: nichts", rj("ja", { rueckfrageOffen: { feld: "naechte", wert: 7 } }).kinder ?? "offen", "offen");
-    pruefe("Genannte Kinder bleiben", rj("ja", { profil: { erwachsene: 2, kinder: 1 } }).kinder, 1);
-    const fertig = rj("Ja, genau");
-    pruefe("Danach gilt das Thema Reisende als erledigt", fertig.erwachsene != null && fertig.kinder != null ? "erledigt" : "offen", "erledigt");
+    const ja = await rj("Ja, genau", { bestaetigt: true });
+    pruefe("'Ja, genau' (Modell bestaetigt) setzt 2 Erwachsene und 0 Kinder", JSON.stringify([ja.profil.erwachsene, ja.profil.kinder]), "[2,0]");
+    pruefe("'korrekt' (Modell bestaetigt) genauso", (await rj("korrekt", { bestaetigt: true })).profil.kinder, 0);
+    pruefe("Modell schweigt, zweite Lesung ja: gesetzt", (await rj("passt so", {}, {}, "ja")).profil.kinder, 0);
+    const beideNichts = await rj("hmm ok", {}, {}, null);
+    pruefe("Modell und zweite Lesung sagen nichts: einmal nachfragen, nichts setzen", [beideNichts.profil.kinder ?? "offen", beideNichts.grundlageFrage?.feld || "keine"].join(","), "offen,erwachsene");
+    const streit = await rj("ja", { bestaetigt: false });
+    pruefe("Modell nein, Kern liest reines Ja: nachfragen statt entscheiden", [streit.profil.kinder ?? "offen", streit.grundlageFrage?.feld || "keine"].join(","), "offen,erwachsene");
+    pruefe("Modell nein: nichts gesetzt", (await rj("nein, wir sind drei", { bestaetigt: false })).profil.kinder ?? "offen", "offen");
+    pruefe("Ja mit anderem Wert ist Korrektur", (await rj("ja, aber 3 Erwachsene", { bestaetigt: true, erwachsene: 3 })).protokoll.some((x) => x.ereignis === "rueckfrage_korrigiert") ? "korrektur" : "uebernommen", "korrektur");
+    pruefe("Genannte Kinder bleiben", (await rj("ja", { bestaetigt: true }, { profil: { erwachsene: 2, kinder: 1 } })).profil.kinder, 1);
     pruefe("Nur Kinder offen: Frage nach Kindern", WK.themenSatz("reisende", { erwachsene: 2 }, { gefragtWie: {} }), "Reist auch ein Kind mit?");
     pruefe("Nichts bekannt: wie bisher", WK.themenSatz("reisende", {}, { gefragtWie: {} }), "Wer reist mit?");
     pruefe("Karten passend zur Kinderfrage", WK.THEMEN.reisende.chips({ erwachsene: 2 }), "Keine Kinder | 1 Kind | 2 Kinder");
-  } else {
-    pruefe("'Ja, genau' setzt 2 Erwachsene und 0 Kinder", "Funktion fehlt", "[2,0]");
+    pruefe("Kern hat keinen eigenen Ja-Leser mehr", typeof KN.rueckfrageJaLesen, "undefined");
   }
 
   /* Preiswarnung und null Treffer (21.11.2026), Bens Lage: April, acht
@@ -3114,7 +3098,8 @@ const liesReisende = async (text, felder, urteil = "ja") => {
       return k.lauf;
     };
     const l1 = await ja({ feld: "erwachsene", wert: 2, ausVerworfen: true }, "Ja, genau");
-    pruefe("'Ja, genau' setzt die gefragten zwei Erwachsenen", [l1.profil.erwachsene, l1.profil.kinder, l1.fehler || null], [2, 0, null]);
+    // Seit 07.12.2026: vor dem Modell setzt der Kern nichts allein; das Ja liest das Modell (stand_merken, siehe oben)
+    pruefe("'Ja, genau': Kern setzt vor dem Modell nichts allein", [l1.profil.erwachsene ?? null, l1.profil.kinder ?? null, l1.fehler || null], [null, null, null]);
     const l2 = await ja({ feld: "erwachsene", wert: 2, ausVerworfen: true }, "nein, wir sind drei");
     pruefe("Widerspruch setzt nichts selbst (geht ans Modell)", l2.profil.erwachsene ?? null, null);
   }
@@ -3136,7 +3121,8 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     pruefe("'55': Kern fragt 'Meinst du 5?'", (k1.gesagt || []).slice(-1)[0], "Meinst du 5? Ich kann dir bis zu 6 Unterkünfte nebeneinanderlegen.");
     pruefe("'55': Vorlage wartet", r1?.ergebnis?.nichtVorgelegt, true);
     await ein(k1, "ja");
-    pruefe("'55' -> 'ja': fuenf Haeuser", k1.lauf.profil.anzahlVorschlaege, 5);
+    // Seit 07.12.2026 entscheidet das Ja das Modell im selben Zug; der Kern merkt nur, worauf es sich bezieht
+    pruefe("'55' -> 'ja': Kern merkt 5 fuer das Modell vor, setzt nichts allein", [k1.lauf.profil.anzahlVorschlaege ?? null, k1.lauf.anzahlJaPruefen ?? null], [null, 5]);
     const k2 = neu(); await ein(k2, "10");
     KN.anzahlVorRundgang.call(k2, k2.lauf.profil, 4);
     pruefe("'10': Spanne genannt", /2 bis 6/.test((k2.gesagt || []).join(" ")) ? "ja" : "nein", "ja");

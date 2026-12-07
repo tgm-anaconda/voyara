@@ -252,6 +252,7 @@ const Kernpruefung = {
     flugKlasse: (p) => { p.flugKlasse = "economy"; },
     preis: (p) => { p.preisEgal = true; },
     verpflegung: (p) => { p.verpflegungEgal = true; },
+    bewertung: (p) => { p.bewertungEgal = true; },   // Mindestnote (06.12.2026)
     /* Zwei Themen seit dem 19.11.2026: was das Haus haben MUSS
        (ausstattung) und worauf in den Bewertungen geachtet wird
        (gewichtung). Vorher war beides `wuensche`. */
@@ -369,8 +370,10 @@ const Kernpruefung = {
         // Der Flug bei jeder Art - seit 21.11.2026 auch zur Wohnung (Block F2)
         mussKommen.push("flug");
         // Der Flughafen nur mit Flug
-        // Die Klasse fragt seit dem 22.11.2026 die Kasse (kasseFlug), nicht der Fahrplan
-        if (f.flug === "mitFlug") mussKommen.push("flugAb");
+        // Die Klasse fragt seit dem 06.12.2026 wieder die Beratung (Ben: bei "Mit Flug", Feld in der Suchmaske)
+        if (f.flug === "mitFlug") mussKommen.push("flugAb", "flugKlasse");
+        // Die Mindestnote fragt seit dem 06.12.2026 die Beratung (Bens dritter Durchlauf)
+        mussKommen.push("bewertung");
         /* Der Anreisetag kommt immer, auch mit Flug (seit 19.11.2026).
            Bis dahin stand er mit Flug erst in der Buchungsstrecke, mit der
            Begruendung, er haenge an den Flugtagen. Geflogen wird aber
