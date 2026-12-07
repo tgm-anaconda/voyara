@@ -2639,6 +2639,22 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     pruefe("Karten passend zur Kinderfrage", WK.THEMEN.reisende.chips({ erwachsene: 2 }), "Keine Kinder | 1 Kind | 2 Kinder");
     pruefe("Kern hat keinen eigenen Ja-Leser mehr", typeof KN.rueckfrageJaLesen, "undefined");
   }
+  /* Stufe 2 (07.12.2026): Richtung und Ausstattung ohne Wort im Text werden
+     nicht mehr still verworfen, sondern einmal nachgefragt. */
+  {
+    const st = async (t, a, profil = {}) => {
+      const kern = { lauf: { profil: { vonPerson: {}, ...profil }, protokoll: [], verlauf: [], gefragtWie: {}, annahmeOffen: [], chips: null, zugSeit: 9,
+          gespraech: [{ role: "assistant", content: "Gibt es sonst noch etwas?" }, { role: "user", content: t }] },
+        notieren(e, d) { this.lauf.protokoll.push({ ereignis: e, ...d }); },
+        sagen() {}, gespraechPush() {}, sichern() {}, logZeile() {}, standKurz: () => "", freigabe: () => "suchen", darf: () => false, standAnzeigen() {} };
+      await WK.werkzeuge.stand_merken.call(WK, { nachricht_art: "antwort", frage_beantwortet: "keine_frage_offen", ...a }, kern);
+      return kern.lauf;
+    };
+    const r = await st("irgendwo wo die sonne scheint", { richtung: "warm" }, { monat: 2 });
+    const rf = WK.bestaetigungRueckfrage(r.profil, r);
+    pruefe("Richtung ohne Wort: Rueckfrage statt still verwerfen", rf?.satz || (r.profil.richtung ? "gesetzt" : "still verworfen"), "Habe ich dich richtig verstanden: ein eher warmes Ziel?");
+    pruefe("Richtung-Rueckfrage: Ja setzt auch die Regionen", (rf?.wirkung?.Ja?.zieleErlaubt || []).length > 0 ? "ja" : "nein", "ja");
+  }
 
   /* Preiswarnung und null Treffer (21.11.2026), Bens Lage: April, acht
      warme Regionen, 9 Naechte, zu zweit, Fruehstueck, Flug ab Duesseldorf.

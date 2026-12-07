@@ -4041,6 +4041,10 @@ const Werkzeugkasten = {
       case "budgetGesamt": return `Bis ${w} € insgesamt`;
       case "kinderAlter": { const a = Array.isArray(w) ? w : [w]; return a.length === 1 ? `Alter ${a[0]}` : `Alter ${a.slice(0, -1).join(", ")} und ${a[a.length - 1]}`; }
       case "typ": return w === "apartment" ? "Eine Ferienwohnung" : w === "hotel" ? "Ein Hotel" : String(w);
+      // Rueckfragen statt stillem Verwerfen (07.12.2026, Umbau Stufe 2)
+      case "richtung": return w === "warm" ? "Ein eher warmes Ziel" : w === "kalt" ? "Ein eher kaltes Ziel" : `Eher ${w}`;
+      case "zieleErlaubt": return "";
+      case "ausstattung": { const L = typeof AMENITY_LABELS !== "undefined" ? AMENITY_LABELS : {}; const n = (Array.isArray(w) ? w : [w]).map((x) => L[x] || x); return n.length ? `Mit ${n.join(" und ")}` : ""; }
       case "anreise": { const d = String(w).match(/-(\d{2})-(\d{2})$/); return d ? `${+d[2]}. ${typeof MONATSNAMEN !== "undefined" ? MONATSNAMEN[+d[1] - 1] : d[1]}` : String(w); }
       default: return String(w);
     }
@@ -5893,7 +5897,16 @@ const Werkzeugkasten = {
           if (!p.zielId) p.zielOffen = true;
           Werkzeugkasten.auswahlNachRichtung(p);
           Werkzeugkasten.richtungAnsagen(kern, p);
-        } else kern.notieren("richtung_verworfen", { richtung: a.richtung });
+        } else {
+          kern.notieren("richtung_verworfen", { richtung: a.richtung });
+          /* Nicht still verwerfen (07.12.2026, Umbau "Modell zuerst", Stufe 2):
+             Das Wortmuster kennt nicht jede Umschreibung ("irgendwo mit Sonne").
+             Statt die Zielfrage spaeter noch einmal zu stellen, fragt der Kern
+             einmal nach, ob das Modell richtig verstanden hat. */
+          if (th && !p.richtung && a.nachricht_art !== "frage") {
+            Werkzeugkasten.kandidatMerken(kern, "ziel", { richtung: th.id, zieleErlaubt: Werkzeugkasten.regionenFuerRichtung(th, p), ...(p.zielId ? {} : { zielOffen: true }) });
+          }
+        }
       }
       /* "Mir reicht es, wenn es 20 Grad sind."
          ----------------------------------------------------------------
@@ -6974,7 +6987,11 @@ const Werkzeugkasten = {
            Steht das Modell fuer die Antwort ein, zaehlt sie. */
         const deckt = beantwortet("wuensche", "ausstattung") || steht("ausstattung", "ausstattung", "gewichtung");   // die Themen im Schema, nicht die des Fahrplans
         const ohneBeleg = deckt ? [] : gewollt.filter((x) => !gesagt(WORT[x], 99));
-        if (ohneBeleg.length) kern.notieren("ausstattung_verworfen", { felder: ohneBeleg });
+        if (ohneBeleg.length) {
+          kern.notieren("ausstattung_verworfen", { felder: ohneBeleg });
+          // Nicht still verwerfen (07.12.2026, Stufe 2): einmal nachfragen
+          if (a.nachricht_art !== "frage") Werkzeugkasten.kandidatMerken(kern, "ausstattung", { ausstattung: [...new Set([...(p.ausstattung || []), ...ohneBeleg])] });
+        }
         const belegt = deckt ? gewollt : gewollt.filter((x) => gesagt(WORT[x], 99));
         const schonMuss = new Set(p.ausstattung || []);
         const alsWunsch = Werkzeugkasten.ausChip(kern, "ausstattung") ? [] : belegt.filter((x) => !schonMuss.has(x)
