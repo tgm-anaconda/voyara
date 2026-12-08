@@ -9,14 +9,14 @@ async (page) => {
   const LISTE = "results.html?type=hotel&q=Mallorca&flight=0&" + Q, KASSE = "checkout.html?id=h12&board=4&room=0&" + Q;
   const stand = (o) => ({ nachricht_art: "frage", frage_beantwortet: "nein", ...o });
   const DET = { werkzeuge: { haus_details: { id: "h19" } } };
-  const FUELLEN = `rName0.value = "Alex Test"; rName0.dispatchEvent(new Event("input", { bubbles: true })); gMail.value = "a@b.de"; gMail.dispatchEvent(new Event("input", { bubbles: true })); gTerms.checked = true;`;
+  const FUELLEN = `rName0.value = "Alex Test"; rName0.dispatchEvent(new Event("input", { bubbles: true })); gMail.value = "a@b.de"; gMail.dispatchEvent(new Event("input", { bubbles: true }));`;
   const CHIP = { tu: `[...document.querySelectorAll("#agentSuggestions .chip")][0]?.click()`, warte: true };
   const SZENEN = {
     vergleich_aus_der_kasse: { auf: KASSE, s: [{ tu: FUELLEN }, { du: "Worin unterscheiden sie sich?", stand: stand(), ...DET }],
-      ok: (e) => [/checkout\.html\?id=h12/.test(e.url) || "nicht zurueck: " + e.url, JSON.stringify(e.besucht) === '["h19","h12"]' || "besucht " + JSON.stringify(e.besucht), e.name === "Alex Test" || "Eingabe weg: " + e.name, e.haken || "Haken weg",
+      ok: (e) => [/checkout\.html\?id=h12/.test(e.url) || "nicht zurueck: " + e.url, JSON.stringify(e.besucht) === '["h19","h12"]' || "besucht " + JSON.stringify(e.besucht), e.name === "Alex Test" || "Eingabe weg: " + e.name, /* Haken zum Studienhinweis entfallen (08.12.2026) */
         /So unterscheiden sie sich/.test(e.chat) || "kein Vergleich", /Hotel Migjorn Beach: am nächsten am Strand \(150 m\)/.test(e.chat) || "Strand fehlt", /Essen/.test(e.chat.split("So unterscheiden sie sich").pop()) && /Getränke/.test(e.chat) || "Wuensche fehlen", /Spa & Wellness: beide/.test(e.chat) || "Muss fehlt", /am günstigsten \([\d.]+ € für 18 Nächte\)|Kaum Unterschied bei:[^\n]*Preis/.test(e.chat) || "Preis fehlt",
         !/Flug(preis)?:/.test(e.chat.split("So unterscheiden sie sich").pop()) || "Flugpreis steht drin", e.gewaehlt === "h12" || "gewaehlt " + e.gewaehlt, !e.ereignisse.includes("selbst_geoeffnet:h19") || "gilt als selbst geoeffnet", e.umrandet >= 8 || "umrandet nur " + e.umrandet, e.mit && e.ab === "HAM" || "Flug " + e.mit + e.ab] },
-    vergleich_schritt_2: { auf: KASSE, s: [{ tu: `for (const x of document.querySelectorAll("[data-r]")) { x.value = "A B"; x.dispatchEvent(new Event("input", { bubbles: true })); } cAnkunft.value = "15:00"; cAnkunft.dispatchEvent(new Event("change", { bubbles: true })); cFlugMit.click(); gTerms.checked = true; guestForm.requestSubmit();` }, { du: "Was ist der Unterschied?", stand: stand(), ...DET }],
+    vergleich_schritt_2: { auf: KASSE, s: [{ tu: `for (const x of document.querySelectorAll("[data-r]")) { x.value = "A B"; x.dispatchEvent(new Event("input", { bubbles: true })); } cAnkunft.value = "15:00"; cAnkunft.dispatchEvent(new Event("change", { bubbles: true })); cFlugMit.click(); guestForm.requestSubmit();` }, { du: "Was ist der Unterschied?", stand: stand(), ...DET }],
       ok: (e) => [/checkout\.html\?id=h12/.test(e.url) || "nicht zurueck", e.schritt === 2 || "Schritt " + e.schritt, /So unterscheiden sie sich/.test(e.chat) || "kein Vergleich"] },
     vergleich_aus_der_liste: { auf: LISTE, s: [{ du: "Vergleich mir die beiden mal", stand: stand({ nachricht_art: "anweisung" }), ...DET }],
       ok: (e) => [/results\.html/.test(e.url) || "nicht zurueck: " + e.url, e.besucht.length === 2 || "besucht " + e.besucht, (e.chat.match(/So unterscheiden sie sich/g) || []).length === 1 || "nicht genau ein Vergleich"] },
@@ -36,7 +36,7 @@ async (page) => {
       ok: (e) => [/Sag einfach Bescheid/.test(e.chat) || "keine Antwort", (e.chat.match(/Soll ich den Flug für dich/g) || []).length === 1 || "fragt zweimal", e.freigabe === "suchen" || "Freigabe " + e.freigabe, e.flugfenster || "Fenster zu"] },
     uebernahme_ja: { auf: KASSE, s: [{ tu: `cFlugWahl.click()` }, { du: "Ja, übernimm das", stand: {}, werkzeuge: { buchung_vorbereiten: {} } }],
       ok: (e) => [e.freigabe === "vorbereiten" || "Freigabe " + e.freigabe, e.ereignisse.some((x) => /kasse_uebernommen/.test(x)) || "nicht uebernommen", e.ereignisse.some((x) => /flug_frage|mietwagen/.test(x)) || /Mietwagen|Tageszeit|Koffer|Umstieg|Klasse/.test(e.chat) || "macht nicht weiter", !e.ereignisse.some((x) => /abschluss_ja|gebucht/.test(x)) || "hat abgeschlossen"] },
-    uebernahme_per_submit: { auf: KASSE, s: [{ tu: `for (const x of document.querySelectorAll("[data-r]")) { x.value = "A B"; x.dispatchEvent(new Event("input", { bubbles: true })); } cAnkunft.value = "15:00"; cAnkunft.dispatchEvent(new Event("change", { bubbles: true })); gTerms.checked = true; guestForm.requestSubmit();` }],
+    uebernahme_per_submit: { auf: KASSE, s: [{ tu: `for (const x of document.querySelectorAll("[data-r]")) { x.value = "A B"; x.dispatchEvent(new Event("input", { bubbles: true })); } cAnkunft.value = "15:00"; cAnkunft.dispatchEvent(new Event("change", { bubbles: true })); guestForm.requestSubmit();` }],
       ok: (e) => [/Soll ich den Flug für dich heraussuchen/.test(e.chat) || "fragt nicht", e.flugfenster || "Fenster zu"] },
     auftrag_flug: { auf: KASSE, s: [{ du: "such einen flug für mich", stand: {}, werkzeuge: { buchung_vorbereiten: {} } }],
       ok: (e) => [e.freigabe === "vorbereiten" || "Freigabe " + e.freigabe, e.ereignisse.some((x) => /kasse_uebernommen/.test(x)) || "nicht uebernommen", !/erst in der Kasse/.test(e.chat) || "vertroestet"] },
@@ -91,7 +91,8 @@ async (page) => {
         for (const [name, args] of Object.entries(schritt.werkzeuge || {})) if (!gerufen.includes(name)) return ruf(name, args);
         return { text: schritt.text || "Alles klar.", chips: [], tool_calls: [], verbrauch: null, dauer: null };
       },
-      async nachlesen() { return null; },
+      // Auswahl-Lesung (08.12.2026): das Modell liest wie der Kern; die echte Lesung misst auswahl-satztest.cjs
+      async nachlesen(k) { return k?.thema === "auswahl" ? (k.gegenprobe ? { wahl: k.gegenprobe } : null) : null; },
       async text() { return { text: "", chips: [], verbrauch: null }; },
     };
   };

@@ -53,6 +53,8 @@ async (page) => {
     const id = () => "call_" + Math.random().toString(36).slice(2, 10);
     const ruf = (name, args) => ({ text: "", chips: [], tool_calls: [{ id: id(), type: "function", function: { name, arguments: JSON.stringify(args || {}) } }], verbrauch: null, dauer: null });
     window.__voyaraDrehbuch = {
+      // Auswahl-Lesung (08.12.2026): das Modell liest wie der Kern; die echte Lesung misst auswahl-satztest.cjs
+      async nachlesen(k) { return k?.thema === "auswahl" ? (k.gegenprobe ? { wahl: k.gegenprobe } : null) : null; },
       async agent(nachrichten, werkzeuge, stand, pflicht) {
         await new Promise((f) => setTimeout(f, 60));
         let iu = -1;

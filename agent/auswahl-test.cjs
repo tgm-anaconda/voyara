@@ -171,6 +171,46 @@ const letzteFrage = () => [...gesagt].reverse().find((x) => x.wer === "bot")?.s 
   r = await KN.welchesHaus("buch eins davon", {});
   pruefe("Welches Haus: unklar, der Kern fragt", [r, KN.lauf.chips], [true, ["Casa Sol buchen", "Villa Mar buchen"]]);
 
+  /* 6. Kasse (Stufe 5, 08.12.2026) */
+  frisch({ kasseZusageOffen: "h1" }); lesung = null;
+  r = await KN.kasseZusageAntwort("Ja, abschließen", {});
+  pruefe("Kasse: Knopf 'Ja, abschließen' -> weiter zur Pruefung", [r, KN.lauf.kasseZugesagt, KN.lauf.fortsetzenMit, lesungen], [false, "h1", "buchung_vorbereiten", 0]);
+  frisch({ kasseZusageOffen: "h1" }); lesung = "ja";
+  r = await KN.kasseZusageAntwort("jo mach das", {});
+  pruefe("Kasse: getipptes Ja liest das Modell", [r, KN.lauf.kasseZugesagt], [false, "h1"]);
+  frisch({ kasseZusageOffen: "h1" }); lesung = null;
+  r = await KN.kasseZusageAntwort("Noch nicht", {});
+  pruefe("Kasse: Knopf 'Noch nicht' wartet", [r, !KN.lauf.kasseZugesagt, /Sag einfach Bescheid/.test(letzteFrage() || "")], [true, true, true]);
+  frisch({ kasseZusageOffen: "h1" }); lesung = "nein";
+  r = await KN.kasseZusageAntwort("nein, erst noch ohne Versicherung", {});
+  pruefe("Kasse: getipptes Nein mit Wunsch geht ans Modell", [r, !KN.lauf.kasseZugesagt], [false, true]);
+  frisch({ flugNachfrage: "h1", profil: { flug: false, flugAb: "Frankfurt" } }); lesung = "mit";
+  ctx.Flug = { set() {}, get: () => ({}) }; vm.runInContext("this.Flug = Flug;", ctx);
+  r = await KN.flugNachfrageAntwort("na gut, dann doch mit", {});
+  pruefe("Flug-Nachfrage: 'doch mit' setzt den Flug", [r, KN.lauf.profil.flug, KN.lauf.fortsetzenMit], [false, true, "buchung_vorbereiten"]);
+  frisch({ flugNachfrage: "h1", profil: { flug: false } }); lesung = null;
+  r = await KN.flugNachfrageAntwort("Ohne Flug", {});
+  pruefe("Flug-Nachfrage: Knopf 'Ohne Flug' bleibt dabei", [r, KN.lauf.profil.flug, KN.lauf.fortsetzenMit], [false, false, "buchung_vorbereiten"]);
+  frisch({ abschlussFrage: "h1" }); lesung = "pruefen";
+  r = await KN.abschlussAntwort("ja mach du das", {});
+  pruefe("Abschluss: Modell liest 'mach du' als pruefen", [r, KN.lauf.fortsetzenMit], [false, "buchung_abschliessen"]);
+  frisch({ abschlussFrage: "h1" }); lesung = "selbst";
+  r = await KN.abschlussAntwort("Ich prüfe selbst", {});
+  pruefe("Abschluss: Knopf 'Ich prüfe selbst'", [r, KN.lauf.fortsetzenMit || null, /Buchung abschließen/.test(letzteFrage() || "")], [false, null, true]);
+  frisch({ zimmerFrage: { id: "h1", namen: ["Doppelzimmer", "Familienzimmer"] } }); lesung = "Familienzimmer";
+  r = await KN.zimmerAntwort("das grössere bitte", {});
+  pruefe("Zimmer: Modell versteht 'das groessere', Buchung geht weiter", [r, KN.lauf.profil.zimmerTyp, KN.lauf.fortsetzenMit], [false, "Familienzimmer", "buchung_vorbereiten"]);
+  // Absichten, die der Kern erkennt: das Modell bestaetigt, sonst geht die Nachricht ans Modell
+  frisch(); lesung = "keine";
+  r = await KN.kernAbsichtBestaetigt("der Flug geht um 9 Uhr", {}, "ankunft", "Ankunft am Haus");
+  pruefe("Absicht: ohne Bestaetigung handelt der Kern nicht", r, false);
+  frisch(); lesung = null;
+  r = await KN.kernAbsichtBestaetigt("15 Uhr", {}, "ankunft", "Ankunft am Haus");
+  pruefe("Absicht: faellt die Lesung aus, handelt der Kern nicht allein", r, false);
+  frisch(); lesung = "ja";
+  r = await KN.kernAbsichtBestaetigt("wir sind gegen 15 Uhr da", {}, "ankunft", "Ankunft am Haus");
+  pruefe("Absicht: mit Bestaetigung handelt der Kern", r, true);
+
   console.log(`\n${gut} richtig, ${schlecht} falsch`);
   process.exit(schlecht ? 1 : 0);
 })();

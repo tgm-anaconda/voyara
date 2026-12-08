@@ -1503,16 +1503,6 @@ const Kern = {
      Chat antworten. Die Bitte geht als Nachricht der Person ins
      Gespraech, und der naechste Zug ruft haus_oeffnen (fortsetzenMit) -
      danach liest das Modell die Seite und antwortet. */
-  /* Die Person hat den Hinweis zur Studie angehakt (06.12.2026): weiter
-     zur Pruefung, ohne dass sie etwas schreiben muss. */
-  studienhinweisGesetzt() {
-    if (!this.lauf.hakenWartet || this.laeuft) return;
-    this.notieren("studienhinweis_selbst", { id: this.lauf.hakenWartet });
-    this.lauf.hakenWartet = null;
-    this.lauf.fortsetzenMit = "buchung_vorbereiten";
-    this.eingabe("Ich habe den Hinweis zur Studie angehakt.", { gezeigt: true });
-  },
-
   mehrErfahren(id) {
     const item = typeof getItemById === "function" ? getItemById(id) : null;
     if (!item) return;
@@ -2021,17 +2011,22 @@ const Kern = {
     if (this.lauf.budgetHalt && await this.budgetAntwort(t, opts)) return;
     // Antwort auf eine der vier Flugfragen (22.11.2026) - vor der Kasse,
     // damit "Mit Koffer" nicht als Kassenwunsch gelesen wird
-    this.flugFrageLesen(t);
-    this.flugAnzahlLesen(t);   // "Soll ich dir die 3 passendsten heraussuchen?" (06.12.2026 wieder angebunden)
+    /* Seit 08.12.2026 (Umbau "Modell zuerst", Stufe 5) lesen auch die
+       Antworten in der Kasse zuerst das Modell (auswahlKlaeren,
+       kernAbsichtBestaetigt); true heisst: der Kern hat nachgefragt. */
+    if (this.lauf.flugNachfrage && await this.flugNachfrageAntwort(t, opts)) return;
+    if (this.lauf.kasseZusageOffen && await this.kasseZusageAntwort(t, opts)) return;
+    if (await this.flugFrageLesen(t, opts)) return;
+    if (await this.flugAnzahlLesen(t, opts)) return;   // "Soll ich dir die 3 passendsten heraussuchen?" (06.12.2026 wieder angebunden)
     if (await this.kasseBedienen(t, opts)) return;
-    this.buchungAmHaus(t);
+    if (await this.buchungAmHaus(t, opts)) return;
     if (await this.welchesHaus(t, opts)) return;
     if (this.kommaPruefen(t, opts)) return;
     if (await this.budgetPruefen(t, opts)) return;
-    if (this.flugWunsch(t, opts)) return;
-    this.ankunftLesen(t);
-    this.zimmerAntwort(t);
-    this.abschlussAntwort(t);
+    if (await this.flugWunsch(t, opts)) return;
+    await this.ankunftLesen(t, opts);
+    if (await this.zimmerAntwort(t, opts)) return;
+    if (await this.abschlussAntwort(t, opts)) return;
     this.flugAntwort(t);
     /* Jede neue Nachricht beendet das Anhalten - die Person spricht wieder
        mit dem Agenten. Ohne das liefe ein Zug, der ueber einen Sonderweg
@@ -5075,16 +5070,26 @@ const Kern = {
      Modell ein Feld fuellt, und die Frage kaeme ein zweites Mal. Nur auf
      der Kasse und nur mit einer Uhrzeit ("15 Uhr", "gegen 15:30", "nach
      22 Uhr"); auf die naechste volle Stunde der Auswahl gerundet. */
-  ankunftLesen(t) {
-    if (typeof Werkzeuge === "undefined" || Werkzeuge.seite() !== "checkout") return;
-    const p = (this.lauf.profil ||= {});
+  // Gegenprobe des Kerns: Uhrzeit im Satz, auf die Auswahl der Kasse gerundet
+  ankunftKernLesen(t) {
     const satz = String(t).toLowerCase();
-    if (/nach\s*22/.test(satz)) { p.ankunft = "nach 22:00"; this.notieren("ankunft_gesagt", { wert: p.ankunft }); return; }
+    if (/nach\s*22/.test(satz)) return { wert: "nach 22:00", uhr: "nach 22 Uhr" };
     const m = satz.match(/\b([01]?\d|2[0-3])(?::([0-5]\d))?\s*(uhr|h)\b/) || satz.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/);
-    if (!m) return;
+    if (!m) return null;
     let stunde = parseInt(m[1], 10) + (parseInt(m[2] || "0", 10) > 0 ? 1 : 0);
     stunde = Math.max(12, stunde);
-    p.ankunft = stunde >= 23 ? "nach 22:00" : `${String(stunde).padStart(2, "0")}:00`;
+    return { wert: stunde >= 23 ? "nach 22:00" : `${String(stunde).padStart(2, "0")}:00`, uhr: `${m[1]}${m[2] ? `:${m[2]}` : ""} Uhr` };
+  },
+  async ankunftLesen(t, opts = {}) {
+    if (typeof Werkzeuge === "undefined" || Werkzeuge.seite() !== "checkout") return;
+    const p = (this.lauf.profil ||= {});
+    const gelesen = this.ankunftKernLesen(t);
+    if (!gelesen) return;
+    const { wert, uhr } = gelesen;
+    /* Seit 08.12.2026 (Stufe 5): "Der Flug geht um 9 Uhr" ist keine Ankunft
+       am Haus - das Modell bestaetigt, bevor der Kern die Zeit eintraegt. */
+    if (!(await this.kernAbsichtBestaetigt(t, opts, "ankunft", `Die Person sagt, wann sie an der Unterkunft ankommt (gegen ${uhr})`))) return;
+    p.ankunft = wert;
     this.notieren("ankunft_gesagt", { wert: p.ankunft });
   },
 
@@ -5126,7 +5131,7 @@ const Kern = {
     if (offen?.vermutung && !kernSagt && Werkzeugkasten.ZUSAGE_JA.test(roh)) kernSagt = offen.vermutung;
     // Die Nachricht steht sofort im Chat, auch waehrend das Modell liest
     if (!opts.gezeigt) { this.sagen(t, "user"); opts.gezeigt = true; }
-    const zweit = typeof Absicherung !== "undefined" && Absicherung.auswahlLesen ? await Absicherung.auswahlLesen(this, roh, optionen) : null;
+    const zweit = typeof Absicherung !== "undefined" && Absicherung.auswahlLesen ? await Absicherung.auswahlLesen(this, roh, optionen, kernSagt) : null;
     const r = Werkzeugkasten.wahlEntscheiden(this, art, zweit, kernSagt, roh);
     l.auswahlOffen = null;
     if (r?.fragen) { this.auswahlNachfragen(t, art, r.fragen, optionen, opts); return { gefragt: true }; }
@@ -5139,10 +5144,14 @@ const Kern = {
     const satz = keys.length > 1
       ? `Habe ich dich richtig verstanden: ${o(keys[0]).sinn}, oder ${o(keys[1]).sinn}?`
       : `Habe ich dich richtig verstanden: ${o(keys[0]).sinn}?`;
-    const chips = (keys.length > 1 ? keys.map((k) => o(k).chip) : [o(keys[0]).chip, ...optionen.filter((x) => x.key !== keys[0]).map((x) => x.chip)]).filter(Boolean);
+    // Ohne eigenen Knopf: "Ja, genau" fuer die Vermutung, sonst ihr Sinn als Knopf
+    const gross = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+    const chipFuer = (k) => o(k).chip || (keys.length === 1 ? "Ja, genau" : gross(String(o(k).sinn)));
+    const chips = (keys.length > 1 ? keys.map(chipFuer) : [chipFuer(keys[0]), ...optionen.filter((x) => x.key !== keys[0]).map((x) => x.chip)]).filter(Boolean);
     if (chips.length < 2) chips.push("Nein, etwas anderes");
     const zuordnung = { "nein, etwas anderes": null };
     for (const x of optionen) if (x.chip) zuordnung[x.chip.trim().toLowerCase()] = x.key;
+    for (const k of keys) zuordnung[chipFuer(k).trim().toLowerCase()] = k;
     l.auswahlOffen = { art, vermutung: keys.length === 1 ? keys[0] : null, chips: zuordnung };
     this.sagenUndMerken(satz);
     l.chips = chips;
@@ -5151,6 +5160,19 @@ const Kern = {
     this.notieren("auswahl_rueckfrage", { art, keys });
     this.sichern();
   },
+  /* Eine Absicht, die der Kern erkannt hat, bestaetigt das Modell, bevor
+     der Kern handelt (08.12.2026, Stufe 5): "Versicherung raus", "frueher
+     fliegen", "buch mir das". Sagt das Modell nicht ja (oder faellt die
+     Lesung aus), geht die Nachricht den normalen Weg ans Modell - es hat
+     fuer all das eigene Werkzeuge. Der Kern handelt nie allein. */
+  async kernAbsichtBestaetigt(t, opts, art, label) {
+    if (!opts.gezeigt) { this.sagen(t, "user"); opts.gezeigt = true; }
+    const zweit = typeof Absicherung !== "undefined" && Absicherung.auswahlLesen
+      ? await Absicherung.auswahlLesen(this, t, [{ key: "ja", label }], "ja") : null;
+    const ok = zweit === "ja";
+    this.notieren("absicht_gelesen", { art, absicht: label, modell: zweit, ergebnis: ok ? "kern_handelt" : "modell_weg" });
+    return ok;
+  },
 
   /* Antworten auf Fragen, die der Kern selbst gestellt hat.
      ------------------------------------------------------------------
@@ -5158,43 +5180,137 @@ const Kern = {
      den Eckdaten. Nach der Antwort ruft der naechste Zug genau das
      Werkzeug, das wartet (fortsetzenMit), statt zu hoffen, dass das
      Modell sich erinnert. */
-  zimmerAntwort(t) {
-    const f = this.lauf.zimmerFrage;
-    if (!f) return;
+  // Gegenprobe des Kerns: welcher Zimmername im Satz steht
+  zimmerKernLesen(t, namen = []) {
     const satz = String(t).toLowerCase();
-    const treffer = (f.namen || []).find((n) => satz.includes(String(n).toLowerCase()))
-      || (f.namen || []).find((n) => String(n).toLowerCase().split(/\s+/).some((w) => w.length >= 5 && satz.includes(w)));
+    return namen.find((n) => satz.includes(String(n).toLowerCase()))
+      || namen.find((n) => String(n).toLowerCase().split(/\s+/).some((w) => w.length >= 5 && satz.includes(w))) || null;
+  },
+  async zimmerAntwort(t, opts = {}) {
+    const f = this.lauf.zimmerFrage;
+    if (!f) return false;
+    const kernTreffer = this.zimmerKernLesen(t, f.namen);
     this.lauf.zimmerFrage = null;
-    if (!treffer) { this.notieren("zimmer_antwort_unklar", { text: String(t).slice(0, 60) }); return; }
+    // Seit 08.12.2026 (Stufe 5): Ausser beim Knopf liest das Modell, welches Zimmer gemeint ist
+    const r = await this.auswahlKlaeren(t, opts, "zimmer",
+      (f.namen || []).map((n) => ({ key: n, label: n, sinn: `das Zimmer „${n}“`, chip: n })), kernTreffer || null);
+    if (r?.gefragt) { this.lauf.zimmerFrage = f; return true; }
+    const treffer = r?.wahl || null;
+    if (!treffer) { this.notieren("zimmer_antwort_unklar", { text: String(t).slice(0, 60) }); return false; }
     (this.lauf.profil ||= {}).zimmerTyp = treffer;
     this.lauf.profil.zimmerFuer = f.id;
     this.lauf.zimmerGefragt = true;
     this.lauf.fortsetzenMit = "buchung_vorbereiten";
     this.notieren("zimmer_gewaehlt", { id: f.id, zimmer: treffer });
+    return false;
   },
 
-  abschlussAntwort(t) {
-    if (!this.lauf.abschlussFrage) return;
+  ABSCHLUSS_OPTIONEN() {
+    return [
+      { key: "pruefen", label: "Der Assistent soll die Angaben pruefen und die Buchung dann abschliessen", sinn: "ich soll die Angaben für dich prüfen und dann abschließen", chip: Werkzeugkasten.ABSCHLUSS_CHIPS[0] },
+      { key: "selbst", label: "Die Person prueft selbst und schliesst selbst ab", sinn: "du prüfst selbst", chip: Werkzeugkasten.ABSCHLUSS_CHIPS[1] }];
+  },
+  // Gegenprobe des Kerns zur Abschlussfrage
+  abschlussKernLesen(t) {
+    const satz = String(t).toLowerCase().trim();
+    if (/selbst|ich pr(ü|ue)f|schau(e)? (ich|selbst)|mach(e)? ich/.test(satz) && !satz.includes("?")) return "selbst";
+    return Werkzeugkasten.abschlussJa(satz) ? "pruefen" : null;
+  },
+  async abschlussAntwort(t, opts = {}) {
+    const offen = this.lauf.abschlussFrage;
+    if (!offen) return false;
     const satz = String(t).toLowerCase().trim();
     this.lauf.abschlussFrage = null;
-    // Dieselbe Regel wie beim autonomen Abschluss: nur ein reines Ja
-    if (Werkzeugkasten.abschlussJa(satz)) {
+    /* Seit 08.12.2026 (Stufe 5): Die Wortmuster sind die Gegenprobe, das
+       Modell liest. Ein Ja zum Pruefen gilt nur als reines Ja (abschlussJa):
+       "ja, aber lieber das andere Hotel" ist keins. */
+    const r = await this.auswahlKlaeren(t, opts, "abschluss", this.ABSCHLUSS_OPTIONEN(), this.abschlussKernLesen(satz));
+    if (r?.gefragt) { this.lauf.abschlussFrage = offen; return true; }
+    if (r?.wahl === "pruefen") {
       this.lauf.fortsetzenMit = "buchung_abschliessen";
       this.notieren("abschluss_ja", {});
-      return;
+      return false;
     }
     // "Ich pruefe selbst" (06.12.2026): Die Person schliesst selbst ab
-    if (/selbst|ich pr(ü|ue)f|schau(e)? (ich|selbst)|mach(e)? ich/.test(satz) && !satz.includes("?")) {
+    if (r?.wahl === "selbst") {
       this.notieren("abschluss_selbst", {});
       this.sagenUndMerken("Alles klar. Wenn alles passt, klick unten auf „Buchung abschließen“.");
       this.lauf.kernWartet = true;
     }
+    return false;
+  },
+
+  /* "Soll ich die Buchung abschliessen?" (Ben, 08.12.2026) - vor dem Weiter
+     zur Pruefung. Ja: weiter zur Pruefseite (buchung_vorbereiten klickt
+     durch); "Noch nicht" (Knopf): kurz bestaetigen und warten; getippt:
+     das Modell antwortet. */
+  async kasseZusageAntwort(t, opts = {}) {
+    const id = this.lauf.kasseZusageOffen;
+    this.lauf.kasseZusageOffen = null;
+    const roh = String(t || "").trim();
+    const kernSagt = Werkzeugkasten.ZUSAGE_NEIN.test(roh) || /noch nicht|warte|sp(ä|ae)ter/i.test(roh) ? "nein"
+      : Werkzeugkasten.ZUSAGE_JA.test(roh) || Werkzeugkasten.abschlussJa(roh) ? "ja" : null;
+    const optionen = [
+      { key: "ja", label: "Ja, die Buchung abschliessen", sinn: "ich soll die Buchung abschließen", chip: Werkzeugkasten.KASSE_ZUSAGE_CHIPS[0] },
+      { key: "nein", label: "Noch nicht abschliessen", sinn: "ich soll noch nicht abschließen", chip: Werkzeugkasten.KASSE_ZUSAGE_CHIPS[1] }];
+    const r = await this.auswahlKlaeren(t, opts, "kasse_zusage", optionen, kernSagt);
+    if (r?.gefragt) { this.lauf.kasseZusageOffen = id; return true; }
+    if (r?.wahl === "ja") {
+      this.lauf.kasseZugesagt = id;
+      this.lauf.fortsetzenMit = "buchung_vorbereiten";
+      this.notieren("kasse_zusage", { id, ja: true });
+      return false;
+    }
+    const knopf = optionen.some((o) => o.chip.toLowerCase() === roh.toLowerCase());
+    if (r?.wahl === "nein" && knopf) {
+      this.notieren("kasse_zusage", { id, ja: false });
+      if (!opts.gezeigt) this.sagen(t, "user");
+      this.gespraechPush({ role: "user", content: t });
+      this.sagenUndMerken("Alles klar. Sag einfach Bescheid, wenn ich abschließen soll oder du noch etwas ändern möchtest.");
+      this.lauf.chips = []; AgentPanel.setSuggestions([]);
+      this.sichern();
+      return true;
+    }
+    return false;
+  },
+
+  /* "Soll es ohne Flug bleiben?" (Ben, 08.12.2026) - einmal auf der
+     Buchungsseite, wenn vorher "ohne Flug" gesagt wurde. */
+  async flugNachfrageAntwort(t, opts = {}) {
+    const id = this.lauf.flugNachfrage;
+    this.lauf.flugNachfrage = null;
+    const satz = String(t || "").toLowerCase();
+    const kernSagt = /\b(ohne|kein\w*|nein|bleib\w*)\b/.test(satz) && !/\bdoch\b/.test(satz) ? "ohne"
+      : /\bdoch\b|mit flug|flug dazu|flug (bitte|gern)/.test(satz) ? "mit" : null;
+    const optionen = [
+      { key: "ohne", label: "Es soll ohne Flug bleiben", sinn: "es soll ohne Flug bleiben", chip: Werkzeugkasten.FLUG_NACHFRAGE_CHIPS[0] },
+      { key: "mit", label: "Doch einen Flug dazu heraussuchen", sinn: "ich soll doch einen Flug dazu heraussuchen", chip: Werkzeugkasten.FLUG_NACHFRAGE_CHIPS[1] }];
+    const r = await this.auswahlKlaeren(t, opts, "flug_nachfrage", optionen, kernSagt);
+    if (r?.gefragt) { this.lauf.flugNachfrage = id; return true; }
+    const p = (this.lauf.profil ||= {});
+    if (r?.wahl === "ohne") {
+      this.notieren("flug_nachfrage_antwort", { mit: false });
+      this.lauf.fortsetzenMit = "buchung_vorbereiten";
+      return false;
+    }
+    if (r?.wahl === "mit") {
+      p.flug = true;
+      (p.vonPerson ||= {}).flug = true;
+      this.notieren("flug_nachfrage_antwort", { mit: true, flugAb: p.flugAb || null });
+      if (p.flugAb) {
+        try { Flug.set({ mit: true, ab: p.flugAb, klasse: p.flugKlasse || "economy" }); } catch { /* ohne Flugmodul */ }
+        this.lauf.fortsetzenMit = "buchung_vorbereiten";
+      }
+      // Ohne Flughafen fragt der Fahrplan danach (das Modell), dann geht es mit der Buchung weiter
+      return false;
+    }
+    return false;
   },
 
   /* Andere Tageszeit oder anderer Flughafen (04.10.2026). Antwort auf
      die Frage beim Flugfenster; der Kern stellt um und laesst
      buchung_vorbereiten das Fenster neu oeffnen. */
-  flugWunsch(t, opts = {}) {
+  async flugWunsch(t, opts = {}) {
     if (!this.lauf.flugWartet || (this.lauf.profil || {}).flugId) return false;
     // Erst die offene Flugfrage (22.11.2026): Ein "egal" gilt dann ihr
     if (this.lauf.flugFrageOffen) return false;
@@ -5213,6 +5329,8 @@ const Kern = {
       if (satz.includes(name.toLowerCase()) || satz.includes(c.toLowerCase())) ort = c;
     }
     if (/^\s*passt( so)?\b/.test(satz)) {
+      // Seit 08.12.2026 (Stufe 5): erst bestaetigt das Modell
+      if (!(await this.kernAbsichtBestaetigt(t, opts, "flug_passt", "Die angezeigten Fluege passen so, die Person waehlt selbst einen aus"))) return false;
       if (!opts.gezeigt) this.sagen(t, "user");
       this.gespraechPush({ role: "user", content: t });
       this.sagenUndMerken("Dann wähl im Fenster einfach eine Verbindung aus.");
@@ -5233,6 +5351,16 @@ const Kern = {
     const koffer = kofferDeutung && kofferDeutung.flugKoffer !== !!p.flugKoffer ? kofferDeutung.flugKoffer : null;
     if (!zeit && !ort && !mehr && !stopps && !klasse && koffer === null) return false;
     if (zeit && zeit === info.zeit && !ort && !mehr && !stopps && !klasse && koffer === null) return false;
+    /* Seit 08.12.2026 (Stufe 5): Was der Kern hier liest, bestaetigt erst das
+       Modell. Sonst geht die Nachricht ans Modell; es meldet Zeit, Koffer
+       und Stopps mit buchung_vorbereiten (geprueft in kasseFlug). */
+    {
+      const ZEIT = { frueh: "morgens fliegen", mittag: "mittags fliegen", abend: "abends fliegen" };
+      const ortName = ort ? (Flug.flughaefen?.().find((h) => h.code === ort)?.name || ort) : null;
+      const wuensche = [zeit ? (ZEIT[zeit] || zeit) : null, ortName ? `ab ${ortName} fliegen` : null, stopps === "direkt" ? "nur Direktfluege" : stopps ? "auch mit Umstieg" : null,
+        mehr ? "mehr Verbindungen sehen" : null, klasse ? `in der Klasse ${klasse}` : null, koffer === true ? "mit Koffer" : koffer === false ? "ohne Koffer" : null].filter(Boolean);
+      if (!(await this.kernAbsichtBestaetigt(t, opts, "flug_wunsch", `Andere Fluege: ${wuensche.join(", ")}`))) return false;
+    }
     if (klasse) p.flugKlasse = klasse;
     if (koffer !== null) p.flugKoffer = koffer;
     if (klasse || koffer !== null) { try { Flug.set({ ...(klasse ? { klasse } : {}), ...(koffer !== null ? { koffer } : {}) }); } catch { /* ohne Flugmodul */ } }
@@ -5280,28 +5408,47 @@ const Kern = {
     }
     return null;
   },
-  flugFrageLesen(t) {
+  /* Die festen Antworten je Flugfrage (Knopftext = Moeglichkeit), seit
+     08.12.2026 fuer die Lesung durch das Modell (Stufe 5). */
+  FLUG_FRAGE_OPTIONEN: {
+    klasse: [["economy", "Economy", { flugKlasse: "economy" }], ["premium", "Premium Economy", { flugKlasse: "premium" }], ["business", "Business", { flugKlasse: "business" }]],
+    koffer: [["ohne", "Nur Handgepäck", { flugKoffer: false }], ["mit", "Mit Koffer", { flugKoffer: true }]],
+    zeit: [["frueh", "Morgens", { flugZeit: "frueh" }], ["mittag", "Mittags", { flugZeit: "mittag" }], ["abend", "Abends", { flugZeit: "abend" }], ["egal", "Egal", { flugZeitEgal: true }]],
+    stopps: [["direkt", "Nur direkt", { flugStopps: "direkt" }], ["egal", "Auch mit Umstieg", { flugStopps: "egal" }]],
+  },
+  async flugFrageLesen(t, opts = {}) {
     const name = this.lauf.flugFrageOffen;
-    if (!name) return;
+    if (!name) return false;
     const p = (this.lauf.profil ||= {});
     // "Was kostet denn Business?" ist eine Rueckfrage, keine Antwort
-    if (String(t).includes("?") && String(t).trim().split(/\s+/).length > 2) return;
+    if (String(t).includes("?") && String(t).trim().split(/\s+/).length > 2) return false;
     /* Nur die reine Antwort liest der Kern selbst (27.11.2026): die
        Knopftexte, "ja"/"nein", ein einzelnes Wort. "Koffer brauchen wir
        nicht" las er als "mit Koffer". Alles andere liefert das Modell
        (flugKoffer, flugStopps, flugKlasse); bleibt es offen, fragt der Kern
        wie bisher noch einmal. */
     const rein = Werkzeugkasten.reinerWert(t) || /^\s*(ja|jo|nein|ne|nee|nö)\s*[.!]?\s*$/i.test(String(t));
-    const werte = rein ? this.flugFrageDeuten(name, t) : null;
+    /* Seit 08.12.2026 (Stufe 5): Nur der Knopf gilt sofort. Ein einzelnes
+       Wort ("busniess", "ja") liest das Modell, der Kern liest gegen. */
+    let werte = null;
+    const liste = this.FLUG_FRAGE_OPTIONEN[name] || [];
+    if (rein && liste.length) {
+      const kernWerte = this.flugFrageDeuten(name, t);
+      const kernSagt = kernWerte ? (liste.find(([, , w]) => JSON.stringify(w) === JSON.stringify(kernWerte))?.[0] || null) : null;
+      const r = await this.auswahlKlaeren(t, opts, `flug_${name}`, liste.map(([key, chip]) => ({ key, label: chip, sinn: chip, chip })), kernSagt);
+      if (r?.gefragt) return true;   // flugFrageOffen bleibt stehen
+      werte = r?.wahl ? liste.find(([key]) => key === r.wahl)?.[2] || null : null;
+      if (werte) werte = { ...werte };
+    }
     if (werte) {
       Object.assign(p, werte);
       for (const k of Object.keys(werte)) (p.vonPerson ||= {})[k] = true;
       this.lauf.flugFrageOffen = null;
       this.lauf.fortsetzenMit = "buchung_vorbereiten";
       this.notieren("flug_antwort", { frage: name, ...werte });
-      return;
+      return false;
     }
-    if (String(t).includes("?")) return;   // eine Rueckfrage: das Modell antwortet, die Frage bleibt offen
+    if (String(t).includes("?")) return false;   // eine Rueckfrage: das Modell antwortet, die Frage bleibt offen
     /* Freie Antworten liest das Modell, der Kern prueft (06.12.2026).
        ----------------------------------------------------------------
        Bis hierher zaehlte jede Nachricht, die kein Knopftext war, als
@@ -5320,6 +5467,7 @@ const Kern = {
     this.lauf.flugFrageOffen = null;
     this.notieren("flug_antwort_frei", { frage: name, text: String(t).slice(0, 60) });
     this.lauf.fortsetzenMit = "buchung_vorbereiten";
+    return false;
   },
 
   /* Die Antwort auf "Wie viele Fluege?" (21.11.2026, siehe
@@ -5328,43 +5476,57 @@ const Kern = {
      "mehr" fuehrt zur Nachfrage. Alles andere geht ans Modell; ruft es
      danach buchung_vorbereiten, gilt drei. Hat die Person im Fenster
      schon eine Verbindung angeklickt, ist die Frage erledigt. */
-  flugAnzahlLesen(t) {
+  async flugAnzahlLesen(t, opts = {}) {
     const offen = this.lauf.flugAnzahlOffen;
-    if (!offen) return;
+    if (!offen) return false;
     this.lauf.flugAnzahlOffen = null;
     const p = (this.lauf.profil ||= {});
-    if (p.flugId) return;
+    if (p.flugId) return false;
     const roh = String(t || "").toLowerCase().trim();
     const WORT = { zwei: 2, drei: 3, vier: 4, "fünf": 5, fuenf: 5, sechs: 6 };
     const ziffer = roh.match(/(^|[^0-9])([2-6])([^0-9]|$)/);
     const wort = Object.keys(WORT).find((w) => new RegExp(`(^|[^a-zäöüß])${w}([^a-zäöüß]|$)`).test(roh));
     let zahl = ziffer ? Number(ziffer[2]) : wort ? WORT[wort] : null;
     if (!zahl && offen === "erste" && /^(ja|jap|jo|genau|passt|ok|okay|gern|gerne|klar|such sie raus)\b/.test(roh)) zahl = 3;
+    const selbstMuster = !zahl && /selbst|schau(e)? (ich|mal)|lieber allein|nein,? danke|^nein\b/.test(roh) && !roh.includes("?");
+    /* "Welche hat mehr Gepaeck?" ist eine Frage, kein Wunsch nach mehr
+       Verbindungen: also nur kurze Antworten oder solche, die vom
+       Vergleichen sprechen, und keine Fragen. */
+    const mehrMuster = /mehr|weitere|noch ein paar|zus(ä|ae)tzlich/.test(roh) && !roh.includes("?")
+      && (roh.split(/\s+/).length <= 4 || /vergleich|zeig|sehen|verbindung|fl(ü|ue)ge|optionen/.test(roh));
+    /* Seit 08.12.2026 (Stufe 5): Ausser bei den Knoepfen liest das Modell,
+       der Kern liest gegen (auch Zahlen). */
+    const optionen = [
+      { key: "3", label: "Ja, die 3 passendsten Verbindungen heraussuchen", sinn: "ich soll dir 3 Verbindungen heraussuchen", chip: "Ja, such 3 raus" },
+      ...[2, 4, 5, 6].map((n) => ({ key: String(n), label: `${n} Verbindungen heraussuchen`, sinn: `ich soll dir ${n} Verbindungen heraussuchen`, chip: null })),
+      { key: "selbst", label: "Die Person schaut selbst im Flugfenster", sinn: "du schaust selbst", chip: "Ich schaue selbst" },
+      ...(offen === "erste" ? [{ key: "mehr", label: "Mehr Verbindungen sehen, ohne eine Zahl zu nennen", sinn: "du möchtest mehr Verbindungen sehen", chip: null }] : [])];
+    const kernSagt = zahl ? String(zahl) : selbstMuster ? "selbst" : offen === "erste" && mehrMuster ? "mehr" : null;
+    const r = await this.auswahlKlaeren(t, opts, "flug_anzahl", optionen, kernSagt);
+    if (r?.gefragt) { this.lauf.flugAnzahlOffen = offen; return true; }
+    const wahl = r?.wahl || null;
+    zahl = /^\d$/.test(wahl || "") ? Number(wahl) : null;
     /* "Ich schaue selbst" (06.12.2026): Die Person waehlt im Fenster selbst,
        der Agent legt keine Auswahl vor. */
-    if (!zahl && /selbst|schau(e)? (ich|mal)|lieber allein|nein,? danke|^nein\b/.test(roh) && !roh.includes("?")) {
+    if (wahl === "selbst") {
       p.flugSelbst = true;
       this.lauf.fortsetzenMit = "buchung_vorbereiten";
       this.notieren("flug_selbst", {});
-      return;
+      return false;
     }
     if (zahl) {
       p.flugAnzahl = zahl;
       (p.vonPerson ||= {}).flugAnzahl = true;
       this.lauf.fortsetzenMit = "buchung_vorbereiten";
       this.notieren("flug_anzahl", { anzahl: zahl });
-      return;
+      return false;
     }
-    /* "Welche hat mehr Gepaeck?" ist eine Frage, kein Wunsch nach mehr
-       Verbindungen: also nur kurze Antworten oder solche, die vom
-       Vergleichen sprechen, und keine Fragen. */
-    const mehr = /mehr|weitere|noch ein paar|zus(ä|ae)tzlich/.test(roh) && !roh.includes("?")
-      && (roh.split(/\s+/).length <= 4 || /vergleich|zeig|sehen|verbindung|fl(ü|ue)ge|optionen/.test(roh));
-    if (offen === "erste" && mehr) {
+    if (wahl === "mehr") {
       this.lauf.flugAnzahlMehr = true;
       this.lauf.fortsetzenMit = "buchung_vorbereiten";
       this.notieren("flug_anzahl_mehr", {});
     }
+    return false;
   },
 
   flugAntwort(t) {
@@ -5432,22 +5594,33 @@ const Kern = {
     if (typeof Werkzeuge === "undefined" || !["stay", "checkout"].includes(Werkzeuge.seite())) return null;
     try { return (Werkzeuge.seite() === "checkout" && typeof Kasse !== "undefined" ? Kasse.stand()?.id : null) || new URLSearchParams(location.search).get("id") || null; } catch { return null; }
   },
-  buchungAmHaus(t) {
+  async buchungAmHaus(t, opts = {}) {
     const l = this.lauf, roh = String(t || "").trim();
     const id = this.hausAufSeite();
     const uf = l.umstellFrage;
     l.umstellFrage = null;
     if (uf && id === uf.id) {
-      const ja = Werkzeugkasten.abschlussJa(roh) || /^ja\b/i.test(roh) || (uf.art === "umstellen" && this.BUCH_JETZT.test(roh));
+      // Seit 08.12.2026 (Stufe 5): Ausser beim Knopf liest das Modell, der Kern liest gegen
+      const jaMuster = Werkzeugkasten.abschlussJa(roh) || /^ja\b/i.test(roh) || (uf.art === "umstellen" && this.BUCH_JETZT.test(roh));
+      const optionen = uf.art === "neu"
+        ? [{ key: "ja", label: "Mit den neuen Angaben neu suchen", sinn: "ich soll mit den neuen Angaben neu suchen", chip: "Ja, neu suchen" },
+          { key: "nein", label: "Bei dieser Unterkunft bleiben", sinn: "wir bleiben bei dieser Unterkunft", chip: "Beim Haus bleiben" }]
+        : [{ key: "ja", label: "Die Buchung so umstellen", sinn: "ich soll die Buchung so umstellen", chip: "Ja, umstellen" },
+          { key: "nein", label: "Die Buchung so lassen", sinn: "es bleibt, wie es ist", chip: "Nein, so lassen" }];
+      const r = await this.auswahlKlaeren(t, opts, "umstellen", optionen, jaMuster ? "ja" : Werkzeugkasten.ZUSAGE_NEIN.test(roh) ? "nein" : null);
+      if (r?.gefragt) { l.umstellFrage = uf; return true; }
+      const ja = r?.wahl === "ja";
       this.notieren("umstellen_antwort", { art: uf.art, ja });
-      if (ja && uf.art === "neu") { l.neuSuchen = true; l.fortsetzenMit = "suchen"; return; }
-      if (ja) { this.amHausBuchen(id, "umstellen_bestaetigt"); return; }
-      return;
+      if (ja && uf.art === "neu") { l.neuSuchen = true; l.fortsetzenMit = "suchen"; return false; }
+      if (ja) { this.amHausBuchen(id, "umstellen_bestaetigt"); return false; }
+      return false;
     }
-    if (!id || !this.BUCH_JETZT.test(roh) || l.abschlussFrage || l.abschlussFaellig || l.zimmerFrage || l.flugFrageOffen) return;
+    if (!id || !this.BUCH_JETZT.test(roh) || l.abschlussFrage || l.abschlussFaellig || l.zimmerFrage || l.flugFrageOffen) return false;
     // In der Kasse uebernimmt das kasseBedienen; hier nur, wenn dort nichts lief
-    if (l.fortsetzenMit) return;
-    this.amHausBuchen(id, "auftrag_am_haus");
+    if (l.fortsetzenMit) return false;
+    // Seit 08.12.2026 (Stufe 5): erst bestaetigt das Modell, dass gebucht werden soll
+    if (await this.kernAbsichtBestaetigt(t, opts, "buchen_am_haus", "Die Person moechte diese Unterkunft jetzt buchen")) this.amHausBuchen(id, "auftrag_am_haus");
+    return false;
   },
   amHausBuchen(id, ausloeser) {
     const l = this.lauf;
@@ -5527,12 +5700,20 @@ const Kern = {
     if (this.lauf.flugUebernahme === "offen") {
       this.lauf.flugUebernahme = "beantwortet";
       // Ein klarer Auftrag ("such einen Flug fuer mich") gilt auch als Ja (02.12.2026)
-      if (/^(ja|gern|jo|jep|klar|ok|okay)\b.*(ü|ue)bernimm|^(ü|ue)bernimm|^mach (du )?(das|es)/i.test(roh) || Werkzeugkasten.abschlussJa(roh) || this.KASSE_AUFTRAG.test(roh)) {
+      const jaMuster = /^(ja|gern|jo|jep|klar|ok|okay)\b.*(ü|ue)bernimm|^(ü|ue)bernimm|^mach (du )?(das|es)/i.test(roh) || Werkzeugkasten.abschlussJa(roh) || this.KASSE_AUFTRAG.test(roh);
+      const neinMuster = /^(nein|ne+|nee|nö+)\b|selbst|selber/i.test(roh) && roh.split(/\s+/).length <= 8;
+      // Seit 08.12.2026 (Stufe 5): Ausser beim Knopf liest das Modell, der Kern liest gegen
+      const r = await this.auswahlKlaeren(t, opts, "flug_uebernahme", [
+        { key: "ja", label: "Der Assistent soll den Flug heraussuchen und die Buchung vorbereiten", sinn: "ich soll den Flug heraussuchen und die Buchung vorbereiten", chip: "Ja, übernimm das" },
+        { key: "nein", label: "Die Person macht es selbst", sinn: "du machst das selbst", chip: "Nein, ich mache das selbst" }],
+        neinMuster ? "nein" : jaMuster ? "ja" : null);
+      if (r?.gefragt) { this.lauf.flugUebernahme = "offen"; return true; }
+      if (r?.wahl === "ja") {
         this.notieren("flug_uebernahme_antwort", { ja: true });
         this.kasseUebernehmen("flug_uebernahme");
         return false;
       }
-      if (/^(nein|ne+|nee|nö+)\b|selbst|selber/i.test(roh) && roh.split(/\s+/).length <= 8) {
+      if (r?.wahl === "nein") {
         this.notieren("flug_uebernahme_antwort", { ja: false });
         if (!opts.gezeigt) this.sagen(t, "user");
         this.gespraechPush({ role: "user", content: t });
@@ -5543,10 +5724,31 @@ const Kern = {
       }
     } else if (this.KASSE_AUFTRAG.test(roh) && Kasse.stand()?.schritt === 1
       && !this.lauf.flugWartet && !this.lauf.flugFrageOffen && !this.lauf.abschlussFrage && !this.lauf.abschlussFaellig && !this.lauf.zimmerFrage) {
-      this.kasseUebernehmen("auftrag_kasse");
+      // Seit 08.12.2026 (Stufe 5): erst bestaetigt das Modell den Auftrag
+      if (await this.kernAbsichtBestaetigt(t, opts, "auftrag_kasse", "Der Assistent soll die Buchung (Formular und Flug) fuer die Person uebernehmen")) {
+        this.kasseUebernehmen("auftrag_kasse");
+      }
       return false;
     }
     const ab = this.kasseAbsicht(t, !!this.lauf.zahlungFrage);
+    /* Was der Kern hier erkennt, bestaetigt seit 08.12.2026 erst das Modell
+       (Stufe 5). Sonst geht die Nachricht den normalen Weg - das Modell hat
+       dafuer kasse_aendern und buchung_vorbereiten. Ein Knopf des Kerns
+       (z. B. die Zahlungsart) gilt sofort. */
+    {
+      const absichten = [
+        ab.zimmer ? "Ein anderes Zimmer waehlen" : null,
+        ab.flug ? "Einen anderen Flug waehlen" : null,
+        ab.versicherung === false ? "Die Reiseruecktrittsversicherung abwaehlen" : null,
+        ab.versicherung === true ? "Die Reiseruecktrittsversicherung dazunehmen" : null,
+        ab.zahlung === "lastschrift" ? "Per Lastschrift zahlen" : null,
+        ab.zahlung === "karte" ? "Mit Kreditkarte zahlen" : null,
+        ab.versFrage ? "Wissen, ob die Reiseruecktrittsversicherung gebucht ist" : null,
+        ab.zahlFrage ? "Wissen, welche Zahlungsarten es gibt" : null,
+      ].filter(Boolean);
+      const istKnopf = (this.lauf.chips || []).some((c) => String(c).trim().toLowerCase() === roh.toLowerCase());
+      if (absichten.length && !istKnopf && !(await this.kernAbsichtBestaetigt(t, opts, "kasse", absichten.join(" und ")))) return false;
+    }
     // Zimmer oder Flug: ueber die Hausseite, mit allem, was schon dasteht
     if (ab.zimmer) {
       if (p.zimmerWahl) delete p.zimmerWahl[id];
@@ -5633,10 +5835,15 @@ const Kern = {
         this.lauf.zahlungFrage = true;
         this.notieren("kasse_frage", { was: "zahlung", zahlung: st.zahlung });
       }
-      if (!this.lauf.zahlungFrage) {
+      // Auf der Pruefseite die Abschlussfrage, davor die Frage, ob abgeschlossen werden soll (08.12.2026)
+      if (!this.lauf.zahlungFrage && Kasse.stand()?.schritt === 2) {
         teile.push(Werkzeugkasten.ABSCHLUSS_FRAGE);
         chips = [...Werkzeugkasten.ABSCHLUSS_CHIPS];
         this.lauf.abschlussFrage = id;
+      } else if (!this.lauf.zahlungFrage && !this.darf("buchen")) {
+        teile.push("Soll ich die Buchung abschließen?");
+        chips = [...Werkzeugkasten.KASSE_ZUSAGE_CHIPS];
+        this.lauf.kasseZusageOffen = id;
       }
     } finally {
       this.laeuft = false;

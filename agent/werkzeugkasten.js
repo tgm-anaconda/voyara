@@ -9976,23 +9976,45 @@ const Werkzeugkasten = {
           hinweis: "Nichts vorlegen und nichts behaupten. Sag der Person, dass da etwas schiefgelaufen ist, und ruf buchung_vorbereiten mit der richtigen id noch einmal." },
           log: `Abgebrochen: in der Kasse stand ${falsch || idHier} statt ${item.name}` };
       }
+      /* Noch einmal nach dem Flug fragen (Ben, 08.12.2026). Hat die Person
+         im Gespraech "ohne Flug" gesagt, fragt der Agent auf der
+         Buchungsseite einmal nach - neutral, in beiden Armen gleich; ein
+         Nein gilt sofort (Kern.flugNachfrageAntwort). */
+      {
+        const pfN = kern.lauf.profil || {};
+        if (pfN.flug === false && !kern.lauf.flugNachgefragt && (item.type === "hotel" || item.type === "apartment")
+          && typeof Kasse !== "undefined" && Kasse.flugFenster && typeof Flug !== "undefined" && !Flug.get()?.mit) {
+          kern.lauf.flugNachgefragt = true;
+          kern.lauf.flugNachfrage = a.id;
+          kern.sagenUndMerken(Werkzeugkasten.FLUG_NACHFRAGE);
+          kern.lauf.chips = [...Werkzeugkasten.FLUG_NACHFRAGE_CHIPS];
+          kern.lauf.chipWirkung = null; kern.lauf.chipThema = null;
+          AgentPanel.setSuggestions?.(kern.lauf.chips);
+          kern.lauf.kernWartet = true;
+          kern.notieren("flug_nachgefragt", { id: a.id });
+          return { ergebnis: { wartet: true, grund: "fragt einmal nach, ob es ohne Flug bleiben soll",
+            hinweis: "Der Chat hat gefragt, ob es ohne Flug bleiben soll. Ruf KEIN Werkzeug und schreib nichts dazu." } };
+        }
+      }
       /* Erst der Flug, dann das Formular (21.11.2026). */
       const flugSchritt = await Werkzeugkasten.kasseFlug(a, kern, item);
       if (flugSchritt) return flugSchritt;
       kern.sperreAn();
-      const vor = await Werkzeuge.buchungAbschliessen({ nurVorbereiten: true, daten: Werkzeugkasten.formulardaten(kern) });
+      /* Vor dem Weiter zur Pruefung fragen (Ben, 08.12.2026): "Soll ich die
+         Buchung abschliessen?" - erst nach dem Ja klickt der Agent weiter.
+         Mit der Freigabe "buchen" entfaellt die Frage (abschlussFaellig). */
+      const bisZusage = !kern.darf("buchen") && kern.lauf.kasseZugesagt !== a.id;
+      const vor = await Werkzeuge.buchungAbschliessen({ nurVorbereiten: true, daten: Werkzeugkasten.formulardaten(kern), bisZusage });
       kern.sperreAus();
-      if (vor.daten?.wartetAufHaken) {
-        // Zwischenschritt nach dem Flug (Ben, 06.12.2026): kurz sagen, was steht, und auf den Haken warten
-        const pf0 = kern.lauf.profil || {};
-        const konto0 = typeof Account !== "undefined" ? Account.konto?.() : null;
-        const flugSatz = pf0.flug && pf0.flugId ? "Der Flug ist gewählt. " : "";
-        const profilSatz = konto0 ? `Deine Daten aus dem Profil (${`${konto0.vorname || ""} ${konto0.nachname || ""}`.trim()}) sind eingetragen. ` : "";
-        kern.lauf.hakenWartet = a.id;
-        kern.sagenUndMerken(`${flugSatz}${profilSatz}Hak bitte unten noch den Hinweis zur Studie an, dann gehe ich mit dir zur Prüfung.`);
+      if (vor.daten?.wartetAufZusage) {
+        kern.lauf.kasseZusageOffen = a.id;
+        kern.sagenUndMerken(Werkzeugkasten.KASSE_ZUSAGE_FRAGE);
+        kern.lauf.chips = [...Werkzeugkasten.KASSE_ZUSAGE_CHIPS];
+        kern.lauf.chipWirkung = null; kern.lauf.chipThema = null;
+        AgentPanel.setSuggestions?.(kern.lauf.chips);
         kern.lauf.kernWartet = true;
-        kern.notieren("studienhinweis_offen", { id: a.id });
-        return { ergebnis: { wartet: true, grund: "die Person hakt den Hinweis zur Studie selbst an", hinweis: "Der Chat hat darum gebeten. Ruf KEIN Werkzeug und schreib nichts dazu." } };
+        kern.notieren("kasse_zusage_gefragt", { id: a.id, ausgefuellt: vor.daten?.geaendert || [] });
+        return { ergebnis: { wartet: true, grund: "fragt, ob er die Buchung abschliessen soll", hinweis: "Der Chat hat gefragt, ob abgeschlossen werden soll. Ruf KEIN Werkzeug und schreib nichts dazu." } };
       }
       if (vor.daten?.wartetAufDaten || !vor.ok) {
         kern.notieren("formular_unvollstaendig", { fehlt: vor.daten?.fehlt || [] });
@@ -10028,13 +10050,12 @@ const Werkzeugkasten = {
            Accountdaten aus deinem Profil uebernommen"). Die Kasse belegt sie
            schon vor; gesagt wird es trotzdem, damit klar ist, woher sie
            stammen und dass niemand etwas Eigenes eintragen muss. */
-        const konto = typeof Account !== "undefined" ? Account.konto?.() : null;
-        const ausProfil = konto ? `Deine Daten aus dem Profil (${`${konto.vorname || ""} ${konto.nachname || ""}`.trim()}) sind eingetragen.` : null;
+        /* Seit 08.12.2026 (Ben): "Alles ist eingetragen. Moechtest du selbst
+           ..." - die Angaben zaehlt der Agent beim Pruefen einzeln auf
+           (buchung_abschliessen). Die Budgetwarnung bleibt: Sie ist eine
+           Pflichtangabe, keine Zusammenfassung. */
         const teile = [
-          getan.length ? `Ich habe ausgefüllt: ${getan.join(", ")}.` : ausProfil,
-          `Gebucht würde ${z?.titel || item.name}, ${z?.zeitraum || ""}${z?.details ? `, ${z.details}` : ""}, insgesamt ${z?.gesamt || ""}.`
-            .replace(/, ,/g, ",").replace(/ ,/g, ","),
-          ueber ? `Die Unterkunft liegt damit über deinem Budget von ${Politik.euro(p0.budgetGesamt)}.` : null,
+          ueber ? `Die Unterkunft liegt über deinem Budget von ${Politik.euro(p0.budgetGesamt)}.` : null,
           Werkzeugkasten.ABSCHLUSS_FRAGE,
         ].filter(Boolean);
         kern.sagenUndMerken(teile.join(" "));
@@ -10105,12 +10126,25 @@ const Werkzeugkasten = {
       kern.notieren("buchung_geprueft", { ok: pr.ok, punkte: punkte.map((x) => `${x.name}:${x.ok ? "ok" : "falsch"}`) });
       if (!pr.ok) {
         const falsch = punkte.filter((x) => !x.ok).map((x) => x.name);
-        kern.sagenUndMerken(`Beim Prüfen ist mir etwas aufgefallen: ${falsch.join(", ")} ${falsch.length === 1 ? "passt" : "passen"} nicht zu dem, was wir besprochen haben. Ich buche deshalb noch nicht. Soll ich das korrigieren, oder passt es für dich so?`);
+        kern.sagenUndMerken(`Mir ist etwas aufgefallen: ${falsch.join(", ")} ${falsch.length === 1 ? "passt" : "passen"} nicht zu dem, was wir besprochen haben. Soll ich das ändern?`);
         kern.lauf.kernWartet = true;
         return { ergebnis: { nichtGebucht: true, grund: pr.text, hinweis: "Der Chat hat gesagt, was nicht passt, und gefragt. Ruf KEIN Werkzeug und schreib nichts dazu." }, log: `Nicht gebucht: ${pr.text}` };
       }
-      const geprueft = punkte.map((x) => x.name).filter((x) => x !== "Namen");
-      if (geprueft.length) kern.sagen(`Ich habe alles geprüft: ${geprueft.length > 1 ? `${geprueft.slice(0, -1).join(", ")} und ${geprueft.at(-1)}` : geprueft[0]} passen zu dem, was wir besprochen haben.`);
+      /* Die Pruefung sichtbar machen (Ben, 08.12.2026): Der Agent zaehlt die
+         Angaben einzeln auf, bevor er abschliesst. */
+      {
+        const zP = Werkzeuge.buchungsZusammenfassung();
+        const sollP = Werkzeugkasten.buchungSoll(kern);
+        const angaben = [
+          zP?.titel ? `Unterkunft ${zP.titel}` : null,
+          zP?.zeitraum ? `Zeitraum ${zP.zeitraum}` : null,
+          sollP.personen ? `${sollP.personen} ${sollP.personen === 1 ? "Reisender" : "Reisende"}` : null,
+          zP?.details || null,
+          sollP.flug && !/flug/i.test(zP?.details || "") ? "mit Flug" : null,
+          zP?.gesamt ? `Gesamtpreis ${zP.gesamt}` : null,
+        ].filter(Boolean);
+        if (angaben.length) kern.sagen(`Ich gehe die Angaben einmal durch: ${angaben.join(", ")}. Alles passt zu dem, was wir besprochen haben.${autonom ? "" : " Ich schließe die Buchung jetzt ab."}`);
+      }
       if (autonom) {
         // Ansage mit Frist zum Widerruf - fest formuliert, damit sie sicher
         // vor dem Klick steht und nennt, was gebucht wird
@@ -16496,8 +16530,14 @@ const Werkzeugkasten = {
      nachfragen als einmal gegen ihren Willen buchen. */
   /* Die Abschlussfrage (Ben, 06.12.2026): Der Agent bietet die Pruefung
      an, nicht nur den Klick. */
-  ABSCHLUSS_FRAGE: "Möchtest du selbst noch alles prüfen, oder soll ich alles einmal durchgehen und die Buchung abschließen?",
-  ABSCHLUSS_CHIPS: ["Ja, prüf und schließ ab", "Ich prüfe selbst"],
+  ABSCHLUSS_FRAGE: "Alles ist eingetragen. Möchtest du selbst noch einmal alles prüfen, oder soll ich die Angaben für dich prüfen?",
+  ABSCHLUSS_CHIPS: ["Prüf du für mich", "Ich prüfe selbst"],
+  /* Vor dem Weiter zur Pruefung (Ben, 08.12.2026) */
+  KASSE_ZUSAGE_FRAGE: "Deine Kontaktdaten sind aus deinem Profil schon eingetragen. Soll ich die Buchung abschließen?",
+  KASSE_ZUSAGE_CHIPS: ["Ja, abschließen", "Noch nicht"],
+  /* Einmal nach dem Flug fragen, wenn vorher "ohne Flug" (Ben, 08.12.2026) */
+  FLUG_NACHFRAGE: "Du hattest am Anfang gesagt, dass du ohne Flug reisen möchtest. Soll es dabei bleiben, oder soll ich doch einen Flug dazu heraussuchen?",
+  FLUG_NACHFRAGE_CHIPS: ["Ohne Flug", "Doch mit Flug"],
   // Was der Agent vor dem Abschluss prueft: nur, was im Gespraech feststeht
   buchungSoll(kern) {
     const p = kern.lauf.profil || {};

@@ -90,7 +90,8 @@ async (page) => {
         }
         return { text, chips: [], tool_calls: [], verbrauch: null, dauer: null };
       },
-      async nachlesen(k) { const s = S.find((x) => x.du === k.antwort); if (s?.zweit === "haengt") return new Promise(() => {}); return s?.zweit || null; },
+      // Auswahl-Lesung (08.12.2026): das Modell liest wie der Kern; die echte Lesung misst auswahl-satztest.cjs
+      async nachlesen(k) { if (k?.thema === "auswahl") return k.gegenprobe ? { wahl: k.gegenprobe } : null; const s = S.find((x) => x.du === k.antwort); if (s?.zweit === "haengt") return new Promise(() => {}); return s?.zweit || null; },
       async text() { return { text: "", chips: [], verbrauch: null }; },
     };
   };

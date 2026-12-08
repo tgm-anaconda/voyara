@@ -38,7 +38,32 @@ const FLUG = [
 const VORSCHLAG_F = "Gern, sag Bescheid, wenn ich noch etwas für dich tun kann.";
 const VORSCHLAG = [{ key: "zeigen", label: "Die bisherigen Vorschlaege noch einmal ansehen" }];
 
+// Kasse (Stufe 5, 08.12.2026) - Beschreibungen wie in kern.js
+const ZUSAGE_F = "Deine Kontaktdaten sind aus deinem Profil schon eingetragen. Soll ich die Buchung abschließen?";
+const ZUSAGE = [{ key: "ja", label: "Ja, die Buchung abschliessen" }, { key: "nein", label: "Noch nicht abschliessen" }];
+const ABSCHL_F = "Alles ist eingetragen. Möchtest du selbst noch einmal alles prüfen, oder soll ich die Angaben für dich prüfen?";
+const ABSCHL = [{ key: "pruefen", label: "Der Assistent soll die Angaben pruefen und die Buchung dann abschliessen" }, { key: "selbst", label: "Die Person prueft selbst und schliesst selbst ab" }];
+const FLUGN_F = "Du hattest am Anfang gesagt, dass du ohne Flug reisen möchtest. Soll es dabei bleiben, oder soll ich doch einen Flug dazu heraussuchen?";
+const FLUGN = [{ key: "ohne", label: "Es soll ohne Flug bleiben" }, { key: "mit", label: "Doch einen Flug dazu heraussuchen" }];
+const KASSE_F = "Alles ist eingetragen. Möchtest du selbst noch einmal alles prüfen, oder soll ich die Angaben für dich prüfen?";
+const ANKUNFT = [{ key: "ja", label: "Die Person sagt, wann sie an der Unterkunft ankommt (gegen 9 Uhr)" }];
+const VERS = [{ key: "ja", label: "Die Reiseruecktrittsversicherung abwaehlen" }];
+
 const S = [
+  ["zusage", ZUSAGE_F, ZUSAGE, "jo mach", "ja"],
+  ["zusage", ZUSAGE_F, ZUSAGE, "ja gerne", "ja"],
+  ["zusage", ZUSAGE_F, ZUSAGE, "moment noch", "nein"],
+  ["zusage", ZUSAGE_F, ZUSAGE, "was kostet das insgesamt?", "keine"],
+  ["abschluss", ABSCHL_F, ABSCHL, "mach du mal", "pruefen"],
+  ["abschluss", ABSCHL_F, ABSCHL, "schau ich mir selbst an", "selbst"],
+  ["abschluss", ABSCHL_F, ABSCHL, "prüf bitte für mich", "pruefen"],
+  ["flugnachfrage", FLUGN_F, FLUGN, "nee passt so", "ohne"],
+  ["flugnachfrage", FLUGN_F, FLUGN, "ach, dann doch mit Flug", "mit"],
+  ["flugnachfrage", FLUGN_F, FLUGN, "wir fahren mit dem Auto", "ohne"],
+  ["ankunft", KASSE_F, ANKUNFT, "unser Flug geht um 9 Uhr", "keine"],
+  ["ankunft", KASSE_F, ANKUNFT, "wir sind so gegen 9 Uhr da", "ja"],
+  ["versicherung", KASSE_F, VERS, "die Versicherung brauche ich nicht", "ja"],
+  ["versicherung", KASSE_F, VERS, "ist die Versicherung nicht schon drin?", "keine"],
   ["anhalt", ANHALT_F, ANHALT, "jo, zieh das durch", "weiter"],
   ["anhalt", ANHALT_F, ANHALT, "mach mal weiter bitte", "weiter"],
   ["anhalt", ANHALT_F, ANHALT, "passt, ab hier kümmere ich mich", "selbst"],

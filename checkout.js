@@ -160,15 +160,12 @@ const Kasse = {
   zeichnen() { render(); },
 
   // Der Agent sieht auf den Hausseiten nach und kommt zurueck (Kern.rahmenEinstellen)
-  merken() { return { id: entry?.id || null, schritt: step, haken: !!document.getElementById("gTerms")?.checked }; },
+  merken() { return { id: entry?.id || null, schritt: step }; },
   zurueckAuf(m) {
     if (!m || !entry || m.id !== entry.id) return;
     if (m.schritt === 2 && step === 1 && reisende.every((r) => (r.name || "").trim())) {
       guest = { name: reisende[0]?.name?.trim() || "", mail: guest.mail };
       step = 2; render();
-    } else if (step === 1 && m.haken) {
-      const h = document.getElementById("gTerms");
-      if (h) h.checked = true;
     }
   },
 
@@ -451,10 +448,8 @@ ${flugAbschnitt()}
         <div class="studienhinweis">
           <div class="studienhinweis-kopf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>Hinweis zur Studie</div>
           <p>Keine echte Buchung, keine Zahlung. Die Namen dürfen erfunden sein.</p>
-          <label class="check-row">
-            <input type="checkbox" id="gTerms" required />
-            <span>Ich habe die <a href="info.html?p=agb">Hinweise zur Studie</a> gelesen und weiß, dass keine echte Buchung erfolgt.</span>
-          </label>
+          <!-- Ohne Haken (Ben, 08.12.2026): Ein Pflichthaken "ich weiss, dass nichts
+               gebucht wird" nimmt mitten im Kauf die Illusion. Der Hinweis bleibt. -->
         </div>
         <div style="display:flex;gap:10px;justify-content:flex-end">
           <a class="btn btn-ghost" href="${isStay() ? hausLink() : listeLink()}">Zurück</a>

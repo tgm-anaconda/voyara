@@ -1029,14 +1029,13 @@ const Kernpruefung = {
     try {
       Werkzeuge.seite = () => "checkout";
       for (const f of this.ANKUNFT_FAELLE) {
-        const k = Object.create(Kern); k.lauf = { profil: {}, protokoll: [] };
-        k.ankunftLesen(f.text);
-        const ist = k.lauf.profil.ankunft || null;
+        // Seit 08.12.2026 (Stufe 5) bestaetigt das Modell, bevor der Kern eintraegt; geprueft wird die Gegenprobe
+        const ist = Kern.ankunftKernLesen(f.text)?.wert || null;
         if (ist !== f.soll) fehler.push({ art: "ankunft_falsch", thema: "kasse", satz: f.text, text: `"${f.text}" ergibt ${ist}, erwartet ${f.soll}` });
       }
       Werkzeuge.seite = () => "results";
       const k = Object.create(Kern); k.lauf = { profil: {}, protokoll: [] };
-      k.ankunftLesen("15 Uhr");
+      k.ankunftLesen("15 Uhr", { gezeigt: true });   // ausserhalb der Kasse kehrt sie sofort zurueck, ohne Lesung
       if (k.lauf.profil.ankunft) fehler.push({ art: "ankunft_ausserhalb_kasse", thema: "kasse", satz: "15 Uhr", text: "Ausserhalb der Kasse wurde eine Ankunftszeit gelesen" });
     } finally { Werkzeuge.seite = alt; }
     return fehler;
@@ -1054,16 +1053,21 @@ const Kernpruefung = {
     const namen = ["Doppelzimmer Meerblick", "Familienzimmer", "Juniorsuite"];
     for (const [text, soll] of [["Familienzimmer", "Familienzimmer"], ["das familienzimmer bitte", "Familienzimmer"],
       ["Juniorsuite", "Juniorsuite"], ["nimm das mit meerblick", "Doppelzimmer Meerblick"], ["keine Ahnung", null]]) {
-      const k = neu({ zimmerFrage: { id: "h1", namen } });
-      k.zimmerAntwort(text);
-      const ist = k.lauf.profil.zimmerTyp || null;
+      /* Seit 08.12.2026 (Stufe 5) liest das Modell; geprueft wird, dass die
+         Gegenprobe des Kerns bei richtig lesendem Modell keine unnoetige
+         Rueckfrage ausloest (Knoepfe gelten ohne Modell). */
+      const k = neu({});
+      const kernSagt = k.zimmerKernLesen(text, namen);
+      const r = namen.includes(text) ? { wahl: text } : Werkzeugkasten.wahlEntscheiden(k, "zimmer", soll || "keine", kernSagt, text);
+      const ist = r?.fragen ? "rueckfrage" : r?.wahl || null;
       if (ist !== soll) melde("zimmer_antwort", `"${text}" ergibt ${ist}, erwartet ${soll}`, text);
-      if (soll && k.lauf.fortsetzenMit !== "buchung_vorbereiten") melde("zimmer_ohne_fortsetzen", `Nach "${text}" geht die Buchung nicht weiter`, text);
     }
-    for (const [text, soll] of [["Ja, abschließen", true], ["ja", true], ["ok mach", true], ["Noch nicht", false], ["nein", false], ["ja, aber nicht jetzt", false]]) {
-      const k = neu({ abschlussFrage: "h1" });
-      k.abschlussAntwort(text);
-      if ((k.lauf.fortsetzenMit === "buchung_abschliessen") !== soll) melde("abschluss_antwort", `"${text}" ${soll ? "schliesst nicht ab" : "schliesst ab"}`, text);
+    for (const [text, soll] of [["Prüf du für mich", "pruefen"], ["ok mach", "pruefen"], ["Ich prüfe selbst", "selbst"], ["ich schau selbst nochmal drüber", "selbst"], ["nein", null], ["ja, aber nicht jetzt", null]]) {
+      const k = neu({});
+      const knopf = k.ABSCHLUSS_OPTIONEN().find((o) => o.chip === text);
+      const r = knopf ? { wahl: knopf.key } : Werkzeugkasten.wahlEntscheiden(k, "abschluss", soll || "keine", k.abschlussKernLesen(text), text);
+      const ist = r?.fragen ? "rueckfrage" : r?.wahl || null;
+      if (ist !== soll) melde("abschluss_antwort", `"${text}" ergibt ${ist}, erwartet ${soll}`, text);
     }
     const k = neu({ flugWartet: "h1", profil: { flugId: "f1" } });
     k.flugAntwort("fahre fort");

@@ -85,9 +85,9 @@ async (page) => {
     { du: "Auch mit Umstieg", nurWenn: "Direktfl", werkzeuge: { buchung_vorbereiten: { id: "__vorlage0" } } },
     { du: "Ja, such 3 raus", nurWenn: "passendsten", werkzeuge: { buchung_vorbereiten: { id: "__vorlage0" } }, merke: "flug3" },
     { klick: "#flugSchirm [data-flug]", du: "(Flug angeklickt)", werkzeuge: { buchung_vorbereiten: { id: "__vorlage0" } } },
-    // Den Studienhinweis hakt die Person selbst an (06.12.2026)
-    { klick: "#gTerms", du: "(Studienhinweis angehakt)", werkzeuge: { buchung_vorbereiten: { id: "__vorlage0" } } },
-    { du: "Ja, prüf und schließ ab", nurWenn: "durchgehen", werkzeuge: { buchung_abschliessen: {} }, merke: "abschluss" },
+    // Seit 08.12.2026 kein Haken mehr: "Soll ich die Buchung abschliessen?", dann die Pruefung
+    { du: "jo mach", roh: true, nurWenn: "Soll ich die Buchung abschließen", werkzeuge: { buchung_vorbereiten: { id: "__vorlage0" } }, merke: "zusage" },
+    { du: "Prüf du für mich", nurWenn: "für dich prüfen", werkzeuge: { buchung_abschliessen: {} }, merke: "abschluss" },
   ];
   // Ben, 06.12.2026, dritter Durchlauf (Kapstadt/Krabi, Familie, Flug, dann Ferienwohnungen)
   const BEN_0612C = [
@@ -150,8 +150,10 @@ async (page) => {
     !/Gästenote|Das sind die Unterschiede|So unterscheiden sie sich/.test(agentNach(e, "klassen")) || "Klassenfrage mit Hotelvergleich beantwortet",
     e.profil.flugKlasse === "business" || "Flugklasse " + e.profil.flugKlasse,
     /Soll ich dir die 3 passendsten/.test(e.chat) || "nicht gefragt, ob er 3 Fluege heraussuchen soll",
-    /Möchtest du selbst noch alles prüfen, oder soll ich alles einmal durchgehen/.test(e.chat) || "Abschlussfrage ohne Pruefangebot",
-    /Ich habe alles geprüft/.test(e.chat) || "vor dem Abschluss nicht geprueft",
+    !/Hinweis zur Studie an/.test(e.chat) || "Agent bittet noch um den Haken",
+    /Deine Kontaktdaten sind aus deinem Profil schon eingetragen\. Soll ich die Buchung abschließen\?/.test(e.chat) || "nicht gefragt, ob abgeschlossen werden soll",
+    /Alles ist eingetragen\. Möchtest du selbst noch einmal alles prüfen, oder soll ich die Angaben für dich prüfen\?/.test(e.chat) || "Abschlussfrage ohne Pruefangebot",
+    /Ich gehe die Angaben einmal durch: Unterkunft .*Gesamtpreis .*Alles passt/.test(e.chat) || "vor dem Abschluss nicht sichtbar geprueft",
     e.ereignisse.includes("gebucht") || "nicht gebucht",
   ];
   const BEN0612C_PRUEF = (e) => [
@@ -207,7 +209,8 @@ async (page) => {
         }
         return { text, chips: [], tool_calls: [], verbrauch: null, dauer: null };
       },
-      async nachlesen(k) { const s = S.find((x) => x.du === k.antwort); return (localStorage.getItem("__drehbuchZweit") && s?.zweit) || null; },
+      // Auswahl-Lesung (08.12.2026): das Modell liest wie der Kern; die echte Lesung misst auswahl-satztest.cjs
+      async nachlesen(k) { const s = S.find((x) => x.du === k.antwort); if (k?.thema === "auswahl") return s?.auswahl !== undefined ? s.auswahl : (k.gegenprobe ? { wahl: k.gegenprobe } : null); return (localStorage.getItem("__drehbuchZweit") && s?.zweit) || null; },
       async text() { return { text: "", chips: [], verbrauch: null }; },
     };
   };

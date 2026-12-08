@@ -338,12 +338,16 @@ const Absicherung = {
      Modell zuerst; der Kern liest nur gegen (Werkzeugkasten.wahlEntscheiden).
      optionen: [{ key, label }]. Ergebnis: key, "keine" (das Modell sieht
      keine der Moeglichkeiten) oder null (keine Lesung, z. B. Ausfall). */
-  async auswahlLesen(kern, t, optionen) {
+  async auswahlLesen(kern, t, optionen, gegenprobe = null) {
     const roh = String(t || "").trim();
     if (typeof Modell === "undefined" || !Modell.nachlesen || !roh || !(optionen || []).length) return null;
     const g = (kern.lauf.gespraech || []).filter((n) => typeof n.content === "string" && n.content && ["user", "assistant"].includes(n.role));
     const frage = [...g].reverse().find((n) => n.role === "assistant")?.content || "";
-    const prom = Modell.nachlesen({ thema: "auswahl", frage, antwort: roh, davor: [], stand: "", optionen: optionen.map((o) => o.label) }).catch(() => null);
+    /* gegenprobe: was der Kern liest (Nummer, 0 = nichts). Die Schnittstelle
+       ignoriert es; die Drehbuch-Szenen spielen damit ein Modell nach, das
+       wie der Kern liest - die echte Lesung misst auswahl-satztest.cjs. */
+    const gp = gegenprobe ? optionen.findIndex((o) => o.key === gegenprobe) + 1 : 0;
+    const prom = Modell.nachlesen({ thema: "auswahl", frage, antwort: roh, davor: [], stand: "", optionen: optionen.map((o) => o.label), gegenprobe: gp }).catch(() => null);
     const z = await Promise.race([prom, new Promise((f) => setTimeout(() => f(null), this.WARTEN_MS))]);
     const n = Number(z && typeof z === "object" ? z.wahl : NaN);
     if (!Number.isInteger(n)) return null;

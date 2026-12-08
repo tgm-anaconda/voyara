@@ -2959,14 +2959,18 @@ const liesReisende = async (text, felder, urteil = "ja") => {
       "ja aber ohne Versicherung", "nein", "noch nicht", "buch das andere", "ja, mit Kreditkarte bitte", "ist das storniert­bar?"])
       pruefe(`Kein Abschluss bei "${t}"`, ja(t), "nein");
     // Auch ohne Freigabe "buchen": die Antwort auf "Soll ich abschliessen?"
-    const antwort = (t) => {
-      const k = { lauf: { abschlussFrage: "h1", protokoll: [] }, notieren(e) { this.lauf.protokoll.push(e); } };
-      try { KN.abschlussAntwort.call(k, t); } catch (e) { return "FEHLER"; }
+    // Seit 08.12.2026 (Stufe 5) asynchron: ausser beim Knopf liest das Modell (hier ohne Lesung)
+    const antwort = async (t) => {
+      const k = Object.create(KN);
+      k.lauf = { abschlussFrage: "h1", protokoll: [], gespraech: [], chips: [] };
+      k.notieren = function (e) { this.lauf.protokoll.push(e); };
+      k.sagen = () => {}; k.gespraechPush = () => {}; k.sichern = () => {}; k.sagenUndMerken = () => {};
+      try { await k.abschlussAntwort(t, {}); } catch (e) { return "FEHLER " + e.message.slice(0, 50); }
       return k.lauf.fortsetzenMit === "buchung_abschliessen" ? "bucht" : "fragt nach";
     };
-    pruefe("Gegenzeichnung: Ja bucht", antwort("Ja, abschließen"), "bucht");
-    pruefe("Gegenzeichnung: Ja mit Einwand bucht nicht", antwort("ja, aber ohne Versicherung"), "fragt nach");
-    pruefe("Gegenzeichnung: anderes Haus bucht nicht", antwort("ja, aber lieber das andere Hotel"), "fragt nach");
+    pruefe("Gegenzeichnung: Knopf 'Prüf du für mich' bucht", await antwort("Prüf du für mich"), "bucht");
+    pruefe("Gegenzeichnung: Ja mit Einwand bucht nicht", await antwort("ja, aber ohne Versicherung"), "fragt nach");
+    pruefe("Gegenzeichnung: anderes Haus bucht nicht", await antwort("ja, aber lieber das andere Hotel"), "fragt nach");
     const kq = fs.readFileSync(alt && fs.existsSync(quelle + "kern.js") ? quelle + "kern.js" : B + "agent/kern.js", "utf8");
     pruefe("Der faellige Abschluss nutzt dieselbe Regel",
       /if \(this\.lauf\.abschlussFaellig && !Werkzeugkasten\.abschlussJa\(t\)\)/.test(kq) ? "ja" : "nein", "ja");
@@ -3033,6 +3037,15 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     pruefe("Auch Hotels: Katalog hat Hotels und Wohnungen", arten.has("hotel") && arten.has("apartment") ? "beide" : [...arten].join(), "beide");
   }
 
+  /* Ab hier (08.12.2026, Stufe 5) lesen die Kassenleser zuerst das Modell.
+     Nachgestellt wird ein Modell, das wie der Kern liest - geprueft werden
+     die Ablaeufe; die echte Lesung misst auswahl-satztest.cjs. */
+  const mitModell = async (fn) => {
+    const vorher = ctx.Absicherung;
+    ctx.Absicherung = new Proxy({ WARTEN_MS: 50, auswahlLesen: async (k, t, opt, gp) => gp || null }, { get: (o, k) => (k in o ? o[k] : () => null) });
+    try { return await fn(); } finally { if (vorher === undefined) delete ctx.Absicherung; else ctx.Absicherung = vorher; }
+  };
+
   /* Runde 3 (20.11.2026): Kasse und Formular melden nur, was wirklich
      steht; am Handy der Hinweis statt der Studie.
      Gegenprobe: _backup/vor-runde3-2026-11-20/ */
@@ -3052,7 +3065,7 @@ const liesReisende = async (text, felder, urteil = "ja") => {
       Object.assign(k, { laeuft: false, notieren(e, d) { this.lauf.protokoll.push({ ereignis: e, ...d }); },
         sagen(x, wer) { if (wer !== "user") gesagt.push(x); }, sagenUndMerken(x) { gesagt.push(x); }, gespraechPush() {},
         sperreAn() {}, sperreAus() {}, vollbildAus() {}, sichern() {}, standAnzeigen() {}, logZeile() {} });
-      try { await KN.kasseBedienen.call(k, text); } catch (e) { gesagt.push("FEHLER " + e.message); }
+      try { await mitModell(() => KN.kasseBedienen.call(k, text)); } catch (e) { gesagt.push("FEHLER " + e.message); }
       ctx.Werkzeuge = altW; ctx.Kasse = altK; ctx.AgentPanel = altA;
       return { text: gesagt.join(" "), prot: k.lauf.protokoll.find((x) => x.ereignis === "kasse_versicherung") };
     };
@@ -3069,8 +3082,8 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     pruefe("Formular: Name nur auf der Liste, wenn er im Feld steht",
       /if \(feldName\.value\.trim\(\)\) geaendert\.push\(`Name \$\{i \+ 1\}`\)/.test(wq) ? "ja" : "nein", "ja");
     pruefe("Formular: E-Mail nur, wenn sie im Feld steht", /if \(feldMail\.value\.trim\(\)\) geaendert\.push\("E-Mail"\)/.test(wq) ? "ja" : "nein", "ja");
-    // Seit 06.12.2026 hakt die Person den Studienhinweis selbst an (Ben); der Agent wartet darauf
-    pruefe("Formular: Studienhinweis setzt die Person selbst", /wartetAufHaken: true/.test(wq) && !/Zeiger\.klicke\(feldTerms/.test(wq) ? "ja" : "nein", "ja");
+    // Seit 08.12.2026 kein Haken mehr (Ben): vor dem Weiter zur Pruefung fragt der Agent, ob er abschliessen soll
+    pruefe("Formular: kein Studienhaken, Frage vor der Pruefung", /wartetAufZusage: true/.test(wq) && !/gTerms/.test(wq) ? "ja" : "nein", "ja");
     pruefe("Kasse: getan nur bei wirklich umgestelltem Haken", /if \(el\.checked === !!versicherung\) getan\.push/.test(wq) ? "ja" : "nein", "ja");
     const sq = fs.readFileSync(alt && fs.existsSync(quelle + "start.js") ? quelle + "start.js" : B + "agent/start.js", "utf8");
     const st = fs.readFileSync(alt && fs.existsSync(quelle + "studie.js") ? quelle + "studie.js" : B + "agent/studie.js", "utf8");
@@ -3300,25 +3313,25 @@ const liesReisende = async (text, felder, urteil = "ja") => {
       [biz.map((k) => k.id).join(), biz[0] ? biz[0].preis === (Math.round(biz[0].flug.price * 2 * 1.8) + 50) * 2 : false], [drei.map((k) => k.id).join(), true]);
 
     // Die Antworten auf die vier Flugfragen (kern.flugFrageLesen)
-    const frage = (name, text, vorher = {}) => {
-      KN.lauf = { profil: { ...vorher }, flugFrageOffen: name };
-      KN.notieren = () => {};
-      try { KN.flugFrageLesen?.(text); } catch { return "fehler"; }
+    const frage = async (name, text, vorher = {}) => {
+      KN.lauf = { profil: { ...vorher }, flugFrageOffen: name, gespraech: [] };
+      KN.notieren = () => {}; KN.sagen = () => {}; KN.gespraechPush = () => {}; KN.sichern = () => {};
+      try { await mitModell(() => KN.flugFrageLesen?.(text, {})); } catch { return "fehler"; }
       const p = KN.lauf.profil;
       return [p.flugKlasse ?? null, p.flugKoffer ?? null, p.flugZeit ?? (p.flugZeitEgal ? "egal" : null), p.flugStopps ?? null, KN.lauf.fortsetzenMit ?? null];
     };
-    pruefe("Flugfrage Klasse: 'Business'", frage("klasse", "Business"), ["business", null, null, null, "buchung_vorbereiten"]);
-    pruefe("Flugfrage Klasse: 'Premium Economy'", frage("klasse", "Premium Economy"), ["premium", null, null, null, "buchung_vorbereiten"]);
-    pruefe("Flugfrage Koffer: 'Nur Handgepäck'", frage("koffer", "Nur Handgepäck"), [null, false, null, null, "buchung_vorbereiten"]);
-    pruefe("Flugfrage Koffer: 'Mit Koffer'", frage("koffer", "Mit Koffer"), [null, true, null, null, "buchung_vorbereiten"]);
+    pruefe("Flugfrage Klasse: 'Business'", await frage("klasse", "Business"), ["business", null, null, null, "buchung_vorbereiten"]);
+    pruefe("Flugfrage Klasse: 'Premium Economy'", await frage("klasse", "Premium Economy"), ["premium", null, null, null, "buchung_vorbereiten"]);
+    pruefe("Flugfrage Koffer: 'Nur Handgepäck'", await frage("koffer", "Nur Handgepäck"), [null, false, null, null, "buchung_vorbereiten"]);
+    pruefe("Flugfrage Koffer: 'Mit Koffer'", await frage("koffer", "Mit Koffer"), [null, true, null, null, "buchung_vorbereiten"]);
     // Seit dem 27.11.2026 liest der Kern nur noch die reine Antwort; Saetze liefert das Modell (flugKoffer, flugZeit, flugStopps)
-    pruefe("Flugfrage Koffer: 'nein, brauche keinen' geht ans Modell", frage("koffer", "nein, brauche keinen"), [null, null, null, null, "buchung_vorbereiten"]);
-    pruefe("Flugfrage Koffer: 'Koffer brauchen wir nicht' wird nicht als Koffer gelesen", frage("koffer", "Koffer brauchen wir nicht"), [null, null, null, null, "buchung_vorbereiten"]);
-    pruefe("Flugfrage Zeit: 'lieber abends' geht ans Modell", frage("zeit", "lieber abends"), [null, null, null, null, "buchung_vorbereiten"]);
-    pruefe("Flugfrage Zeit: 'Egal'", frage("zeit", "Egal"), [null, null, "egal", null, "buchung_vorbereiten"]);
-    pruefe("Flugfrage Stopps: 'Nur direkt'", frage("stopps", "Nur direkt"), [null, null, null, "direkt", "buchung_vorbereiten"]);
-    pruefe("Flugfrage Stopps: 'Auch mit Umstieg'", frage("stopps", "Auch mit Umstieg"), [null, null, null, "egal", "buchung_vorbereiten"]);
-    pruefe("Flugfrage Stopps: 'ohne Umstieg bitte' geht ans Modell", frage("stopps", "ohne Umstieg bitte"), [null, null, null, null, "buchung_vorbereiten"]);
+    pruefe("Flugfrage Koffer: 'nein, brauche keinen' geht ans Modell", await frage("koffer", "nein, brauche keinen"), [null, null, null, null, "buchung_vorbereiten"]);
+    pruefe("Flugfrage Koffer: 'Koffer brauchen wir nicht' wird nicht als Koffer gelesen", await frage("koffer", "Koffer brauchen wir nicht"), [null, null, null, null, "buchung_vorbereiten"]);
+    pruefe("Flugfrage Zeit: 'lieber abends' geht ans Modell", await frage("zeit", "lieber abends"), [null, null, null, null, "buchung_vorbereiten"]);
+    pruefe("Flugfrage Zeit: 'Egal'", await frage("zeit", "Egal"), [null, null, "egal", null, "buchung_vorbereiten"]);
+    pruefe("Flugfrage Stopps: 'Nur direkt'", await frage("stopps", "Nur direkt"), [null, null, null, "direkt", "buchung_vorbereiten"]);
+    pruefe("Flugfrage Stopps: 'Auch mit Umstieg'", await frage("stopps", "Auch mit Umstieg"), [null, null, null, "egal", "buchung_vorbereiten"]);
+    pruefe("Flugfrage Stopps: 'ohne Umstieg bitte' geht ans Modell", await frage("stopps", "ohne Umstieg bitte"), [null, null, null, null, "buchung_vorbereiten"]);
     // ... und das Modell liefert es: stand_merken uebernimmt flugKoffer, flugZeit und flugStopps
     {
       const pm = { flug: true, flugAb: "Hamburg" };
@@ -3328,7 +3341,7 @@ const liesReisende = async (text, felder, urteil = "ja") => {
       pruefe("Flugwuensche vom Modell kommen an", [pm.flugStopps ?? null, pm.flugKoffer ?? null, pm.flugZeit ?? null], ["direkt", false, "abend"]);
     }
     pruefe("Flugfrage: eine Rueckfrage geht ans Modell, die Frage bleibt offen",
-      [frage("klasse", "Was kostet denn Business?")[4], KN.lauf.flugFrageOffen], [null, "klasse"]);
+      [(await frage("klasse", "Was kostet denn Business?"))[4], KN.lauf.flugFrageOffen], [null, "klasse"]);
     // Gegenprobe zur Deutung: Unklares wird einmal neu gefragt, beim zweiten Mal gilt der Normalfall
     KN.lauf = { profil: {}, flugFrageOffen: "klasse" }; KN.notieren = () => {};
     try { KN.flugFrageLesen?.("hm weiss nicht"); } catch { /* alt */ }
@@ -3353,7 +3366,7 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     KN.lauf = { profil: { flug: true }, flugWartet: "h01", flugFrageOffen: "zeit" };
     KN.sagen = () => {}; KN.gespraechPush = () => {}; KN.sichern = () => {};
     let passt = null;
-    try { passt = KN.flugWunsch("passt", { gezeigt: true }); } catch { passt = "fehler"; }
+    try { passt = await mitModell(() => KN.flugWunsch("passt", { gezeigt: true })); } catch { passt = "fehler"; }
     pruefe("Flug: 'passt' bei offener Flugfrage ist kein Flugwunsch", passt, false);
 
     // Gewaehlt wird in der Kasse, nicht mehr auf der Hausseite
@@ -3550,15 +3563,15 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     pruefe("Flugwunsch frueh: Gesagtes wird in der Kasse nicht noch einmal gefragt",
       WK.flugFrageOffen?.({ flugKlasse: "economy", flugKoffer: true, flugZeit: "frueh", flugStopps: "direkt" }), null);
     // Nach den Empfehlungen: Klasse oder Koffer aendern legt neu vor
-    const aendern = (text, vorher) => {
+    const aendern = async (text, vorher) => {
       KN.lauf = { profil: { flug: true, flugAb: "Frankfurt", erwachsene: 2, kinder: 0, flugZeit: "frueh", flugStopps: "egal", ...vorher }, flugWartet: "h01" };
       KN.notieren = () => {}; KN.sagen = () => {}; KN.sichern = () => {}; KN.gespraechPush = () => {};
-      try { KN.flugWunsch(text, { gezeigt: true }); } catch (e) { return "fehler " + e.message; }
+      try { await mitModell(() => KN.flugWunsch(text, { gezeigt: true })); } catch (e) { return "fehler " + e.message; }
       return [KN.lauf.profil.flugKlasse ?? null, KN.lauf.profil.flugKoffer ?? null, KN.lauf.fortsetzenMit ?? null];
     };
-    pruefe("Nach den Empfehlungen: 'doch lieber Economy' legt neu vor", aendern("doch lieber Economy", { flugKlasse: "business", flugKoffer: false }), ["economy", false, "buchung_vorbereiten"]);
-    pruefe("Nach den Empfehlungen: 'doch ohne Koffer' legt neu vor", aendern("doch ohne Koffer", { flugKlasse: "economy", flugKoffer: true }), ["economy", false, "buchung_vorbereiten"]);
-    pruefe("Nach den Empfehlungen: dieselbe Klasse aendert nichts", aendern("Economy passt", { flugKlasse: "economy", flugKoffer: false }), ["economy", false, null]);
+    pruefe("Nach den Empfehlungen: 'doch lieber Economy' legt neu vor", await aendern("doch lieber Economy", { flugKlasse: "business", flugKoffer: false }), ["economy", false, "buchung_vorbereiten"]);
+    pruefe("Nach den Empfehlungen: 'doch ohne Koffer' legt neu vor", await aendern("doch ohne Koffer", { flugKlasse: "economy", flugKoffer: true }), ["economy", false, "buchung_vorbereiten"]);
+    pruefe("Nach den Empfehlungen: dieselbe Klasse aendert nichts", await aendern("Economy passt", { flugKlasse: "economy", flugKoffer: false }), ["economy", false, null]);
   }
 
   /* Ostern (22.11.2026). Gemeldet: "an Ostern 9 naechte nach malle" ergab

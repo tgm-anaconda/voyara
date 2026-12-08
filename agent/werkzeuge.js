@@ -1860,7 +1860,7 @@ const Werkzeuge = {
     return { ok: true, text: "Kasse angesehen.", daten: Kasse.stand() };
   },
 
-  async buchungAbschliessen({ nurVorbereiten = false, daten = {} } = {}) {
+  async buchungAbschliessen({ nurVorbereiten = false, daten = {}, bisZusage = false } = {}) {
     // Schritt 2 oder 3: Bestaetigungsknopf liegt schon vor
     let knopf = this.finde("#confirmBtn");
 
@@ -1933,24 +1933,14 @@ const Werkzeuge = {
       // Ohne Landezeit keine Schaetzung: fragen statt raten
       if (feldAnkunft && !feldAnkunft.value) fehlt.push("ungefähre Ankunftszeit am Haus");
 
-      /* Den Hinweis zur Studie hakt die Person selbst an (Ben, 06.12.2026).
-         Es ist ihre Erklaerung ("Ich habe die Hinweise gelesen"), nicht
-         die des Agenten. Er zeigt darauf und wartet; sobald sie anhakt,
-         macht er von selbst weiter (Kern.studienhinweisGesetzt). */
-      const feldTerms = this.finde("#gTerms");
-      if (feldTerms && !feldTerms.checked) {
-        if (!fehlt.length) {
-          this.zuletztGeaendert = geaendert;
-          if (!feldTerms.dataset.agentWartet) {
-            feldTerms.dataset.agentWartet = "1";
-            feldTerms.addEventListener("change", () => {
-              if (feldTerms.checked && typeof Kern !== "undefined" && Kern.studienhinweisGesetzt) Kern.studienhinweisGesetzt();
-            }, { once: true });
-          }
-          try { await Zeiger.lies(feldTerms.closest(".studienhinweis") || feldTerms, { dauer: 600, hinweis: "Hinweis zur Studie - bitte selbst anhaken" }); } catch { /* egal */ }
-          return { ok: false, daten: { wartetAufHaken: true, fehlt: [], geaendert },
-            text: "Der Hinweis zur Studie muss noch angehakt werden - das macht die Person selbst." };
-        }
+      /* Erst fragen, dann zur Pruefung (Ben, 08.12.2026). Statt auf den
+         Haken zum Studienhinweis (entfallen) haelt der Agent hier an und
+         fragt "Soll ich die Buchung abschliessen?". Erst nach dem Ja klickt
+         er weiter zur Pruefseite (Werkzeugkasten, kasseZugesagt). */
+      if (bisZusage && !fehlt.length) {
+        this.zuletztGeaendert = geaendert;
+        return { ok: false, daten: { wartetAufZusage: true, fehlt: [], geaendert },
+          text: "Alles eingetragen - vor dem Weiter zur Pruefung fragt der Agent, ob er abschliessen soll." };
       }
 
       if (fehlt.length) {
