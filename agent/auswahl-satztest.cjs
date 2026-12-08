@@ -46,6 +46,8 @@ const ABSCHL = [{ key: "pruefen", label: "Der Assistent soll die Angaben pruefen
 const FLUGN_F = "Du hattest am Anfang gesagt, dass du ohne Flug reisen möchtest. Soll es dabei bleiben, oder soll ich doch einen Flug dazu heraussuchen?";
 const FLUGN = [{ key: "ohne", label: "Es soll ohne Flug bleiben" }, { key: "mit", label: "Doch einen Flug dazu heraussuchen" }];
 const KASSE_F = "Alles ist eingetragen. Möchtest du selbst noch einmal alles prüfen, oder soll ich die Angaben für dich prüfen?";
+// Die Ankunft wird gelesen, wenn die Kasse danach fragt (Satztest 08.12.: mit dieser Frage 4/4)
+const ANKUNFT_F = "Für die Buchung fehlen noch: ungefähre Ankunftszeit am Haus. Die habe ich nirgendwo stehen - sag sie mir einfach, dann trage ich sie ein.";
 const ANKUNFT = [{ key: "ja", label: "Die Person sagt, wann sie an der Unterkunft ankommt (gegen 9 Uhr)" }];
 const VERS = [{ key: "ja", label: "Die Reiseruecktrittsversicherung abwaehlen" }];
 
@@ -53,15 +55,16 @@ const S = [
   ["zusage", ZUSAGE_F, ZUSAGE, "jo mach", "ja"],
   ["zusage", ZUSAGE_F, ZUSAGE, "ja gerne", "ja"],
   ["zusage", ZUSAGE_F, ZUSAGE, "moment noch", "nein"],
-  ["zusage", ZUSAGE_F, ZUSAGE, "was kostet das insgesamt?", "keine"],
+  // "nein" ist hier gleichwertig: ohne Knopf geht ein Nein ans Modell (Satztest 08.12.)
+  ["zusage", ZUSAGE_F, ZUSAGE, "was kostet das insgesamt?", "keine|nein"],
   ["abschluss", ABSCHL_F, ABSCHL, "mach du mal", "pruefen"],
   ["abschluss", ABSCHL_F, ABSCHL, "schau ich mir selbst an", "selbst"],
   ["abschluss", ABSCHL_F, ABSCHL, "prüf bitte für mich", "pruefen"],
   ["flugnachfrage", FLUGN_F, FLUGN, "nee passt so", "ohne"],
   ["flugnachfrage", FLUGN_F, FLUGN, "ach, dann doch mit Flug", "mit"],
   ["flugnachfrage", FLUGN_F, FLUGN, "wir fahren mit dem Auto", "ohne"],
-  ["ankunft", KASSE_F, ANKUNFT, "unser Flug geht um 9 Uhr", "keine"],
-  ["ankunft", KASSE_F, ANKUNFT, "wir sind so gegen 9 Uhr da", "ja"],
+  ["ankunft", ANKUNFT_F, ANKUNFT, "unser Flug geht um 9 Uhr", "keine"],
+  ["ankunft", ANKUNFT_F, ANKUNFT, "wir sind so gegen 9 Uhr da", "ja"],
   ["versicherung", KASSE_F, VERS, "die Versicherung brauche ich nicht", "ja"],
   ["versicherung", KASSE_F, VERS, "ist die Versicherung nicht schon drin?", "keine"],
   ["anhalt", ANHALT_F, ANHALT, "jo, zieh das durch", "weiter"],
