@@ -6916,10 +6916,13 @@ const Kern = {
       ? [{ key: "weiter", label: "Die Buchung doch abschliessen", sinn: "ich soll die Buchung doch abschließen", chip: "Doch buchen" },
         { key: "nichtBuchen", label: "Nicht buchen", sinn: "ich soll nicht buchen", chip: "Nicht buchen" },
         { key: "aendern", label: "Vorher noch etwas aendern", sinn: "du möchtest vorher noch etwas ändern", chip: "Ich möchte etwas ändern" },
-        { key: "selbst", label: "Die Person macht selbst weiter, der Agent soll nichts mehr tun", sinn: "du machst selbst weiter", chip: null }]
-      : [{ key: "weiter", label: "Der Agent soll weitermachen", sinn: "ich soll weitermachen", chip: "Weitermachen" },
-        { key: "selbst", label: "Die Person sucht selbst weiter, der Agent soll nichts mehr tun", sinn: "du suchst selbst weiter", chip: "Ich suche selbst weiter" },
-        { key: "aendern", label: "Die Person moechte etwas aendern", sinn: "du möchtest etwas ändern", chip: "Ich möchte etwas ändern" }];
+        { key: "selbst", label: "Der Assistent soll aufhoeren; die Person macht ab jetzt selbst weiter", sinn: "du machst selbst weiter", chip: null }]
+      /* Beschreibungen aus Sicht des Assistenten (Satztest 08.12.2026): Mit
+         "Der Agent soll weitermachen" / "Die Person sucht selbst weiter"
+         vertauschte das Modell "zieh das durch" und "ab hier kuemmere ich mich". */
+      : [{ key: "weiter", label: "Der Assistent soll mit seiner Arbeit weitermachen", sinn: "ich soll weitermachen", chip: "Weitermachen" },
+        { key: "selbst", label: "Der Assistent soll aufhoeren; die Person macht ab jetzt selbst weiter", sinn: "du suchst selbst weiter", chip: "Ich suche selbst weiter" },
+        { key: "aendern", label: "Die Person will etwas aendern, sagt aber noch nicht, was", sinn: "du möchtest etwas ändern", chip: "Ich möchte etwas ändern" }];
   },
 
   async anhaltAntwort(t, opts = {}) {
@@ -6955,6 +6958,15 @@ const Kern = {
       AgentPanel.platzMachen?.();
       this.sichern();
       return true;
+    }
+    /* Eine getippte Aenderung ("lieber nach Kreta") geht ans Modell, das sie
+       umsetzt oder nachfragt (Satztest 08.12.2026). Den festen Satz "Sag mir,
+       was ich anders machen soll" gibt es nur zum Knopf. */
+    const knopf = optionen.some((o) => o.chip && o.chip.trim().toLowerCase() === String(t).trim().toLowerCase());
+    if (wahl === "aendern" && !knopf) {
+      this.notieren("anhalt_aendern_frei", { werkzeug: h?.werkzeug || null });
+      this.lauf.phase = "gespraech";
+      return false;
     }
     if (wahl === "aendern" || wahl === "nichtBuchen") {
       zeigen();

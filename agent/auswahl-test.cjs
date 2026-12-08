@@ -132,6 +132,13 @@ const letzteFrage = () => [...gesagt].reverse().find((x) => x.wer === "bot")?.s 
   r = await KN.anhaltAntwort("ja", {});
   pruefe("Anhalten: 'ja' auf die Rueckfrage", [r, KN.lauf.fortsetzenMit], [false, "suchen"]);
 
+  frisch({ anhalt: { ...anhalt } }); lesung = "aendern";
+  r = await KN.anhaltAntwort("eigentlich lieber nach Kreta", {});
+  pruefe("Anhalten: getippte Aenderung geht ans Modell, kein fester Satz", [r, gesagt.filter((x) => x.wer === "bot").length], [false, 0]);
+  frisch({ anhalt: { ...anhalt } }); lesung = null;
+  r = await KN.anhaltAntwort("Ich möchte etwas ändern", {});
+  pruefe("Anhalten: Knopf 'etwas aendern' bekommt den festen Satz", [r, /anders machen soll/.test(letzteFrage() || "")], [true, true]);
+
   /* 3. Budget-Halt */
   let vorgelegt = null;
   KN.auswahlVorlegen = async (ids) => { vorgelegt = ids; return []; };

@@ -8,15 +8,16 @@
  * Live-Schnittstelle. Laeuft erst, wenn die Schnittstelle das Thema kennt
  * (nach dem Hochladen).
  *
- * soll: Schluessel der gemeinten Moeglichkeit oder "keine".
+ * soll: Schluessel der gemeinten Moeglichkeit oder "keine"; "a|b" = beides richtig
+ * (beim Anhalten fuehren "aendern" ohne Knopf und "keine" beide zum Modell).
  */
 const URL_API = "https://voyara-virid.vercel.app/api/agent";
 
 const ANHALT_F = "Du hast mich angehalten, während ich gesucht habe. Ich mache erst weiter, wenn du es sagst. Wie soll es weitergehen?";
 const ANHALT = [
-  { key: "weiter", label: "Der Agent soll weitermachen" },
-  { key: "selbst", label: "Die Person sucht selbst weiter, der Agent soll nichts mehr tun" },
-  { key: "aendern", label: "Die Person moechte etwas aendern" }];
+  { key: "weiter", label: "Der Assistent soll mit seiner Arbeit weitermachen" },
+  { key: "selbst", label: "Der Assistent soll aufhoeren; die Person macht ab jetzt selbst weiter" },
+  { key: "aendern", label: "Die Person will etwas aendern, sagt aber noch nicht, was" }];
 const BUDGET_F = "Alle passenden Häuser liegen über deinem Budget von 900 €. Soll ich sie dir trotzdem zeigen?";
 const BUDGET = [
   { key: "trotzdem", label: "Die Vorschlaege trotz Ueberschreitung des Budgets zeigen" },
@@ -43,9 +44,13 @@ const S = [
   ["anhalt", ANHALT_F, ANHALT, "passt, ab hier kümmere ich mich", "selbst"],
   ["anhalt", ANHALT_F, ANHALT, "ich will selbst nichts mehr machen, mach du weiter", "weiter"],
   ["anhalt", ANHALT_F, ANHALT, "lass mal, ich klick selber rum", "selbst"],
-  ["anhalt", ANHALT_F, ANHALT, "eigentlich will ich lieber nach Kreta", "keine"],
+  ["anhalt", ANHALT_F, ANHALT, "eigentlich will ich lieber nach Kreta", "aendern|keine"],
   ["anhalt", ANHALT_F, ANHALT, "warum hast du angehalten?", "keine"],
   ["anhalt", ANHALT_F, ANHALT, "ich würd gern noch was ändern", "aendern"],
+  ["anhalt", ANHALT_F, ANHALT, "ok weiter", "weiter"],
+  ["anhalt", ANHALT_F, ANHALT, "nee lass, ich mach das jetzt allein", "selbst"],
+  ["anhalt", ANHALT_F, ANHALT, "nimm lieber ein Hotel mit Pool", "aendern|keine"],
+  ["anhalt", ANHALT_F, ANHALT, "Moment, ich will was anders haben", "aendern"],
   ["budget", BUDGET_F, BUDGET, "ok, lass mal sehen", "trotzdem"],
   ["budget", BUDGET_F, BUDGET, "ja zeig her", "trotzdem"],
   ["budget", BUDGET_F, BUDGET, "dann geh ich auf 1200 hoch", "erhoehen"],
@@ -77,7 +82,7 @@ const S = [
       ist = !d?.ok ? `FEHLER ${d?.fehler || r.status}` : n === 0 ? "keine" : (opt[n - 1]?.key ?? "keine");
       tok.e += d?.verbrauch?.eingabe || 0; tok.a += d?.verbrauch?.ausgabe || 0;
     } catch (e) { ist = "FEHLER " + e.message; }
-    if (ist === soll) gut++; else falsch.push(`  [${k}] "${du}" -> ${ist}, soll ${soll}`);
+    if (soll.split("|").includes(ist)) gut++; else falsch.push(`  [${k}] "${du}" -> ${ist}, soll ${soll}`);
   }
   console.log(`Auswahl-Lesung: ${gut}/${S.length} richtig`);
   if (falsch.length) console.log(falsch.join("\n"));
