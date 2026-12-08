@@ -37,7 +37,7 @@ const F = [
 // Was sofort gelten darf - von Hand geprueft (27.11.2026)
 const SOLL = {
   "zeit|Juli": { monat: 7 }, "zeit|im Juli": { monat: 7 }, "zeit|Juli bitte": { monat: 7 }, "zeit|Mai 2027": { monat: 5 }, "zeit|Sept": { monat: 9 },
-  "zeit|Juni/Juli": { monate: [6, 7], monat: 6 }, "zeit|Mitte August": { monat: 8 }, "zeit|Ende März": { monat: 3 },
+  "zeit|Juni/Juli": { monate: [6, 7] }, "zeit|Mitte August": { monat: 8 }, "zeit|Ende März": { monat: 3 },
   "dauer|9": { naechte: 9 }, "dauer|1 Woche": { naechte: 7 }, "dauer|14": { naechte: 14 }, "dauer|5 Nächte": { naechte: 5 }, "dauer|2 Wochen bitte": { naechte: 14 }, "dauer|1": { naechte: 1 },
   "reisende|2": { personen: 2 }, "reisende|4 Personen": { personen: 4 }, "reisende|allein": { erwachsene: 1, kinder: 0 }, "reisende|2 Erwachsene 3 Kinder": { erwachsene: 2, kinder: 3 }, "reisende|12": { personen: 12 },
   "kinderAlter|5|1": { kinderAlter: [5] }, "kinderAlter|3 und 7": { kinderAlter: [3, 7] }, "kinderAlter|1 Jahr": { kinderAlter: [1] }, "kinderAlter|3 7 9": { kinderAlter: [3, 7, 9] },
@@ -56,7 +56,13 @@ for (const [thema, satz, lage = {}] of F) {
   const kern = { lauf: { profil: p, gespraech: [{ role: "user", content: satz }], protokoll: [], gefragtWie: {}, uebersprungen: {}, zugSeit: 3 }, notieren() {}, standAnzeigen() {}, sichern() {}, sagen() {} };
   const vorher = JSON.stringify(p);
   try { WK.antwortSelbstLesen(kern, thema, satz); } catch { /* zaehlt nur, was im Stand steht */ }
-  const sofort = JSON.stringify(p) !== vorher ? Object.fromEntries(Object.entries(p).filter(([k, w]) => k !== "vonPerson" && JSON.stringify(w) !== JSON.stringify(JSON.parse(vorher)[k]))) : null;
+  /* Seit 07.12.2026 (Umbau "Modell zuerst", Stufe 3) traegt der Kern nichts
+     mehr sofort ein: Seine Lesung ist nur die Gegenprobe (lauf.kernLesung).
+     Geprueft wird jetzt, ob diese Gegenprobe stimmt - und dass der Stand
+     unberuehrt bleibt. */
+  if (JSON.stringify(p) !== vorher) { schlecht++; zeilen.push(`  STAND GEAENDERT ${thema} "${satz}"`); continue; }
+  const kl = kern.lauf.kernLesung?.werte;
+  const sofort = kl ? Object.fromEntries(Object.entries(kl).filter(([, w]) => w != null)) : null;
   const schl = thema === "kinderAlter" && satz === "5" ? `${thema}|${satz}|${lage.kinder}` : `${thema}|${satz}`;
   const soll = SOLL[schl] || null;
   const ok = JSON.stringify(sofort) === JSON.stringify(soll);

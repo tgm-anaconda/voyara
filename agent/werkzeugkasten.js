@@ -3716,7 +3716,47 @@ const Werkzeugkasten = {
        als Gesamtbudget, "10 Tage" als 10 Naechte, "Sommerferien") liefert
        das Modell, der Kern vergleicht nur. */
     if (!this.eindeutigeAntwort(text, werte) || this.lesartDeutung(thema, werte, t)) { kern.lauf.kandidat = { thema, werte, text: t }; return null; }
-    return this.werteUebernehmen(kern, thema, werte, t, "antwort_selbst_gelesen");
+    /* NUR NOCH GEGENPROBE (07.12.2026, Umbau "Modell zuerst", Stufe 3).
+       Ben: Der Kern ist nie die alleinige Verstaendnisinstanz. Bis hierhin
+       galt ein reiner Wert ("9", "Juli") sofort (Regel vom 28.11.) - der
+       Stand, den das Modell danach sah, enthielt ihn schon, und das Modell
+       meldete ihn oft nicht mehr: Faktisch entschied der Kern allein.
+       Jetzt merkt sich der Kern seine Lesung nur. Nach dem Modell gleicht
+       kernLesungAbgleichen ab: gleich -> gilt; verschieden -> Rueckfrage;
+       Modell (und zweite Lesung) ohne Wert -> einmal nachfragen. */
+    kern.lauf.kernLesung = { thema, werte: { ...werte }, text: t, zug: kern.lauf.zugSeit };
+    kern.notieren("kern_liest_mit", { thema, werte });
+    return null;
+  },
+
+  // Abgleich der Kern-Lesung mit dem Modell (Stufe 3, siehe antwortSelbstLesen)
+  KERN_MODELLFELD: { personen: "personenGesamt" },
+  kernLesungAbgleichen(a, kern) {
+    const l = kern.lauf, kl = l.kernLesung;
+    l.kernLesung = null;
+    if (!kl || l.chipFest || a.nachricht_art === "frage") return;
+    const norm = (f, x) => (x == null ? null : f === "anreise" ? String(x).slice(5, 10)
+      : Array.isArray(x) ? JSON.stringify([...x].map(Number).sort((m, n) => m - n))
+      : typeof x === "string" ? x.toLowerCase() : JSON.stringify(Number.isFinite(Number(x)) && x !== true && x !== false ? Number(x) : x));
+    const fehlt = {};
+    for (const [f, w] of Object.entries(kl.werte || {})) {
+      if (w == null) continue;
+      const mf = this.KERN_MODELLFELD[f] || f;
+      // personen: das Modell darf es auch als Erwachsene + Kinder sagen
+      let m = a[mf];
+      if (f === "personen" && m == null && a.erwachsene != null) m = Number(a.erwachsene) + Number(a.kinder || 0);
+      if (m == null) { fehlt[f] = w; continue; }
+      if (norm(f, m) === norm(f, w)) { l.gleichGelesen = [...(l.gleichGelesen || []), f]; continue; }
+      if (!(l.leseKonflikt && l.leseKonflikt.zug === l.zugSeit)) {
+        l.leseKonflikt = { feld: f, thema: kl.thema, kern: w, modell: m, zug: l.zugSeit };
+        kern.notieren("kern_gegen_modell", { feld: f, kern: w, modell: m, stufe3: true });
+        delete a[mf];
+      }
+    }
+    if (Object.keys(fehlt).length) {
+      kern.notieren("kern_ohne_modell", { thema: kl.thema, werte: fehlt });
+      this.kandidatMerken(kern, kl.thema, fehlt);
+    }
   },
 
   /* Eine Lesung des Kerns, die das Modell nicht bestaetigt hat, als
@@ -5294,6 +5334,7 @@ const Werkzeugkasten = {
          Nachricht steht, wird nachgefragt statt still weitergemacht. */
       const netzRoh = Object.fromEntries(Werkzeugkasten.NETZ_FELDER.filter((f) => a[f] != null).map((f) => [f, a[f]]));
       if (typeof Absicherung !== "undefined" && Absicherung.lesung) await Absicherung.nachlesenAbwarten(a, kern);
+      Werkzeugkasten.kernLesungAbgleichen(a, kern);   // Stufe 3 (07.12.2026)
       // Was die zweite Lesung eingesetzt hat, faengt das Netz genauso auf (06.12.2026)
       for (const f of Werkzeugkasten.NETZ_FELDER) if (a[f] != null && netzRoh[f] == null) netzRoh[f] = a[f];
       /* Das Letzte zaehlt (25.11.2026): "ach doch, Mallorca kann rein" hebt

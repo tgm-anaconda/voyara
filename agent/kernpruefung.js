@@ -2139,7 +2139,9 @@ const Kernpruefung = {
       try { Werkzeugkasten.antwortSelbstLesen(kern, f.thema, f.text); }
       catch (e) { melde("selbst_absturz", `"${f.text}": ${e && e.message}`, f.thema); continue; }
       // Seit dem 27.11.2026: was mehr als der reine Wert ist, wird Kandidat (das Modell liefert, der Kern vergleicht)
-      const ist = p[f.feld] === undefined ? (kern.lauf.kandidat?.werte?.[f.feld] ?? null) : p[f.feld];
+      // Seit dem 07.12.2026 (Stufe 3) traegt der Kern auch reine Werte nicht mehr ein: seine Lesung ist die Gegenprobe (kernLesung)
+      const kl = kern.lauf.kernLesung?.werte?.[f.feld];
+      const ist = kl !== undefined ? kl : p[f.feld] === undefined ? (kern.lauf.kandidat?.werte?.[f.feld] ?? null) : p[f.feld];
       if (JSON.stringify(ist) !== JSON.stringify(f.wert === undefined ? null : f.wert)) {
         melde("selbst_falsch", `${f.thema}: "${f.text}" ergab ${f.feld}=${JSON.stringify(ist)}, erwartet ${JSON.stringify(f.wert)}`, f.thema);
       }
@@ -2147,7 +2149,7 @@ const Kernpruefung = {
          das. Bleibt der Stand wie er war (weil die Person den Wert selbst
          genannt hat), gibt es nichts zu quittieren. */
       const vorWert = (f.stand || {})[f.feld] === undefined ? null : (f.stand || {})[f.feld];
-      const veraendert = JSON.stringify(ist) !== JSON.stringify(vorWert);
+      const veraendert = JSON.stringify(p[f.feld]) !== JSON.stringify(vorWert);   // seit Stufe 3 (07.12.2026) nur, was wirklich im Stand steht
       if (veraendert && p[f.feld] !== undefined && !(kern.lauf.zuletztGemerkt || []).includes(f.feld)) {   // nur, was wirklich im Stand steht (ein Kandidat wird nicht quittiert)
         melde("selbst_ohne_quittung", `${f.thema}: "${f.text}" wurde gesetzt, steht aber nicht in zuletztGemerkt`, f.thema);
       }
@@ -2175,7 +2177,12 @@ const Kernpruefung = {
         const kern = { lauf, notieren() {}, standAnzeigen() {}, sichern() {} };
         let vorher = null;
         try { vorher = Werkzeugkasten.fahrplan(JSON.parse(JSON.stringify(p)), { ...lauf, profil: undefined }); } catch { vorher = null; }
-        try { Werkzeugkasten.antwortSelbstLesen(kern, w.thema, w.text); }
+        try {
+          Werkzeugkasten.antwortSelbstLesen(kern, w.thema, w.text);
+          /* Seit 07.12.2026 (Stufe 3) gilt der Wert erst, wenn das Modell
+             dasselbe liest. Hier: ein Modell, das richtig liest. */
+          if (lauf.kernLesung) Werkzeugkasten.werteUebernehmen(kern, w.thema, lauf.kernLesung.werte, w.text, "modell_gleich");
+        }
         catch (e) { melde("selbst_absturz", `${w.thema}: ${e && e.message}`, w.thema); continue; }
         if (p[w.feld] === undefined || p[w.feld] === null) {
           melde("antwort_nicht_gelesen", `${w.thema}: "${w.text}" kam nicht im Stand an (Zähler ${mal})`, w.thema);
@@ -2206,6 +2213,7 @@ const Kernpruefung = {
         selbstGelesen: [], zuletztGemerkt: [], gefragt: null };
       const kern = { lauf, notieren() {}, standAnzeigen() {}, sichern() {} };
       Werkzeugkasten.antwortSelbstLesen(kern, "dauer", "9 Nächte");
+      if (kern.lauf.kernLesung) Werkzeugkasten.werteUebernehmen(kern, "dauer", kern.lauf.kernLesung.werte, "9 Nächte", "modell_gleich");   // Stufe 3: das Modell liest dasselbe
       const modell = "Ich merke mir 9 Nächte.";
       const uebrig = Werkzeugkasten.saetze(modell).filter((x) => !Werkzeugkasten.QUITTUNG.test(x)).join(" ").trim();
       const satz = Werkzeugkasten.aufnahmeSatz(kern, uebrig);
@@ -2328,6 +2336,7 @@ const Kernpruefung = {
       const kern = { lauf: { profil: p, gespraech: [], uebersprungen: {}, nichtVerstanden: {},
         selbstGelesen: [], zuletztGemerkt: [] }, notieren() {}, standAnzeigen() {}, sichern() {} };
       Werkzeugkasten.antwortSelbstLesen(kern, "preis", f.text);
+      if (kern.lauf.kernLesung) Werkzeugkasten.werteUebernehmen(kern, "preis", kern.lauf.kernLesung.werte, f.text, "modell_gleich");   // Stufe 3: das Modell liest dasselbe
       const istP = p[f.feld] ?? kern.lauf.kandidat?.werte?.[f.feld] ?? null;   // Kandidat zaehlt (27.11.2026)
       if (JSON.stringify(istP) !== JSON.stringify(f.wert)) {
         melde("preis_nicht_gelesen", `"${f.text}" ergab ${f.feld}=${JSON.stringify(p[f.feld])}, erwartet ${JSON.stringify(f.wert)}`, "preis");
@@ -2341,6 +2350,7 @@ const Kernpruefung = {
       const kern = { lauf: { profil: p, gespraech: [], uebersprungen: {}, nichtVerstanden: {},
         selbstGelesen: [], zuletztGemerkt: [] }, notieren() {}, standAnzeigen() {}, sichern() {} };
       Werkzeugkasten.antwortSelbstLesen(kern, "anreise", "14");
+      if (kern.lauf.kernLesung) Werkzeugkasten.werteUebernehmen(kern, "anreise", kern.lauf.kernLesung.werte, "14", "modell_gleich");   // Stufe 3: das Modell liest dasselbe
       const soll = f ? `${f.monat}-14` : null;
       if (p.anreise !== soll) melde("anreise_nicht_gelesen", `"14" ergab ${p.anreise}, erwartet ${soll}`, "anreise");
     }

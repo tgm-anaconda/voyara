@@ -19,7 +19,7 @@ async (page) => {
       ok: (p, c) => [p.erwachsene === 3 && p.kinder === 0 || "Reisende falsch", !/acht Jahre/.test(c) || "nimmt 8 Jahre an", /keine Kinder|über 18|volljährig|erwachsen/i.test(c) || "fragt nicht nach"] },
     im_sommer: { am: "18.11.", s: [{ du: "im Sommer", stand: V({ monate: [6, 7, 8] }) }],
       ok: (p, c) => [!p.monat || "Monat selbst gewaehlt " + p.monat, !/ich nehme Ju/i.test(c) || "nimmt Juni", /Juni|Juli|August|Monat/.test(c) || "fragt nicht nach dem Monat"] },
-    am_8ten: { am: "20.11.", s: [{ du: "im März", stand: V({ monat: 3 }) }, { du: "am 8ten", stand: V({}) }, { du: "zu 5", stand: V({ personenGesamt: 5 }) }],
+    am_8ten: { am: "20.11.", s: [{ du: "im März", stand: V({ monat: 3 }) }, { du: "am 8ten", stand: V({ anreise: "2027-03-08" }) }, { du: "zu 5", stand: V({ personenGesamt: 5 }) }],
       ok: (p, c) => [/-03-08$/.test(p.anreise || "") || "Anreise " + p.anreise, p.personen === 5 || "Personen " + p.personen, !p.naechte || "Naechte erfunden " + p.naechte] },
     tag_89: { am: "20.11.", s: [{ du: "im März", stand: V({ monat: 3 }) }, { du: "89", stand: V({ naechte: 89 }) }],
       ok: (p, c) => [!p.naechte || "89 als Naechte", /8\. oder den 9\./.test(c) || "fragt nicht 8. oder 9."] },
@@ -62,8 +62,12 @@ async (page) => {
       ok: (p, c) => [!(p.zieleAus || []).length || "Ausschluss " + p.zieleAus, !/Nicht Mallorca/.test(c) || "Nicht Mallorca"] },
     personen_55: { am: "neu", s: [...JULI, { du: "55", stand: V({ personenGesamt: 55, erwachsene: 55 }) }],
       ok: (p, c) => [!(p.personen > 12) || "55 uebernommen", !p.personen || "gekappt auf " + p.personen, /richtig verstanden|höchstens 24 Personen/.test(c.split("DU: 55")[1] || "") || "fragt nicht nach"] },   // seit 29.11.2026 nennt der Agent die Obergrenze
-    einunddreissig_wie_gesagt: { am: "22.11.", s: [{ du: "Ende Oktober", stand: V({ monat: 10 }) }, { du: "31 wie gesagt", stand: V({}) }],
+    einunddreissig_wie_gesagt: { am: "22.11.", s: [{ du: "Ende Oktober", stand: V({ monat: 10 }) }, { du: "31 wie gesagt", stand: V({ anreise: "2027-10-31" }) }],
       ok: (p, c) => [/-10-31$/.test(p.anreise || "") || "Anreise " + p.anreise, !p.naechte || "Naechte " + p.naechte] },
+    /* Stufe 3 (07.12.2026): Schweigt das Modell auf "am 8ten", entscheidet der
+       Kern nicht allein - er fragt einmal nach; ein Ja setzt den Tag. */
+    am_8ten_modell_schweigt: { am: "07.12.", s: [{ du: "im März", stand: V({ monat: 3 }) }, { du: "am 8ten", stand: V({}) }, { du: "Ja", stand: V({}) }],
+      ok: (p, c) => [/Habe ich dich richtig verstanden: 8\. März\?/.test(c) || "keine Rueckfrage", /-03-08$/.test(p.anreise || "") || "nach Ja: Anreise " + p.anreise, (c.match(/Habe ich dich richtig verstanden/g) || []).length === 1 || "mehrfach gefragt"] },
     reformationstag_freundin_17: { am: "22.11.", s: [{ du: "am Reformationstag", stand: V({ monat: 10 }) }, { du: "9", stand: V({ naechte: 9 }) }, { du: "ich und eine freundin", stand: V({ erwachsene: 2, kinder: 0, personenGesamt: 2 }) }, { du: "meine freundin ist 17", stand: V({ kinder: 1, kinderAlter: [17] }) }],
       ok: (p, c) => [/-10-31$/.test(p.anreise || "") || "Anreise " + p.anreise, p.erwachsene === 1 && p.kinder === 1 && p.personen === 2 || `Reisende ${p.erwachsene}/${p.kinder}/${p.personen}`] },
     faq_hotels: { am: "18./20.11.", s: [...JULI, ZWEI, { du: "Wie viele Hotels bietet ihr an?", stand: { nachricht_art: "frage", frage_beantwortet: "nein", typ: "hotel" }, text: "Es gibt insgesamt mehrere hundert Hotels." }],

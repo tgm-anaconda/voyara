@@ -125,7 +125,8 @@ const lies = (k, thema, du) => {
   k = await zug("flugAb", "Soll ich mit Abflug ab Düsseldorf rechnen?", "Ja, Abflug ab Düsseldorf", GF, { flugAb: "Mannheim" }, { chipWirkung: { "Ja, Abflug ab Düsseldorf": { flugAb: "Düsseldorf" } }, chipThema: "flugAb" });
   pruefe("... Modell schickt einen Flughafen, den es nicht gibt", k.lauf.profil.flugAb, "Düsseldorf");
   k = await zug("flugAb", "Von welchem Flughafen?", "duesseldorf", GF, {});
-  pruefe("Person tippt ohne Umlaut, Modell schickt nichts", k.lauf.profil.flugAb, "Düsseldorf");
+  // Seit 07.12.2026 (Stufe 3) entscheidet der Kern nicht allein: Er liest "Düsseldorf" mit und fragt einmal nach
+  pruefe("Person tippt ohne Umlaut, Modell schickt nichts: Rueckfrage statt allein setzen", [k.lauf.profil.flugAb ?? null, k.lauf.kandidatFrage?.werte?.flugAb ?? null].join(","), ",Düsseldorf");
   k = await zug("flugAb", "Von welchem Flughafen?", "lieber Köln", { ...GF, flugAb: "Hamburg" }, { flugAb: "Koeln" });
   pruefe("Wechsel des Flughafens geht weiter", k.lauf.profil.flugAb, "Köln");
   k = await zug("flugAb", "Von welchem Flughafen?", "ab Mannheim", { ...GF, flugAb: "Hamburg" }, { flugAb: "Mannheim" });

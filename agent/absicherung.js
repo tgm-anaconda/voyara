@@ -278,8 +278,7 @@ const Absicherung = {
     const themen = an.filter((th) => {
       if (l.gefragt !== th && !this.ANLASS[th]?.test(roh)) return false;
       if (Werkzeugkasten.chipBedeutung?.(th, roh, p)) return false;                 // Chip: der Kern weiss, was er tut
-      // Eindeutig ("9", "im Mai", "wir sind 2 erwachsene"): der Kern liest selbst
-      try { const w = Werkzeugkasten.SELBST_LESEN[th]?.(Werkzeugkasten.zusageTeil(roh, th).toLowerCase(), {}, Werkzeugkasten); if (w && Werkzeugkasten.eindeutigeAntwort(roh, w) && !Werkzeugkasten.lesartDeutung(th, w, roh)) return false; } catch { /* dann eben lesen lassen */ }
+      // Seit 07.12.2026 auch bei eindeutigen Antworten ("9"): Der Kern liest nur noch gegen (Stufe 3)
       return true;
     }).sort((a, b) => (a === l.gefragt ? -1 : b === l.gefragt ? 1 : 0)).slice(0, 2);
     if (!themen.length) return;
