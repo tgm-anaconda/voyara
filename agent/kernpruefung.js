@@ -865,7 +865,7 @@ const Kernpruefung = {
   anhalt() {
     const fehler = [];
     const melde = (art, text, satz = "") => fehler.push({ art, text, thema: "anhalt", satz });
-    if (typeof Kern === "undefined" || !Kern.anhaltAntwort) { melde("anhalt_fehlt", "Kern.anhaltAntwort fehlt"); return fehler; }
+    if (typeof Kern === "undefined" || !Kern.anhaltAntwort || !Kern.anhaltKernLesen) { melde("anhalt_fehlt", "Kern.anhaltAntwort fehlt"); return fehler; }
     const attrappe = () => {
       const k = Object.create(Kern);
       k.lauf = { gespraech: [], anhalt: null, profil: {} };
@@ -877,13 +877,20 @@ const Kernpruefung = {
       k.gespraechPush = (n) => k.lauf.gespraech.push(n);
       return k;
     };
+    /* Seit 08.12.2026 (Umbau "Modell zuerst", Stufe 4) liest das Modell die
+       Antwort; der Kern liest nur gegen (anhaltKernLesen). Geprueft wird,
+       was herauskommt, wenn das Modell richtig liest: Die Gegenprobe darf
+       dann keine unnoetige Rueckfrage ausloesen. Knoepfe gelten ohne Modell. */
+    const NAME = { weiter: "weiter", selbst: "selbst", aendern: "aendern", nichtBuchen: "aendern" };
     const lies = (text, werkzeug = "suchen") => {
       const k = attrappe();
-      k.lauf.anhalt = { werkzeug, gesagt: true };
-      const erledigt = k.anhaltAntwort(text);
-      if (k.lauf.fortsetzenMit) return "weiter";
-      if (!erledigt) return "neu";
-      return /stattdessen|anders machen/.test(k.gesagt.join(" ")) ? "aendern" : "selbst";
+      const buchung = werkzeug === "buchung_abschliessen";
+      const knopf = k.anhaltOptionen(buchung).find((o) => o.chip && o.chip.toLowerCase() === String(text).trim().toLowerCase());
+      if (knopf) return NAME[knopf.key];
+      const soll = this.ANHALT_FAELLE.find((f) => f.text === text)?.soll;
+      const modell = soll === "neu" || !soll ? "keine" : soll;
+      const r = Werkzeugkasten.wahlEntscheiden(k, "anhalt", modell, k.anhaltKernLesen(text, buchung), text);
+      return r?.fragen ? "rueckfrage" : r?.wahl ? NAME[r.wahl] : "neu";
     };
     for (const f of this.ANHALT_FAELLE) {
       const ist = lies(f.text, f.text === "Doch buchen" ? "buchung_abschliessen" : "suchen");
@@ -1125,8 +1132,8 @@ const Kernpruefung = {
     const lauf = (text, letzte) => {
       const k = Object.create(Kern);
       k.lauf = { letzteVorlage: [a.id, b.id], verlauf: [{ rolle: "bot", text: letzte }], gespraech: [], protokoll: [] };
-      k.sagen = () => {}; k.sichern = () => {}; k.gespraechPush = () => {};
-      return k.welchesHaus(text, { gezeigt: true });
+      // Seit 08.12.2026 (Stufe 4): Wer nachfragen muesste, liest erst das Modell - geprueft wird der Anlass
+      return !!k.welchesHausKandidaten(text);
     };
     const zwei = `${a.name} hat den besseren Service, ${b.name} die bessere Lage. Möchtest du eines der beiden buchen?`;
     if (!lauf("Ja das würde ich dann gerne buchen.", zwei)) fehler.push({ art: "haus_geraten", thema: "buchung", satz: "", text: "Zwei Haeuser im Satz, keines genannt - es wurde nicht nachgefragt" });

@@ -94,7 +94,9 @@ pruefe("'ohne Wien' wird gelesen", liest("gerne irgendwas Warmes, aber ohne Wien
 // Bens Beispiele (28.11.2026): "nicht" und ein Ort im selben Satz heisst noch nicht "Ort nein"
 pruefe("Ben: 'schon lange nicht mehr Urlaub gemacht, jetzt nach Kreta' schliesst Kreta nicht aus", liest("ich habe schon lange nicht mehr Urlaub gemacht, jetzt geht's ab nach Kreta"), []);
 pruefe("Ben: 'Mallorca mochte ich nicht, lieber Kreta' schliesst nur Mallorca aus", liest("Mallorca mochte ich nicht, ich fahre lieber nach Kreta"), ["mallorca"]);
-pruefe("Reiner Satz 'nicht nach Kreta' gilt sofort", (() => { const k = kernMit({}); k.regionenLesen.call(k, "nicht nach Kreta"); return [(k.lauf.profil.zieleAus || []).join(","), (k.lauf.ausschlussKern || []).join(",")]; })(), ["kreta", ""]);
+// Seit 08.12.2026 (Umbau "Modell zuerst", Stufe 4) ist auch der reine Satz nur Pruefwert; nur ein eigener Knopf gilt sofort
+pruefe("Reiner Satz 'nicht nach Kreta' ist nur Pruefwert", (() => { const k = kernMit({}); k.regionenLesen.call(k, "nicht nach Kreta"); return [(k.lauf.profil.zieleAus || []).join(","), (k.lauf.ausschlussKern || []).join(",")]; })(), ["", "kreta"]);
+pruefe("Eigener Knopf 'Nicht nach Kreta' gilt sofort", (() => { const k = kernMit({}); k.lauf.chips = ["Nicht nach Kreta"]; k.regionenLesen.call(k, "Nicht nach Kreta"); return [(k.lauf.profil.zieleAus || []).join(","), (k.lauf.ausschlussKern || []).join(",")]; })(), ["kreta", ""]);
 pruefe("Laengerer Satz ist nur Pruefwert", (() => { const k = kernMit({}); k.regionenLesen.call(k, "Mallorca mochte ich nicht, ich fahre lieber nach Kreta"); return [(k.lauf.profil.zieleAus || []).join(","), (k.lauf.ausschlussKern || []).join(",")]; })(), ["", "mallorca"]);
 pruefe("'rausnehmen' allein reicht", liest("nimm Kreta bitte raus"), ["kreta"]);
 pruefe("'alles ausser Mallorca'", liest("alles außer Mallorca bitte"), ["mallorca"]);
@@ -130,6 +132,7 @@ pruefe("Wunsch und Ablehnung ohne Umkehrwort dazwischen",
 (() => {
   const k = kernMit({ zielId: "marrakesch", zieleAuswahl: ["marrakesch", "kreta"] });
   if (typeof k.regionenLesen !== "function") { pruefe("Ablehnung raeumt Ziel und Auswahl", "keine Funktion", "geraeumt"); return; }
+  k.lauf.chips = ["Marrakesch bitte nicht"];   // seit Stufe 4 setzt der Kern nur beim eigenen Knopf selbst
   k.regionenLesen.call(k, "Marrakesch bitte nicht");
   pruefe("Ablehnung raeumt Ziel und Auswahl",
     { zielId: k.lauf.profil.zielId, auswahl: k.lauf.profil.zieleAuswahl },
@@ -140,6 +143,7 @@ pruefe("Wunsch und Ablehnung ohne Umkehrwort dazwischen",
 (() => {
   const k = kernMit({});
   if (typeof k.regionenLesen !== "function") { pruefe("Aufnahme wird vermerkt", "keine Funktion", ["zieleAus"]); return; }
+  k.lauf.chips = ["Lissabon bitte nicht"];
   k.regionenLesen.call(k, "Lissabon bitte nicht");
   pruefe("Aufnahme wird vermerkt", k.lauf.zuletztGemerkt, ["zieleAus"]);
 })();

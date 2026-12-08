@@ -331,6 +331,24 @@ const Absicherung = {
     const w = z && typeof z === "object" ? String(z.zusage || "").toLowerCase() : "";
     return ["ja", "nein", "anders", "unklar"].includes(w) ? w : null;
   },
+  /* Welche Moeglichkeit meint die Antwort? (08.12.2026, Umbau "Modell
+     zuerst", Stufe 4). Fuer Fragen des Kerns mit festen Antworten
+     (Anhalten, Budget-Halt, Preisbezug, welches Haus ...). Bis hierhin
+     las der Kern solche Antworten allein mit Wortmustern. Jetzt liest das
+     Modell zuerst; der Kern liest nur gegen (Werkzeugkasten.wahlEntscheiden).
+     optionen: [{ key, label }]. Ergebnis: key, "keine" (das Modell sieht
+     keine der Moeglichkeiten) oder null (keine Lesung, z. B. Ausfall). */
+  async auswahlLesen(kern, t, optionen) {
+    const roh = String(t || "").trim();
+    if (typeof Modell === "undefined" || !Modell.nachlesen || !roh || !(optionen || []).length) return null;
+    const g = (kern.lauf.gespraech || []).filter((n) => typeof n.content === "string" && n.content && ["user", "assistant"].includes(n.role));
+    const frage = [...g].reverse().find((n) => n.role === "assistant")?.content || "";
+    const prom = Modell.nachlesen({ thema: "auswahl", frage, antwort: roh, davor: [], stand: "", optionen: optionen.map((o) => o.label) }).catch(() => null);
+    const z = await Promise.race([prom, new Promise((f) => setTimeout(() => f(null), this.WARTEN_MS))]);
+    const n = Number(z && typeof z === "object" ? z.wahl : NaN);
+    if (!Number.isInteger(n)) return null;
+    return n === 0 ? "keine" : (optionen[n - 1]?.key ?? "keine");
+  },
   vergleichen(th, a, z, kern, x, geliefert) {
     const l = kern.lauf, p = l.profil || {};
     const frage = /\?\s*$/.test(x.roh) || a.nachricht_art === "frage";

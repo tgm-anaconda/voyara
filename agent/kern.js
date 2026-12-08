@@ -2017,17 +2017,17 @@ const Kern = {
       return;
     }
     this.lauf.stumm = false;
-    if (this.lauf.anhalt?.gesagt && this.anhaltAntwort(t, opts)) return;
-    if (this.lauf.budgetHalt && this.budgetAntwort(t, opts)) return;
+    if (this.lauf.anhalt?.gesagt && await this.anhaltAntwort(t, opts)) return;
+    if (this.lauf.budgetHalt && await this.budgetAntwort(t, opts)) return;
     // Antwort auf eine der vier Flugfragen (22.11.2026) - vor der Kasse,
     // damit "Mit Koffer" nicht als Kassenwunsch gelesen wird
     this.flugFrageLesen(t);
     this.flugAnzahlLesen(t);   // "Soll ich dir die 3 passendsten heraussuchen?" (06.12.2026 wieder angebunden)
     if (await this.kasseBedienen(t, opts)) return;
     this.buchungAmHaus(t);
-    if (this.welchesHaus(t, opts)) return;
+    if (await this.welchesHaus(t, opts)) return;
     if (this.kommaPruefen(t, opts)) return;
-    if (this.budgetPruefen(t, opts)) return;
+    if (await this.budgetPruefen(t, opts)) return;
     if (this.flugWunsch(t, opts)) return;
     this.ankunftLesen(t);
     this.zimmerAntwort(t);
@@ -2046,10 +2046,23 @@ const Kern = {
     const willSehen = (/(vorschl[aä]ge?|auswahl)\b/i.test(t) || /\bdie (drei|vier|fünf|fuenf|sechs)\b/i.test(t))
       && /(nochmal|noch einmal|wieder|zeig|sehen|ansehen|anschauen|zurück|zurueck|wo sind)/i.test(t);
     if (willSehen && (this.lauf.letzteVorlage || []).length) {
-      if (!opts.gezeigt) this.sagen(t, "user");
-      this.gespraechPush({ role: "user", content: t });
-      this.vorschlaegeNochmal("chip");
-      return;
+      /* Seit 08.12.2026 (Umbau "Modell zuerst", Stufe 4) nicht mehr allein
+         nach Wortmuster: Ausser beim eigenen Knopf liest das Modell, ob die
+         Person wirklich die Vorschlaege sehen will. */
+      const istKnopf = (this.lauf.chips || []).some((c) => String(c).trim().toLowerCase() === String(t).trim().toLowerCase());
+      let zeigen = istKnopf;
+      if (!istKnopf) {
+        const r = await this.auswahlKlaeren(t, opts, "vorschlaege_zeigen",
+          [{ key: "zeigen", label: "Die bisherigen Vorschlaege noch einmal ansehen", sinn: "du möchtest die Vorschläge noch einmal sehen", chip: "Vorschläge zeigen" }], "zeigen");
+        if (r?.gefragt) return;
+        zeigen = r?.wahl === "zeigen";
+      }
+      if (zeigen) {
+        if (!opts.gezeigt) this.sagen(t, "user");
+        this.gespraechPush({ role: "user", content: t });
+        this.vorschlaegeNochmal("chip");
+        return;
+      }
     }
     if (!opts.gezeigt) this.sagen(t, "user");
     this.gespraechPush({ role: "user", content: t });
@@ -2081,7 +2094,20 @@ const Kern = {
     {
       const pr = this.lauf.profil || {};
       const auswahl = pr.flugAbAuswahl || [];
+      let beide = false;
       if (auswahl.length > 1 && !pr.flugAb && Werkzeugkasten.MEHRERE_FLUGHAEFEN.test(t)) {
+        /* Seit 08.12.2026 (Stufe 4): Ausser beim eigenen Knopf liest das
+           Modell, ob wirklich alle offen bleiben sollen ("beide sind mir
+           zu weit" ist kein "beide offen lassen"). */
+        const name = (c) => (typeof Flug !== "undefined" && Flug.flughaefen?.().find((h) => h.code === c)?.name) || c;
+        const knopf = (this.lauf.chips || []).find((c) => /offen lassen/i.test(c)) || (auswahl.length > 2 ? "Alle offen lassen" : "Beide offen lassen");
+        const optionen = [{ key: "beide", label: "Alle genannten Flughaefen offen lassen", sinn: auswahl.length > 2 ? "alle Flughäfen sollen offen bleiben" : "beide Flughäfen sollen offen bleiben", chip: knopf },
+          ...auswahl.map((c) => ({ key: c, label: `Nur ab ${name(c)}`, sinn: `nur ab ${name(c)}`, chip: `Nur ${name(c)}` }))];
+        const r = await this.auswahlKlaeren(t, { ...opts, gezeigt: true, gepusht: true }, "flughaefen", optionen, "beide");
+        if (r?.gefragt) return;
+        beide = r?.wahl === "beide";
+      }
+      if (beide) {
         pr.flugAb = auswahl.join(",");
         pr.flugAbEgal = false;
         this.notieren("flughaefen_beide", { auswahl, wo: "kern" });
@@ -2092,6 +2118,8 @@ const Kern = {
         this.sichern();
       }
     }
+    // Eine Rueckfrage zu festen Moeglichkeiten gilt nur fuer die naechste Antwort (auswahlKlaeren)
+    this.lauf.auswahlOffen = null;
     /* Hat die Person selbst gesucht oder gefiltert? (20.11.2026)
        ------------------------------------------------------------------
        Ben am 20.11.2026: "Das lag daran, dass ich auf der Seite auch noch
@@ -5074,6 +5102,56 @@ const Kern = {
     return this.eingabe(text);
   },
 
+  /* Antworten auf Fragen des Kerns mit festen Moeglichkeiten (08.12.2026).
+     ------------------------------------------------------------------
+     Umbau "Modell zuerst", Stufe 4. Ben: Das Modell ist die grundlegende
+     Instanz fuer das Verstehen, der Kern nie die alleinige. Bis hierhin
+     las der Kern die Antworten auf seine eigenen Fragen (Anhalten,
+     Budget-Halt, Preisbezug, welches Haus, beide Flughaefen) allein mit
+     Wortmustern, bevor das Modell die Nachricht ueberhaupt sah.
+     Jetzt: Ein eigener Knopf gilt sofort (Knoepfe bleiben beim Kern).
+     Alles andere liest das Modell in einer kurzen zweiten Lesung
+     (Absicherung.auswahlLesen); der Kern liest gegen, und
+     Werkzeugkasten.wahlEntscheiden entscheidet nach der Regel von
+     zusageLesen. Hoechstens eine Rueckfrage je Frage.
+     optionen: [{ key, label (fuers Modell), sinn (fuer die Rueckfrage),
+     chip (Knopftext oder null) }]. Ergebnis: { wahl } | { gefragt } | null. */
+  async auswahlKlaeren(t, opts, art, optionen, kernSagt) {
+    const l = this.lauf, roh = String(t || "").trim(), klein = roh.toLowerCase();
+    const offen = l.auswahlOffen?.art === art ? l.auswahlOffen : null;
+    const knopf = optionen.find((o) => o.chip && o.chip.trim().toLowerCase() === klein);
+    if (knopf) { l.auswahlOffen = null; return { wahl: knopf.key }; }
+    if (offen && Object.hasOwn(offen.chips, klein)) { l.auswahlOffen = null; const k = offen.chips[klein]; return k ? { wahl: k } : null; }
+    // "Ja" auf "Habe ich dich richtig verstanden: ...?" meint die Vermutung
+    if (offen?.vermutung && !kernSagt && Werkzeugkasten.ZUSAGE_JA.test(roh)) kernSagt = offen.vermutung;
+    // Die Nachricht steht sofort im Chat, auch waehrend das Modell liest
+    if (!opts.gezeigt) { this.sagen(t, "user"); opts.gezeigt = true; }
+    const zweit = typeof Absicherung !== "undefined" && Absicherung.auswahlLesen ? await Absicherung.auswahlLesen(this, roh, optionen) : null;
+    const r = Werkzeugkasten.wahlEntscheiden(this, art, zweit, kernSagt, roh);
+    l.auswahlOffen = null;
+    if (r?.fragen) { this.auswahlNachfragen(t, art, r.fragen, optionen, opts); return { gefragt: true }; }
+    return r;
+  },
+  auswahlNachfragen(t, art, keys, optionen, opts = {}) {
+    const l = this.lauf;
+    const o = (k) => optionen.find((x) => x.key === k) || { sinn: k, chip: null };
+    if (!opts.gepusht) this.gespraechPush({ role: "user", content: t });
+    const satz = keys.length > 1
+      ? `Habe ich dich richtig verstanden: ${o(keys[0]).sinn}, oder ${o(keys[1]).sinn}?`
+      : `Habe ich dich richtig verstanden: ${o(keys[0]).sinn}?`;
+    const chips = (keys.length > 1 ? keys.map((k) => o(k).chip) : [o(keys[0]).chip, ...optionen.filter((x) => x.key !== keys[0]).map((x) => x.chip)]).filter(Boolean);
+    if (chips.length < 2) chips.push("Nein, etwas anderes");
+    const zuordnung = { "nein, etwas anderes": null };
+    for (const x of optionen) if (x.chip) zuordnung[x.chip.trim().toLowerCase()] = x.key;
+    l.auswahlOffen = { art, vermutung: keys.length === 1 ? keys[0] : null, chips: zuordnung };
+    this.sagenUndMerken(satz);
+    l.chips = chips;
+    l.chipWirkung = null; l.chipThema = null;
+    AgentPanel.setSuggestions(chips);
+    this.notieren("auswahl_rueckfrage", { art, keys });
+    this.sichern();
+  },
+
   /* Antworten auf Fragen, die der Kern selbst gestellt hat.
      ------------------------------------------------------------------
      Wer fragt, muss die Antwort lesen koennen - dieselbe Regel wie bei
@@ -5583,18 +5661,30 @@ const Kern = {
      gebucht wird, ist die Hauptmessgroesse; geraten werden darf hier
      nicht. Stehen in der letzten Nachricht des Agenten zwei oder mehr
      Haeuser und nennt die Person keines, fragt der Kern. */
-  welchesHaus(t, opts = {}) {
+  // Ob nachgefragt werden muss: zwei oder mehr Haeuser im letzten Satz, keines genannt
+  welchesHausKandidaten(t) {
     const satz = String(t).toLowerCase();
-    if (!/\b(buch\w*|nehm\w*|nimm)\b/.test(satz)) return false;
-    if (typeof getItemById !== "function") return false;
+    if (!/\b(buch\w*|nehm\w*|nimm)\b/.test(satz)) return null;
+    if (typeof getItemById !== "function") return null;
     const ids = [...new Set([...(this.lauf.letzteVorlage || []), ...(typeof Wishlist !== "undefined" && Wishlist.read ? Wishlist.read() : [])])];
     const items = ids.map((id) => getItemById(id)).filter(Boolean);
     const genannt = items.filter((it) => satz.includes(it.name.toLowerCase()) || satz.includes(it.name.toLowerCase().split(" ").slice(-1)[0]));
-    if (genannt.length) return false;
+    if (genannt.length) return null;
     const letzte = [...(this.lauf.verlauf || [])].reverse().find((n) => n.rolle === "bot")?.text || "";
     const imSatz = items.filter((it) => letzte.includes(it.name));
-    if (imSatz.length < 2) return false;
-    if (!opts.gezeigt) this.sagen(t, "user");
+    return imSatz.length < 2 ? null : imSatz;
+  },
+  async welchesHaus(t, opts = {}) {
+    const imSatz = this.welchesHausKandidaten(t);
+    if (!imSatz) return false;
+    /* Weiss das Modell, welches gemeint ist ("das erste", "das am Strand")?
+       Dann geht die Nachricht den normalen Weg (08.12.2026, Stufe 4). Bis
+       hierhin fragte der Kern nach, sobald kein Name im Satz stand. */
+    if (!opts.gezeigt) { this.sagen(t, "user"); opts.gezeigt = true; }
+    const zweit = typeof Absicherung !== "undefined" && Absicherung.auswahlLesen
+      ? await Absicherung.auswahlLesen(this, t, imSatz.map((it) => ({ key: it.id, label: it.name }))) : null;
+    this.notieren("auswahl_gelesen", { art: "welches_haus", modell: zweit, kern: null, ergebnis: zweit && zweit !== "keine" ? zweit : "fragen" });
+    if (zweit && zweit !== "keine") return false;
     this.gespraechPush({ role: "user", content: t });
     const namen = imSatz.map((it) => it.name);
     this.sagenUndMerken(`Gern. Welches soll ich buchen: ${namen.slice(0, -1).join(", ")} oder ${namen.at(-1)}?`);
@@ -5676,7 +5766,7 @@ const Kern = {
        fuer alle oder pro Person gemeint ist.
      Die Antwort liest er selbst; uebernommen wird sie in
      budgetUebernehmen, nach dem Zuruecksetzen der Quittungen. */
-  budgetPruefen(t, opts = {}) {
+  async budgetPruefen(t, opts = {}) {
     const p = this.lauf.profil || {};
     const satz = String(t);
     const zeigenUndFragen = (frage, chips, art) => {
@@ -5690,6 +5780,16 @@ const Kern = {
       return true;
     };
     const personen = (p.erwachsene || 0) + (p.kinder || 0);
+    const euroText = (n) => `${Number(n).toLocaleString("de-DE")} €`;
+    /* Wofuer der Betrag gilt, liest seit 08.12.2026 das Modell (Umbau
+       "Modell zuerst", Stufe 4); die Wortmuster sind die Gegenprobe. Die
+       Knoepfe des Kerns gelten sofort. Rechnen (mal Personen) bleibt beim
+       Kern. */
+    const bezugOptionen = (b, mitGesamt) => [
+      { key: "alle", label: `${euroText(b)} pro Nacht fuer alle zusammen`, sinn: `${euroText(b)} pro Nacht für euch alle zusammen`, chip: personen > 1 ? `${euroText(b)} pro Nacht für alle` : `${euroText(b)} pro Nacht` },
+      ...(personen > 1 ? [{ key: "person", label: `${euroText(b)} pro Nacht pro Person`, sinn: `${euroText(b)} pro Nacht pro Person`, chip: `${euroText(b)} pro Nacht pro Person` }] : []),
+      ...(mitGesamt ? [{ key: "gesamt", label: `${euroText(b)} fuer die ganze Reise`, sinn: `${euroText(b)} für die ganze Reise`, chip: `${euroText(b)} für die ganze Reise` }] : [])];
+    const istKnopf = (this.lauf.chips || []).some((c) => String(c).trim().toLowerCase() === satz.trim().toLowerCase());
 
     // Die Antwort auf die eigene Rueckfrage
     const offen = this.lauf.preisFrage;
@@ -5698,9 +5798,19 @@ const Kern = {
       const neuerBetrag = Werkzeugkasten.betragAusText(satz);
       const betrag = neuerBetrag || offen.betrag;
       let feld = null, wert = null, proPerson = null;
-      if (Werkzeugkasten.PRO_PERSON_WORT.test(satz) && personen > 0) { feld = "maxPreis"; wert = betrag * personen; proPerson = betrag; }
-      else if (/ganze reise|insgesamt|f(ü|ue)r alles|gesamt(?! pro nacht)/i.test(satz) && !Werkzeugkasten.PRO_NACHT_WORT.test(satz)) { feld = "budgetGesamt"; wert = betrag; }
-      else if (Werkzeugkasten.FUER_ALLE_WORT.test(satz) || Werkzeugkasten.PRO_NACHT_WORT.test(satz)) { feld = "maxPreis"; wert = betrag; }
+      // Allein unterwegs ist "pro Person" dasselbe wie "fuer alle"
+      const kernSagt = Werkzeugkasten.PRO_PERSON_WORT.test(satz) && personen > 0 ? (personen > 1 ? "person" : "alle")
+        : /ganze reise|insgesamt|f(ü|ue)r alles|gesamt(?! pro nacht)/i.test(satz) && !Werkzeugkasten.PRO_NACHT_WORT.test(satz) ? "gesamt"
+          : Werkzeugkasten.FUER_ALLE_WORT.test(satz) || Werkzeugkasten.PRO_NACHT_WORT.test(satz) ? "alle" : null;
+      let wahl = kernSagt;
+      if (!istKnopf) {
+        const r = await this.auswahlKlaeren(t, opts, "preis_bezug", bezugOptionen(betrag, true), kernSagt);
+        if (r?.gefragt) { this.lauf.preisFrage = { ...offen, betrag }; return true; }
+        wahl = r?.wahl || null;
+      }
+      if (wahl === "person" && personen > 0) { feld = "maxPreis"; wert = betrag * personen; proPerson = betrag; }
+      else if (wahl === "gesamt") { feld = "budgetGesamt"; wert = betrag; }
+      else if (wahl === "alle") { feld = "maxPreis"; wert = betrag; }
       if (feld) {
         this.lauf.preisDirekt = { feld, wert, proPerson };
         this.notieren("budget_geklaert", { feld, wert, proPerson });
@@ -5770,10 +5880,18 @@ const Kern = {
       return zeigenUndFragen(`Gelten die ${euro(betrag)} pro Nacht für euch alle zusammen oder pro Person?`,
         ["Für alle zusammen", "Pro Person"], "bezug");
     }
-    // Pro Person gesagt: gleich umrechnen
+    // Pro Person gesagt: gleich umrechnen - wenn das Modell es genauso liest (Stufe 4)
     if (proNacht && personGesagt && personen > 0) {
-      this.lauf.preisDirekt = { feld: "maxPreis", wert: betrag * personen, proPerson: betrag };
-      this.lauf.preisBezug = "person";
+      let wahl = "person";
+      if (!istKnopf && personen > 1) {
+        const r = await this.auswahlKlaeren(t, opts, "preis_bezug", bezugOptionen(betrag, true), "person");
+        if (r?.gefragt) { this.lauf.preisFrage = { betrag, art: "bezug" }; return true; }
+        wahl = r?.wahl || null;
+      }
+      if (wahl === "person") {
+        this.lauf.preisDirekt = { feld: "maxPreis", wert: betrag * personen, proPerson: betrag };
+        this.lauf.preisBezug = "person";
+      }
     }
     if (proNacht && alleGesagt && !personGesagt) this.lauf.preisBezug = "alle";
     return false;
@@ -5917,9 +6035,14 @@ const Kern = {
        laengeren Satz ("Mallorca mochte ich nicht, ich fahre lieber nach
        Kreta") entscheidet das Modell; der Kern vergleicht und fragt nach,
        wenn das Modell den Ausschluss nicht meldet. */
-    if (!this.ausschlussRein(t)) {
+    /* Seit 08.12.2026 auch der reine Satz (Umbau "Modell zuerst", Stufe 4):
+       Der Kern setzt den Ausschluss nicht mehr selbst. Das Modell meldet
+       zieleAus; meldet es ihn nicht, fragt der Kern nach
+       (bestaetigungRueckfrage, "auskern"). Nur ein eigener Knopf gilt sofort. */
+    const istKnopf = (this.lauf.chips || []).some((c) => String(c).trim().toLowerCase() === String(t).trim().toLowerCase());
+    if (!istKnopf || !this.ausschlussRein(t)) {
       this.lauf.ausschlussKern = neu;
-      this.notieren("ausschluss_pruefwert", { ziele: neu, satz: String(t).slice(0, 120) });
+      this.notieren("ausschluss_pruefwert", { ziele: neu, satz: String(t).slice(0, 120), rein: this.ausschlussRein(t) });
       return;
     }
     p.zieleAus = [...vorher, ...neu];
@@ -6033,11 +6156,18 @@ const Kern = {
   },
 
   /* Die Antwort auf die Budgetfrage vor der Vorlage. true: erledigt. */
-  budgetAntwort(t, opts = {}) {
+  async budgetAntwort(t, opts = {}) {
     const h = this.lauf.budgetHalt;
     this.lauf.budgetHalt = null;
     const satz = String(t).toLowerCase();
-    if (/trotzdem|zeig/.test(satz) && !/nicht/.test(satz)) {
+    // Seit 08.12.2026 (Stufe 4): Ausser beim Knopf liest das Modell, der Kern liest gegen
+    const kernSagt = /trotzdem|zeig/.test(satz) && !/nicht/.test(satz) ? "trotzdem" : null;
+    const r = await this.auswahlKlaeren(t, opts, "budget_halt", [
+      { key: "trotzdem", label: "Die Vorschlaege trotz Ueberschreitung des Budgets zeigen", sinn: "ich soll dir die Vorschläge trotzdem zeigen", chip: "Trotzdem zeigen" },
+      { key: "erhoehen", label: "Das Budget erhoehen", sinn: "du möchtest das Budget erhöhen", chip: "Budget erhöhen" },
+      { key: "aendern", label: "Andere Vorgaben machen", sinn: "du möchtest andere Vorgaben machen", chip: "Vorgaben ändern" }], kernSagt);
+    if (r?.gefragt) { this.lauf.budgetHalt = h; return true; }
+    if (r?.wahl === "trotzdem") {
       if (!opts.gezeigt) this.sagen(t, "user");
       this.gespraechPush({ role: "user", content: t });
       this.lauf.budgetBestaetigt = h.budget;
@@ -6768,18 +6898,45 @@ const Kern = {
      Kern sie selbst erledigt hat. Alles andere ist eine neue Nachricht
      und geht den normalen Weg - die Person darf auch einfach etwas
      Neues sagen. */
-  anhaltAntwort(t, opts = {}) {
-    const h = this.lauf.anhalt;
-    this.lauf.anhalt = null;
+  /* Gegenprobe des Kerns zur Antwort auf das Anhalten (seit 08.12.2026 nur
+     noch Gegenprobe, Stufe 4) und die festen Moeglichkeiten. Eigene
+     Funktionen, damit die Kernpruefung sie ohne Modell pruefen kann. */
+  anhaltKernLesen(t, buchung = false) {
     const satz = String(t).toLowerCase().replace(/[.!]+$/, "").trim();
     const weiter = /^(ja[, ]*)?(bitte )?(weiter(machen)?|mach( doch| bitte)? weiter|weiter so|fortsetzen|such(e)? weiter|suche fortsetzen|doch buchen|leg los|los|mach)( bitte)?$/i.test(satz)
       || /\b(mach|such|arbeite|geh)\w* (doch |bitte |einfach )?weiter\b/.test(satz)
       || /\bfortsetzen\b/.test(satz);
     const selbst = /\b(selbst|selber|allein|alleine)\b/.test(satz) && !/\bnicht (selbst|selber|allein)/.test(satz);
     const aendern = /etwas (anderes|ändern|aendern)|was ändern|was aendern|^nicht buchen$/.test(satz);
-    const zeigen = () => { if (!opts.gezeigt) this.sagen(t, "user"); this.gespraechPush({ role: "user", content: t }); };
+    // "Nicht buchen" ist nur bei der Buchungsfrage eine eigene Moeglichkeit
+    return selbst ? "selbst" : weiter ? "weiter" : aendern ? (buchung && /nicht buchen/.test(satz) ? "nichtBuchen" : "aendern") : null;
+  },
+  anhaltOptionen(buchung) {
+    return buchung
+      ? [{ key: "weiter", label: "Die Buchung doch abschliessen", sinn: "ich soll die Buchung doch abschließen", chip: "Doch buchen" },
+        { key: "nichtBuchen", label: "Nicht buchen", sinn: "ich soll nicht buchen", chip: "Nicht buchen" },
+        { key: "aendern", label: "Vorher noch etwas aendern", sinn: "du möchtest vorher noch etwas ändern", chip: "Ich möchte etwas ändern" },
+        { key: "selbst", label: "Die Person macht selbst weiter, der Agent soll nichts mehr tun", sinn: "du machst selbst weiter", chip: null }]
+      : [{ key: "weiter", label: "Der Agent soll weitermachen", sinn: "ich soll weitermachen", chip: "Weitermachen" },
+        { key: "selbst", label: "Die Person sucht selbst weiter, der Agent soll nichts mehr tun", sinn: "du suchst selbst weiter", chip: "Ich suche selbst weiter" },
+        { key: "aendern", label: "Die Person moechte etwas aendern", sinn: "du möchtest etwas ändern", chip: "Ich möchte etwas ändern" }];
+  },
 
-    if (weiter && !selbst) {
+  async anhaltAntwort(t, opts = {}) {
+    const h = this.lauf.anhalt;
+    this.lauf.anhalt = null;
+    const zeigen = () => { if (!opts.gezeigt) this.sagen(t, "user"); this.gespraechPush({ role: "user", content: t }); };
+    /* Seit 08.12.2026 (Umbau "Modell zuerst", Stufe 4): Die Wortmuster
+       (anhaltKernLesen) sind nur noch die Gegenprobe. Ausser bei den eigenen Knoepfen liest
+       das Modell, wie es weitergehen soll (auswahlKlaeren). */
+    const buchung = h?.werkzeug === "buchung_abschliessen";
+    const kernSagt = this.anhaltKernLesen(t, buchung);
+    const optionen = this.anhaltOptionen(buchung);
+    const r = await this.auswahlKlaeren(t, opts, "anhalt", optionen, kernSagt);
+    if (r?.gefragt) { this.lauf.anhalt = h; return true; }
+    const wahl = r?.wahl || null;
+
+    if (wahl === "weiter") {
       this.notieren("anhalt_weiter", { werkzeug: h?.werkzeug || null });
       // "Weitermachen" ist keine Antwort auf die offene Frage (22.11.2026)
       this.lauf.fortsetzungText = String(t).trim().toLowerCase();
@@ -6787,7 +6944,7 @@ const Kern = {
       this.lauf.fortsetzenHinweis = this.ANHALT_TAETIGKEIT[h?.werkzeug] ? `zuletzt: ${h.werkzeug}` : "zuletzt: deine Arbeit auf der Seite";
       return false;   // normaler Weg: Nachricht zeigen, Zug starten
     }
-    if (selbst) {
+    if (wahl === "selbst") {
       zeigen();
       const s = "Alles klar, die Seite gehört dir. Wenn du mich wieder brauchst, schreib einfach. Ich weiß noch, was wir besprochen haben.";
       this.sagen(s);
@@ -6799,9 +6956,9 @@ const Kern = {
       this.sichern();
       return true;
     }
-    if (aendern) {
+    if (wahl === "aendern" || wahl === "nichtBuchen") {
       zeigen();
-      const s = /nicht buchen/.test(satz)
+      const s = wahl === "nichtBuchen"
         ? "Alles klar, ich buche nicht. Sag mir einfach, was ich stattdessen tun soll."
         : "Sag mir einfach, was ich anders machen soll, zum Beispiel ein anderes Budget, eine andere Region oder andere Wünsche.";
       this.sagen(s);

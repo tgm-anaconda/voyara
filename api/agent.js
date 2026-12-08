@@ -234,22 +234,34 @@ const NACHLESEN = {
     json: '{"zusage": "ja" oder "nein" oder "anders" oder "unklar"}',
     regeln: ["ja: sie bestaetigt ohne Aenderung (zum Beispiel ja, genau, korrekt, richtig, stimmt, passt, gern, mach das).", "nein: sie lehnt ab oder verneint, ohne etwas anderes zu nennen.", "anders: sie nennt einen anderen Wert oder korrigiert etwas.", "unklar: weder Zustimmung noch Ablehnung, oder sie stellt eine Gegenfrage."],
     unklar: "" },
+  /* Welche der angebotenen Moeglichkeiten meint die Antwort? (08.12.2026,
+     Umbau "Modell zuerst", Stufe 4). Fuer Fragen des Kerns mit festen
+     Antworten (Anhalten, Budget, Preisbezug, welches Haus ...). Die
+     Moeglichkeiten kommen nummeriert mit; geantwortet wird die Nummer. */
+  auswahl: { frage: "Welche der folgenden Moeglichkeiten meint die Person mit ihrer Antwort?",
+    json: '{"wahl": Nummer der Moeglichkeit oder 0}',
+    regeln: ["Waehle eine Nummer nur, wenn die Antwort diese Moeglichkeit eindeutig meint - auch in eigenen Worten, umgangssprachlich oder mit Tippfehlern.", "Ein einfaches Ja auf eine Frage nach genau einer Moeglichkeit meint diese Moeglichkeit.", "0: keine der Moeglichkeiten, etwas anderes, eine Gegenfrage oder unklar."],
+    unklar: "" },
   preis: { frage: "Welche Preisgrenze nennt die Person, und wofuer gilt sie?", json: '{"betrag": Zahl oder null, "fuer": "nacht" oder "gesamt" oder "person" oder "unklar"}',
     regeln: ["Insgesamt, alles in allem, fuer die ganze Reise bedeutet gesamt.", "Nennt sie eine Spanne, gilt der obere Betrag.", "Angaben wie 20 mehr rechne vom bisherigen Stand aus.", "Sagt sie nichts zum Bezug, setz fuer auf unklar."], unklar: "" },
 };
-function nachlesenKoerper({ thema, frage, antwort, davor, stand, ohneRegeln }) {
+function nachlesenKoerper({ thema, frage, antwort, davor, stand, ohneRegeln, optionen }) {
   if (!Object.hasOwn(NACHLESEN, thema)) return null;
   const n = NACHLESEN[thema];
   const kurz = (x, m) => String(x ?? "").replace(/\s+/g, " ").trim().slice(0, m);
   const a = kurz(antwort, 400);
   if (!a) return null;
+  // Nur die Auswahl bringt ihre Moeglichkeiten mit (hoechstens acht, je kurz)
+  const opt = thema === "auswahl" && Array.isArray(optionen) ? optionen.slice(0, 8).map((x) => kurz(x, 100)).filter(Boolean) : [];
+  if (thema === "auswahl" && !opt.length) return null;
+  const moeglich = opt.length ? `\nMoeglichkeiten: ${opt.map((x, i) => `${i + 1}) ${x}`).join(" ")}` : "";
   const vor = Array.isArray(davor) ? davor.slice(-4).map((x) => kurz(x, 200)).filter(Boolean) : [];
   const st = kurz(stand, 120);
   const regeln = ohneRegeln === true ? "" : `\nBeachte: ${n.regeln.join(" ")}`;
   return {
     messages: [
       { role: "system", content: "Du liest einen kurzen Dialog zu einer Reisebuchung genau. Massgeblich ist die letzte Antwort; was davor steht, hilft beim Verstehen. Heute ist der " + new Date().toISOString().slice(0, 10) + "." },
-      { role: "user", content: `${vor.length ? `Davor: ${vor.join(" / ")}\n` : ""}${st && ohneRegeln !== true ? `Bisheriger Stand: ${st}\n` : ""}Frage: "${kurz(frage, 300)}"\nAntwort der Person: "${a}"\n\n${n.frage} ${n.unklar}${regeln}\nAntworte als JSON: ${n.json}` },
+      { role: "user", content: `${vor.length ? `Davor: ${vor.join(" / ")}\n` : ""}${st && ohneRegeln !== true ? `Bisheriger Stand: ${st}\n` : ""}Frage: "${kurz(frage, 300)}"\nAntwort der Person: "${a}"${moeglich}\n\n${n.frage} ${n.unklar}${regeln}\nAntworte als JSON: ${n.json}` },
     ],
     max_tokens: 90, temperature: 0, response_format: { type: "json_object" },
   };

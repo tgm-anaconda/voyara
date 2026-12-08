@@ -80,8 +80,12 @@ const verletzt = (p, verboten) => Object.entries(verboten || {}).filter(([k, v])
          den Sollwert, ist der Fall richtig verarbeitet. */
       if (abw.length && !r.fehler) {
         try {
-          const bf = WK.bestaetigungRueckfrage(r.p, r.kern.lauf), ja = bf?.wirkung && Object.entries(bf.wirkung).find(([c]) => /^ja\b/i.test(c))?.[1];
-          if (ja) { const q = { ...JSON.parse(JSON.stringify(r.p)), ...ja }; if (![...vergleiche(q, fall.soll), ...verletzt(q, fall.verboten)].length) abw = []; }
+          /* Seit 08.12.2026 (Stufe 4) zaehlt jeder angebotene Knopf, nicht nur
+             ein "Ja": Bei einem Widerspruch ("Kreta dabei" / "Ohne Kreta")
+             waehlt die Person die Moeglichkeit, die sie gemeint hat. */
+          const bf = WK.bestaetigungRueckfrage(r.p, r.kern.lauf);
+          const passt = Object.values(bf?.wirkung || {}).some((w) => { const q = { ...JSON.parse(JSON.stringify(r.p)), ...w }; return ![...vergleiche(q, fall.soll), ...verletzt(q, fall.verboten)].length; });
+          if (passt) abw = [];
         } catch { /* bleibt abweichend */ }
       }
       if (!abw.length) bb.echtGut = (bb.echtGut || 0) + 1;

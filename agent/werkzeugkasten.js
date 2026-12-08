@@ -4740,6 +4740,32 @@ const Werkzeugkasten = {
     return wert;
   },
 
+  /* Antworten auf Fragen des Kerns mit festen Moeglichkeiten (08.12.2026,
+     Umbau "Modell zuerst", Stufe 4). Dieselbe Regel wie bei Ja und Nein
+     (zusageLesen):
+     - Das Modell (zweite Lesung, Absicherung.auswahlLesen) entscheidet.
+       Liest der Kern etwas anderes, wird einmal nachgefragt - mit beiden.
+     - Sieht das Modell keine der Moeglichkeiten, geht die Nachricht den
+       normalen Weg; nur bei einer ganz kurzen Antwort, in der der Kern
+       eine Moeglichkeit erkennt, wird nachgefragt.
+     - Faellt die Lesung aus, entscheidet der Kern nicht allein: Er fragt
+       einmal gezielt nach ("Habe ich dich richtig verstanden: ...?").
+     Hoechstens eine Rueckfrage je Frage: Antwortet die Person auf die
+     Rueckfrage wieder unklar, geht die Nachricht den normalen Weg.
+     Ergebnis: { wahl } | { fragen: [keys] } | null. */
+  wahlEntscheiden(kern, art, zweit, kernSagt, t = "") {
+    const l = kern.lauf;
+    const kurz = String(t).trim().split(/\s+/).length <= 4;
+    let r = null;
+    if (zweit && zweit !== "keine") r = kernSagt && kernSagt !== zweit ? { fragen: [zweit, kernSagt] } : { wahl: zweit };
+    else if (zweit === "keine") r = kernSagt && kurz ? { fragen: [kernSagt] } : null;
+    else r = kernSagt ? { fragen: [kernSagt] } : null;
+    const schonGefragt = l.auswahlOffen?.art === art;
+    if (r?.fragen && schonGefragt) r = null;
+    kern.notieren("auswahl_gelesen", { art, modell: zweit, kern: kernSagt || null, ergebnis: r?.wahl || (r?.fragen ? "fragen" : null) });
+    return r;
+  },
+
   KERN_GEGEN_MODELL: { naechte: "dauer", monat: "zeit", erwachsene: "reisende", kinder: "reisende", maxPreis: "preis", budgetGesamt: "preis", verpflegung: "verpflegung", flugAb: "flugAb", anreise: "anreise", kinderAlter: "kinderAlter" },
   kernGegenModell(a, kern) {
     const l = kern.lauf, p = l.profil || {};
@@ -12221,7 +12247,8 @@ const Werkzeugkasten = {
     }
     /* Ausschluss in einem laengeren Satz (28.11.2026): Der Kern hat ihn
        gelesen, das Modell hat ihn nicht gemeldet. Nicht still setzen,
-       sondern fragen. Reine Saetze ("nicht nach Kreta") setzt der Kern selbst. */
+       sondern fragen. Seit 08.12.2026 gilt das auch fuer reine Saetze ("nicht
+       nach Kreta", Umbau "Modell zuerst", Stufe 4). */
     const ak = (lauf.ausschlussKern || []).filter((id) => name(id) && !(p.zieleAus || []).includes(id));
     if (ak.length) {
       const aus = [...new Set([...(p.zieleAus || []), ...ak])];

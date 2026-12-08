@@ -3796,7 +3796,8 @@ const liesReisende = async (text, felder, urteil = "ja") => {
       const alt = KN.lauf; KN.lauf = { profil: {} }; const n = KN.notieren, sa = KN.standAnzeigen, si = KN.sichern;
       KN.notieren = () => {}; KN.standAnzeigen = () => {}; KN.sichern = () => {};
       try { KN.regionenLesen("bitte nicht nach Spanien"); } catch { /* egal */ }
-      const aus = (KN.lauf.profil.zieleAus || []).slice().sort().join(",");
+      // Seit 08.12.2026 (Stufe 4) Pruefwert: das Modell meldet, der Kern fragt sonst nach
+      const aus = (KN.lauf.ausschlussKern || []).slice().sort().join(",");
       KN.lauf = alt; KN.notieren = n; KN.standAnzeigen = sa; KN.sichern = si;
       pruefe("Ausschluss: 'nicht nach Spanien' schliesst alle drei aus", aus, "barcelona,mallorca,teneriffa");
     }
