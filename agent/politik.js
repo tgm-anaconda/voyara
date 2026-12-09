@@ -1360,6 +1360,17 @@ const Politik = {
     else if (profil.anreiseAb) raus.push({ feld: "Anreise", wert: `ab ${profil.anreiseAb.slice(8)}.${profil.anreiseAb.slice(5, 7)}.` });
     else if (profil.flexibel && profil.monat) raus.push({ feld: "Daten", wert: "flexibel" });
     if (profil.naechte) raus.push({ feld: "Dauer", wert: `${profil.naechte} Nächte` });
+    /* Der Flug steht mit da (09.12.2026, Ben: "Flug ja ab Frankfurt,
+       Business zum Beispiel, damit das da auch vernuenftig steht"). */
+    if (profil.flug === false) raus.push({ feld: "Flug", wert: "nein" });
+    else if (profil.flug) {
+      const KL = { economy: "Economy", premium: "Premium Economy", business: "Business" };
+      const teile = ["ja"];
+      if (profil.flugAb) teile.push(`ab ${String(profil.flugAb).split(",").map((x) => x.trim()).join(" oder ")}`);
+      else if (profil.flugAbEgal) teile.push("günstigster Flughafen");
+      if (profil.flugKlasse) teile.push(KL[profil.flugKlasse] || profil.flugKlasse);
+      raus.push({ feld: "Flug", wert: teile.join(", ").replace("ja, ab", "ja ab") });
+    }
     if (profil.maxStrand != null) raus.push({ feld: "Strand", wert: profil.maxStrand < 1 ? `bis ${Math.round(profil.maxStrand * 1000)} m` : `bis ${profil.maxStrand} km` });
     if (profil.mindestSterne) raus.push({ feld: "Sterne", wert: `ab ${profil.mindestSterne}` });
     if (profil.mindestbewertung) raus.push({ feld: "Note", wert: `ab ${String(profil.mindestbewertung).replace(".", ",")}` });

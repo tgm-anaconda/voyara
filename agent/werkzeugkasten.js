@@ -330,6 +330,10 @@ const Werkzeugkasten = {
           verpflegung: { type: "string", enum: ["ohne", "fruehstueck", "halb", "voll", "ai"], description: "Gewuenschte Verpflegung" },
           zimmerTyp: text("Name des Zimmers, das die Person gewaehlt hat (genau so, wie er auf der Hausseite steht). Nur, wenn sie sich entschieden hat - nicht selbst auswaehlen."),
           flug: { type: "boolean", description: "true, wenn ein Flug dazu gewuenscht ist; false, wenn nur die Unterkunft" },
+          /* G11 (09.12.2026): Den naechsten Flughafen rechnet der Kern. Das
+             Modell nennt nur den Ort und seine ungefaehre Lage. */
+          wohnort: { type: "object", properties: { name: { type: "string" }, lat: { type: "number" }, lon: { type: "number" } },
+            description: "Nur wenn die Person sagt, wo sie wohnt oder von welchem Ort aus der naechste Flughafen gesucht wird ('der naechste von Hoffenheim', 'ich wohne in Saarbruecken'): der Ort mit ungefaehrem Breiten- und Laengengrad. Den Flughafen dazu NICHT selbst waehlen - der Agent rechnet ihn aus." },
           flugAbEgal: { type: "boolean", description: "true, wenn der Person der Abflughafen gleich ist oder sie mehrere nennt, ohne sich zu entscheiden ('Hamburg oder Koeln', 'was billiger ist', 'egal'). Dann sucht der Agent die guenstigste Verbindung aus und sagt, welche er genommen hat." },
           /* Zwei genannte Flughaefen sind keine freie Wahl.
              ----------------------------------------------------------
@@ -3683,6 +3687,40 @@ const Werkzeugkasten = {
   },
 
   // "Was ist ...?", "Gibt es ...?" - fragt etwas, statt zu antworten
+  /* Lage der Abflughaefen (09.12.2026, G11) - fuer den naechsten
+     Flughafen. Luftlinie reicht: es geht um die Reihenfolge. */
+  FLUGHAFEN_LAGE: { "Berlin": [52.366, 13.503], "Düsseldorf": [51.289, 6.767], "Frankfurt": [50.033, 8.570], "Hamburg": [53.630, 9.988],
+    "Hannover": [52.461, 9.685], "Köln": [50.866, 7.143], "München": [48.354, 11.786], "Stuttgart": [48.690, 9.222], "Zürich": [47.458, 8.548] },
+  naechsterFlughafen(ort) {
+    const lat = Number(ort?.lat), lon = Number(ort?.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < 35 || lat > 72 || lon < -25 || lon > 45) return null;
+    const r = (x) => (x * Math.PI) / 180;
+    const km = ([la, lo]) => { const h = Math.sin(r(la - lat) / 2) ** 2 + Math.cos(r(lat)) * Math.cos(r(la)) * Math.sin(r(lo - lon) / 2) ** 2; return 2 * 6371 * Math.asin(Math.sqrt(h)); };
+    const liste = Object.entries(this.FLUGHAFEN_LAGE).map(([name, l]) => ({ name, km: Math.round(km(l)) })).sort((x, y) => x.km - y.km);
+    // Der zweite nur, wenn er fast so nah ist - dann soll die Person waehlen koennen
+    const zweiter = liste[1] && liste[1].km - liste[0].km <= 25 ? liste[1] : null;
+    return { ...liste[0], zweiter };
+  },
+
+  /* Kalender fuer das Modell (09.12.2026, G11). Ortszeit, nicht UTC:
+     toISOString lieferte kurz nach Mitternacht noch den Vortag. */
+  kalenderText(heute = new Date()) {
+    const TAG = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+    const zwei = (n) => String(n).padStart(2, "0");
+    const d = (x) => `${zwei(x.getDate())}.${zwei(x.getMonth() + 1)}.${x.getFullYear()}`;
+    const plus = (n) => new Date(heute.getFullYear(), heute.getMonth(), heute.getDate() + n);
+    const morgen = plus(1);
+    const montag = plus(-((heute.getDay() + 6) % 7));
+    const woche = (k, name) => {
+      const mo = new Date(montag.getFullYear(), montag.getMonth(), montag.getDate() + 7 * k);
+      const tage = [0, 1, 2, 3, 4, 5, 6].map((i) => new Date(mo.getFullYear(), mo.getMonth(), mo.getDate() + i));
+      return `${name}: ${tage.map((t) => `${TAG[t.getDay()].slice(0, 2)} ${zwei(t.getDate())}.${zwei(t.getMonth() + 1)}.`).join(", ")}`;
+    };
+    return `Heute: ${TAG[heute.getDay()]}, ${d(heute)}. Morgen: ${TAG[morgen.getDay()]}, ${d(morgen)}. `
+      + `Kalender (Wochen von Montag bis Sonntag) - ${woche(0, "diese Woche")}; ${woche(1, "naechste Woche")}; ${woche(2, "uebernaechste Woche")}; ${woche(3, "in drei Wochen")}. `
+      + "Wochentage und Daten nimmst du nur aus diesem Kalender, nie aus dem Kopf.";
+  },
+
   istSachfrage(text) {
     const t = String(text || "").toLowerCase().trim();
     return /\?\s*$/.test(t) && /^(und\s+|aber\s+|ach\s+|äh+m?\s+)?(was|wie|wo|wann|wer|welche\w*|warum|wieso|weshalb|wozu|worin|gibt|gäbe|habt|hat|haben|kann|könnt|kannst|muss|müssen|bietet|fliegt|fliegen|ist|sind|wird|lohnt|inwiefern)\b/.test(t);
@@ -3984,7 +4022,23 @@ const Werkzeugkasten = {
     /* Eine W-Frage legt nichts fest (25.11.2026): "Wie warm ist es auf Kreta
        im Oktober?" trug das Modell als Ziel ein. Bitten in Frageform
        ("koennen wir auch 10 Naechte?") sind davon nicht betroffen. */
-    const wFrage = /\?\s*$/.test(letzte) && /^(und\s+|aber\s+|ach\s+)?(was|wie|wo|wann|wer|welche\w*|warum|wieso|weshalb|wozu|woran|inwiefern)\b/i.test(letzte.trim());
+    /* G12 (09.12.2026): Eine Gegenfrage legt nichts fest - auch ohne
+       Fragezeichen. Bens Lauf: "wo habe ich die beste beinfreiheit von den 3"
+       (kein "?") wurde zu Business; die Wortpruefung hielt "beste" fuer
+       einen Anhalt. Ohne Fragezeichen zaehlt der W-Anfang, wenn kein
+       Wahlwort dabeisteht ("dann nehme ich ...") und es kein Vorschlag ist
+       ("wie waere es mit Juli"). */
+    const wAnfang = /^(und\s+|aber\s+|ach\s+)?(was|wie|wo|wann|wer|welche\w*|warum|wieso|weshalb|wozu|woran|worin|inwiefern)\b/i.test(letzte.trim());
+    const vorschlagForm = /^(und\s+|aber\s+)?(wie|was)\s+(w(ä|ae)re|w(ü|ue)rde|ist mit|h(ä|ae)ltst|haltet)/i.test(letzte.trim());
+    const wahlWort = /\b(nehm\w*|nimm|will|wollen|m(ö|oe)cht\w*|lieber|buch\w*|h(ä|ae)tten? gern\w*|entscheid\w*)\b/i.test(letzte);
+    /* Ohne Fragezeichen entscheidet das Urteil des Modells, nicht der
+       W-Anfang allein: "wie eben beim Hotel in Wien, 140" ist eine Antwort
+       (Modellbank 216). Gegenfrage heisst: das Modell nennt die Nachricht
+       eine Frage oder sagt, die offene Frage sei nicht beantwortet. */
+    // Nur die Art "frage": "nicht beantwortet" heisst oft nur, dass sie
+    // etwas anderes erzaehlt hat ("wo man nicht friert" bei offener Datumsfrage)
+    const modellFrage = a.nachricht_art === "frage";
+    const wFrage = wAnfang && (/\?\s*$/.test(letzte) || (modellFrage && !vorschlagForm && !wahlWort));
     /* Fragezeichen + Ort: nachfragen (26.11.2026, Vorschlag Ben). "Was waere
        denn mit Kreta?", "habt ihr auch was in Kapstadt?" - nichts uebernehmen,
        sondern "Du moechtest nach Kreta?" mit Ja / Nein. Reine Sachfragen
@@ -4030,6 +4084,33 @@ const Werkzeugkasten = {
       const meldet = !leer && Array.isArray(a.selbst_genannt) && a.selbst_genannt.includes(f) && !this.istSachfrage(letzte) && a.nachricht_art !== "frage";
       if (trifft || antwortet || meldet || vorschlagTraegt(f) || this.belegGilt(kern, f, a[f], a.belege)) continue;
       fragen(leer ? "nachricht_ohne_inhalt" : "thema_nicht_genannt");
+    }
+    /* G12, zweiter Teil (09.12.2026): Eine Antwort auf ein ANDERES Thema
+       beantwortet das gefragte nicht. Bens Lauf: Gefragt war die
+       Verpflegung, die Person schrieb "dann nehme ich business" (die Klasse
+       aus ihrer Zwischenfrage). Das Modell trug "Verpflegung egal" und "All
+       Inclusive" ein, der Kern liess beides durch, weil die Verpflegung
+       gerade das Thema war - danach wurde sie nie mehr gefragt. Nennt die
+       Nachricht eindeutig einen Wert eines anderen Themas und nichts zum
+       eigenen, faellt der Wert weg; das Thema bleibt offen und kommt wieder. */
+    if (!leer) {
+      const STRENG = { flugKlasse: /\b(economy|premium|business|first)\b/i,
+        verpflegung: /halbpension|vollpension|all[\s-]?in(c|k)lusive?|fr(ü|ue)hst(ü|ue)ck|verpfleg|\bessen\b/i,
+        preis: /\d+\s*(€|euro|eur)\b|\b\d{3,}\b|budget|\bpreis/i,
+        flugAb: new RegExp((this.ABFLUG_NAMEN || []).map((n) => n.replace(/ü/g, "(ü|ue)")).join("|") || "$^", "i") };
+      const EGAL = /egal|offen|wurs(ch)?t|flexib|beliebig|nicht (so )?wichtig|keine (grenze|vorgabe|ahnung|pr(ä|ae)ferenz)|ist mir|alles gut|schnuppe/i;
+      const FELD_THEMA = { flugKlasse: "flugKlasse", verpflegung: "verpflegung", verpflegungEgal: "verpflegung", maxPreis: "preis", budgetGesamt: "preis", preisEgal: "preis", flugAb: "flugAb", flugAbEgal: "flugAb" };
+      const STAND2 = { verpflegungEgal: "verpflegungEgal", preisEgal: "preisEgal" };
+      for (const [f, thema] of Object.entries(FELD_THEMA)) {
+        if (a[f] == null || a[f] === false) continue;
+        if (JSON.stringify(a[f]) === JSON.stringify(p[STAND2[f] || STAND[f] || f] ?? null)) continue;
+        if (this.ausChip(kern, f) || (kern.lauf.selbstGelesen || []).includes(f)) continue;
+        // Nur strenge Muster: das breite GRUNDLAGE-Muster der Verpflegung
+        // findet "ess" auch in "business".
+        const eigen = STRENG[thema].test(letzte) || (/Egal$/.test(f) && EGAL.test(letzte));
+        const fremd = Object.entries(STRENG).some(([t, re]) => t !== thema && re.test(letzte));
+        if (fremd && !eigen) raus(f, "anderes_thema");
+      }
     }
     // Ziel, Flughafen, Art, Wuensche: Bedeutung - hier zaehlt nur, dass ueberhaupt etwas dasteht
     if (leer) for (const f of ["ziel", "zieleAuswahl", "zieleAus", "richtung", "mindestGrad", "typ", "artEgal", "flugAb", "flugAbAuswahl", "kinderAlter", "ausstattung", "ausstattungEgal", "verpflegungEgal", "preisEgal", "maxStrandMeter", "wuensche", "vorgehen"]) {
@@ -7209,10 +7290,25 @@ const Werkzeugkasten = {
          trug flugAbEgal ein, der Kern nahm den guenstigsten - Duesseldorf
          statt Hamburg. Ohne Ort fragt er, wo die Person wohnt. */
       const naheText = String((kern.lauf.gespraech || []).filter((n) => n.role === "user").slice(-1)[0]?.content || "");
-      if ((a.flugAbEgal || a.flugAb) && Werkzeugkasten.NAHE_FLUGHAFEN.test(naheText) && !Werkzeugkasten.flughaefenIm(naheText).length) {
+      /* G11 (09.12.2026): Nennt das Modell einen Ort mit Lage, rechnet der
+         Kern den naechsten Flughafen aus - Bens Lauf: "der naechste von
+         Hoffenheim" wurde Frankfurt (87 km), Stuttgart liegt naeher (71 km). */
+      {
+        const nah = Werkzeugkasten.naechsterFlughafen(a.wohnort);
+        if (nah && !Werkzeugkasten.flughaefenIm(naheText).length) {
+          a.flugAb = nah.name; delete a.flugAbEgal;
+          kern.lauf.flugNaheOffen = false;
+          kern.notieren("flughafen_gerechnet", { ort: a.wohnort.name || null, flugAb: nah.name, km: nah.km, modell: a.flugAbModell || null });
+          kern.lauf.flughafenGerechnet = { ort: a.wohnort.name || null, name: nah.name, km: nah.km, zweiter: nah.zweiter };
+        }
+        delete a.wohnort;
+      }
+      if (!kern.lauf.flughafenGerechnet?.name || kern.lauf.flughafenGerechnet.name !== a.flugAb) kern.lauf.flughafenGerechnet = null;
+      if ((a.flugAbEgal || a.flugAb) && !kern.lauf.flughafenGerechnet && Werkzeugkasten.NAHE_FLUGHAFEN.test(naheText) && !Werkzeugkasten.flughaefenIm(naheText).length) {
         kern.notieren("flughafen_nahe", { egal: !!a.flugAbEgal, flugAb: a.flugAb || null });
         delete a.flugAbEgal; delete a.flugAb;
-        kern.lauf.flugNaheOffen = !/wohn|komm\w* aus|\baus [A-ZÄÖÜ]|in der n(ä|ae)he (von|bei)|bei [A-ZÄÖÜ]/.test(naheText);
+        kern.lauf.flugNaheOffen = !(/wohn|komm\w* aus|\baus [A-ZÄÖÜ]|in der n(ä|ae)he (von|bei)|bei [A-ZÄÖÜ]/.test(naheText)
+          || /n(ä|ae)chste\w* (flughafen )?(von|bei|zu|f(ü|ue)r) (?!mir\b|uns\b)\w/i.test(naheText));
       }
       if (a.flugAb || a.flugAbEgal || a.flug === false) { kern.lauf.flugNaheOffen = false; kern.lauf.flugKorrektur = false; }
       if (a.flugAbEgal) { p.flugAbEgal = true; delete a.flugAb; }
@@ -7267,7 +7363,12 @@ const Werkzeugkasten = {
         if (!woertlich) {
           const ort = (roh.match(/\b(?:in|aus|bei|nahe|nähe von|naehe von)\s+([A-ZÄÖÜ][\wäöüß-]+(?:\s[A-ZÄÖÜ][\wäöüß-]+)?)/) || [])[1];
           kern.notieren("flughafen_abgeleitet", { ort: ort || null, flugAb: a.flugAb });
-          Werkzeugkasten.ableiten(kern, "flugAb", `${ort ? `Von ${ort} aus ist ${a.flugAb} der nächste Flughafen` : `Der nächste Flughafen für dich ist ${a.flugAb}`}, von dort suche ich die Flüge. Wenn du lieber woanders startest, sag einfach Bescheid.`);
+          const g = kern.lauf.flughafenGerechnet;
+          if (g && g.name === a.flugAb) {
+            Werkzeugkasten.ableiten(kern, "flugAb", `${g.ort ? `Von ${g.ort} aus ist ${g.name} der nächste unserer Flughäfen` : `${g.name} ist der nächste unserer Flughäfen`} (etwa ${g.km} km Luftlinie${g.zweiter ? `, ${g.zweiter.name} etwa ${g.zweiter.km} km` : ""}), von dort suche ich die Flüge. Wenn du lieber woanders startest, sag einfach Bescheid.`);
+          } else {
+            Werkzeugkasten.ableiten(kern, "flugAb", `${ort ? `Von ${ort} aus ist ${a.flugAb} der nächste Flughafen` : `Der nächste Flughafen für dich ist ${a.flugAb}`}, von dort suche ich die Flüge. Wenn du lieber woanders startest, sag einfach Bescheid.`);
+          }
         }
       }
       setze("flugAb", a.flugAb); setze("flugKlasse", a.flugKlasse);
@@ -7464,6 +7565,9 @@ const Werkzeugkasten = {
       kern.lauf.nachrichtArt = ["antwort", "anweisung", "frage", "einwand", "unklar", "sonstiges"].includes(a.nachricht_art)
         ? a.nachricht_art : (/\?\s*$/.test(rohArt) || Werkzeugkasten.FRAGE_OHNE_ZEICHEN.test(rohArt) ? "frage" : "antwort");
       // Das Modell hat einen FAQ-Eintrag erkannt: gilt als Frage, das FAQ wird nachgeschlagen (28.11.2026)
+      // Hat das MODELL die Art angegeben? (G13, 09.12.2026: dann zaehlt sein
+      // FAQ-Urteil, und die Stichwortsuche zwingt nicht mehr ins FAQ)
+      kern.lauf.artVomModell = ["antwort", "anweisung", "frage", "einwand", "unklar", "sonstiges"].includes(a.nachricht_art) ? a.nachricht_art : null;
       kern.lauf.faqEintrag = null;
       if (a.faq_eintrag && Werkzeugkasten.faqListe().some((e) => e.id === a.faq_eintrag)) {
         kern.lauf.faqEintrag = { id: a.faq_eintrag, zug: kern.lauf.zugSeit };
@@ -7842,6 +7946,8 @@ const Werkzeugkasten = {
         // Womit die Spalte gerade gefuellt ist - daran haengt, ob der
         // Agent sagen darf, dass die Filter stehen
         if (fp.suchbereit) kern.lauf.gefiltertMit = Werkzeugkasten.filterSchluessel(p);
+        // Welche Regionen auf der Liste stehen (G15, 09.12.2026)
+        if (fp.suchbereit) kern.lauf.gesuchtRegion = Werkzeugkasten.regionSchluessel(p);
         if (selbst) {
           kern.lauf.vorgehenFuer = fp.schluessel + p.vorgehen;
           kern.lauf.letzteTreffer = liste.map((h) => h.id);
@@ -8276,8 +8382,13 @@ const Werkzeugkasten = {
                    : (q.get("flex") === "1" && q.get("monat") === flex.monat && +q.get("nights") === +flex.naechte))
           && +(q.get("adults") || 2) === +p.erwachsene && +(q.get("children") || 0) === +p.kinder
           && (!p.kinder || (q.get("ages") || "") === alter)
-          // Seit dem 22.11.2026 immer ohne Flug in der Suche (siehe unten)
-          && (p.flug == null || (q.get("flight") || "0") === "0")
+          /* Flug wie beim Schreiben (09.12.2026): ohne Flug -> Haken aus;
+             alle Flugfragen geklaert -> Haken an; sonst bleibt die Maske
+             beim Flug unberuehrt und zaehlt nicht. Vorher galt hier noch
+             "immer ohne Flug" - die eingetragene Klasse galt als Abweichung. */
+          && (p.flug === false ? (q.get("flight") || "0") === "0"
+            : (p.flug === true && !!(p.flugAb || p.flugAbEgal) && !!p.flugKlasse) ? (q.get("flight") || "0") === "1"
+              : true)
           /* Verglichen wird mit derselben Uebersetzung, die auch schreibt
              (`Flug.codeText`). Stand hier `Flug.code`, war der Vergleich
              bei zwei Flughaefen nie gleich - und der Agent fuellte die
@@ -8322,7 +8433,15 @@ const Werkzeugkasten = {
              und Flug sind getrennt: Karten, Budget und Vorschlaege zeigen die
              Unterkunft, der Flug kommt erst in der Kasse dazu - dort klickt
              kasseFlug "Flug dazubuchen". Der Flughafen wird schon gemerkt. */
-          const flug = p.flug != null ? { mit: false, ab: abFuerMaske, klasse: p.flugKlasse || "economy" } : null;
+          /* Seit 09.12.2026 (Ben): Sind alle Flugfragen geklaert (mit Flug,
+             Flughafen, Klasse), traegt der Agent den Flug oben in der
+             Suchmaske ein - Haken "Flug dazubuchen", Abflughafen, Klasse.
+             Vorher bleibt die Maske beim Flug unberuehrt, statt den Haken
+             wie bisher wieder herauszunehmen. Budget und Gesamtregler
+             zaehlen den Flug weiterhin nicht mit (gesamtpreisFuer). */
+          const flugGeklaert = p.flug === true && !!(p.flugAb || p.flugAbEgal) && !!p.flugKlasse;
+          const flug = p.flug === false ? { mit: false, ab: abFuerMaske, klasse: p.flugKlasse || "economy" }
+            : flugGeklaert ? { mit: true, ab: abFuerMaske, klasse: p.flugKlasse } : null;
           if (flug && typeof Flug !== "undefined") Flug.set(flug);
           const e = await Werkzeuge.suchen({ typ: Werkzeugkasten.seitenTyp(p), ziel: zielName || "", von: zeitraum.von, bis: zeitraum.bis,
             erwachsene: p.erwachsene, kinder: p.kinder, kinderAlter: p.kinderAlter || null, flug, flex });
@@ -8352,7 +8471,12 @@ const Werkzeugkasten = {
         if (+(q.get("adults") || 2) !== +p.erwachsene || +(q.get("children") || 0) !== +(p.kinder || 0)) was.push(`die Reisenden (${p.erwachsene} Erwachsene${p.kinder ? `, ${p.kinder} ${p.kinder === 1 ? "Kind" : "Kinder"}` : ""})`);
         if (fest && (q.get("from") !== zeitraum.von || q.get("to") !== zeitraum.bis)) was.push("die Reisedaten");
         if (!fest && flex && (q.get("monat") !== flex.monat || +q.get("nights") !== +flex.naechte)) was.push("Monat und Dauer");
-        Werkzeugkasten.grenzeSagen(kern, "suche", `Ich konnte ${was.length ? was.join(" und ") : "nicht alles"} in der Suchmaske nicht wie besprochen einstellen, die Trefferliste weicht deshalb ab. Sag mir gern, ob ich etwas anpassen soll.`);
+        const flugSoll = p.flug === false ? "0" : (p.flug === true && !!(p.flugAb || p.flugAbEgal) && !!p.flugKlasse) ? "1" : null;
+        if (flugSoll && (q.get("flight") || "0") !== flugSoll) was.push("den Flug");
+        // Ohne benannte Stelle kein "nicht alles ... nicht" (doppelte Verneinung)
+        Werkzeugkasten.grenzeSagen(kern, "suche", was.length
+          ? `Ich konnte ${was.join(" und ")} in der Suchmaske nicht wie besprochen einstellen, die Trefferliste weicht deshalb ab. Sag mir gern, ob ich etwas anpassen soll.`
+          : "Ich konnte die Suchmaske nicht ganz wie besprochen einstellen, die Trefferliste weicht deshalb ab. Sag mir gern, ob ich etwas anpassen soll.");
         kern.lauf.maskeAbweichungGesagt = kern.lauf.zugSeit;
       }
       kern.sperreAn();
@@ -12621,6 +12745,11 @@ const Werkzeugkasten = {
   TAG: /\b(0?[1-9]|[12]\d|3[01])\.\s*(jan|feb|mär|maer|apr|mai|jun|jul|aug|sep|okt|nov|dez|(0?[1-9]|1[0-2])\.?)|\b(am|ab dem|ab|vom|den|bis|bis zum|vor dem|nach dem)\s+(0?[1-9]|[12]\d|3[01])\b|\d{4}-\d{2}-\d{2}|^\s*(0?[1-9]|[12]\d|3[01])\.?\s*$|^\s*(ja[,\s]+)?(0?[1-9]|[12]\d|3[01])\.?[,\s]+(wie gesagt|bitte|gern(e)?|genau|ok(ay)?|danke)[\s.!]*$/i,
 
   // Schluessel der Eckdaten - aendert er sich, muss neu gesucht werden
+  // Welche Regionen in Frage kommen (G15, 09.12.2026)
+  regionSchluessel(p) {
+    return JSON.stringify([p.zielId || null, p.richtung || null, [...(p.zieleErlaubt || [])].sort(), [...(p.zieleAuswahl || [])].sort(), [...(p.zieleAus || [])].sort()]);
+  },
+
   eckdatenSchluessel(p) {
     return JSON.stringify([p.zielId || null, p.richtung || null, p.monat || null, p.von || null, p.bis || null, p.naechte || null,
       p.erwachsene ?? null, p.kinder ?? null, p.kinderAlter || [], this.seitenTyp(p), p.flug ?? null, p.flugAb || null, p.flugKlasse || null]);
@@ -14165,8 +14294,17 @@ const Werkzeugkasten = {
       const nutzer = (lauf.gespraech || []).filter((n) => n.role === "user");
       const schluessel = nutzer.length;
       if (schluessel && lauf.faqErzwungenFuer !== schluessel) {
+        /* G13 Treffer ist nicht Antwort (09.12.2026). Hat das Modell die
+           Nachricht als Frage erkannt, hat es auch die FAQ-Liste gesehen
+           (faq_eintrag in stand_merken) und nach der Bedeutung entschieden.
+           Hat es keinen Eintrag gewaehlt, zwingt die Stichwortsuche nicht
+           mehr ins FAQ. Bens Lauf: "was ist morgen fuer ein wochentag?" -
+           das Modell waehlte richtig keinen Eintrag, das Stichwort
+           "wochentag" erzwang trotzdem f-flugtage, und die Antwort lautete
+           "du kannst an jedem Tag anreisen". Die Stichwortsuche bleibt fuer
+           Fragen, die das Modell nicht als Frage erkannt hat (unten). */
         let treffer = [];
-        try { treffer = faqSuchen(String(nutzer[nutzer.length - 1].content || ""), 1); } catch { treffer = []; }
+        if (lauf.artVomModell !== "frage") { try { treffer = faqSuchen(String(nutzer[nutzer.length - 1].content || ""), 1); } catch { treffer = []; } }
         if (treffer.length) { lauf.faqErzwungenFuer = schluessel; return "faq_nachschlagen"; }
         /* Eine Frage ohne FAQ-Eintrag: kein Arbeitsmodus (20.11.2026).
            ------------------------------------------------------------
@@ -14184,6 +14322,14 @@ const Werkzeugkasten = {
            Werkzeug, weil die Frage doch das Angebot betrifft ("habt ihr
            was auf Kreta?"), bleibt ihm das unbenommen - das ist dann
            keine Frage aus Allgemeinwissen. */
+        /* Ausnahme: ein laufender Regionsvergleich (09.12.2026). Die Person
+           hat der Oeffnung der Regionen zugestimmt, oft als Frage ("was fuer
+           Regionen empfiehlst du mir denn noch?"). Die Antwort darauf ist
+           der Vergleich selbst: suchen und die Regionen vorschlagen (siehe
+           regionFrageFaellig im Kern). Bis G13 lief das nur zufaellig ueber
+           einen leeren FAQ-Stichworttreffer. Einmal je Nachricht. */
+        if (lauf.regionVergleich && !lauf.regionVergleich.gefragt && !(lauf.letzteVorlage || []).length
+          && lauf.regionVergleichSucheFuer !== schluessel) { lauf.regionVergleichSucheFuer = schluessel; return "suchen"; }
         if (lauf.faqErzwungenFuer !== schluessel) { lauf.keinZwangFuer = schluessel; return null; }
       }
       if (lauf.keinZwangFuer && lauf.keinZwangFuer === (lauf.gespraech || []).filter((n) => n.role === "user").length) return null;
@@ -14274,6 +14420,22 @@ const Werkzeugkasten = {
     // Der Fahrplan verlangt eine Suche (erste Umschau, geaenderte Filter,
     // Ende der Beratung) - dann wird gesucht, nicht geredet
     if (fp.phase === "suche") return inKasse ? null : "suchen";
+    /* G15 Die Seite folgt dem Stand, gebuendelt nach Aufwand (09.12.2026).
+       Ben: "wenn er zum Beispiel die Region abfragt ... dann sind das ja ein
+       paar mehr Klicks. Da muss er auf jede Region einstellen und dann noch
+       auf Suchen klicken. Deswegen kann er das dann immer in einem
+       einzelnen Durchgang machen." Aendern sich nach der ersten Suche die
+       Regionen (Ziel, Richtung, Gradgrenze, Auswahl, Ausschluss), wird
+       sofort gesucht - einmal je neuem Regionsstand. Kleine Aenderungen
+       (ein Klick) und der Flug warten auf die naechste Suche; der Flug wird
+       gesammelt eingetragen, wenn Flug, Flughafen und Klasse feststehen. */
+    /* Laeuft gerade ein Regionsvergleich (die Suche wurde fuer Vorschlaege
+       geoeffnet), fuehrt der Vergleich selbst weiter - sonst schluckt die
+       Suche die Empfehlung (Altfehler engstelle_region, 09.12.2026). */
+    if (lauf.gesuchtMit && lauf.gesuchtRegion && !inKasse && !(lauf.letzteVorlage || []).length && !lauf.regionVergleich) {
+      const rk = this.regionSchluessel(p);
+      if (rk !== lauf.gesuchtRegion && lauf.regionSucheFuer !== rk) { lauf.regionSucheFuer = rk; return "suchen"; }
+    }
     /* Hier stand eine dritte Suchregel: sobald die Eckdaten standen und
        sich etwas geaendert hatte, noch einmal suchen. Sie stammte aus der
        Zeit, als die Vorgehensfrage direkt nach der ersten Suche kam.

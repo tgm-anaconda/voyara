@@ -1686,7 +1686,12 @@ const Kern = {
     const seite = { index: "Startseite mit Suchmaske", results: "Trefferliste", stay: "Seite eines Hauses", checkout: "Buchungsstrecke", merkzettel: "Merkzettel" }[Werkzeuge.seite()] || Werkzeuge.seite();
     const heute = new Date();
     const zeilen = [
-      `Heute: ${heute.toISOString().slice(0, 10)}.`,
+      /* Kalender statt nur des Datums (09.12.2026, Grundsatz G11: Was
+         sich ausrechnen laesst, rechnet der Kern). Bens Lauf: "Morgen ist
+         Freitag" - es war Donnerstag; "uebernaechste Woche Freitag" wurde
+         zum 18.12. Das Modell bekam nur "2026-12-09" und riet den
+         Wochentag. Jetzt stehen Wochentage und Wochen fertig da. */
+      Werkzeugkasten.kalenderText(heute),
       `Deine Freigabe: ${f ? `${f.id} (${f.lang})` : this.freigabe()}.`,
       `Seite, die die Person gerade sieht: ${seite}.`,
       `Konto der Person fuer die Buchung: ${konto}.`,
