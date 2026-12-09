@@ -31,6 +31,7 @@ const Vorschlaege = {
   zeigen(kandidaten, kern, { offenlegung = null, kontext = "", kennzeichnung = "etikett", favoritId = null } = {}) {
     this.schliessen(true);
     this.daten = { kandidaten, kern, offenlegung, kennzeichnung, favoritId };
+    this.chipsVorher = Array.isArray(kern?.lauf?.chips) ? [...kern.lauf.chips] : [];
     this.geoeffnet = Date.now();
     this.offen = true;
 
@@ -254,7 +255,7 @@ const Vorschlaege = {
         <div class="bild-block">
           <h4>Teilnoten</h4>
           <div class="vorschlag-balken">
-            ${b.bilanz.slice(0, 7).map((a) => `
+            ${b.bilanz.map((a) => `
               <div class="vorschlag-balken-zeile">
                 <span>${a.label}</span>
                 <span class="vorschlag-bar"><i style="width:${Math.min(100, Politik.teilnote(a.anteilPositiv) * 10)}%"></i></span>
@@ -321,7 +322,14 @@ const Vorschlaege = {
          "Das macht keinen Sinn, wenn es diesen Link gibt." Ein Schnipsel
          ist dafuer da, etwas anzubieten, worauf man sonst nicht kommt -
          hier also: die Auswahl verwerfen oder sie erklaert bekommen. */
-      kern.lauf.chips = ["Such mir andere raus", "Worin unterscheiden sie sich?", "Ich schaue selbst weiter"];
+      /* G20 Chips gehoeren zur aktuellen Phase (09.12.2026). Bens sechster
+         Lauf: In der Kasse die Vorschlaege noch einmal angesehen und
+         geschlossen - danach standen Hotel-Chips unten ("Worin unterscheiden
+         sie sich?"), und ein Klick verglich wieder die Hotels. In der Kasse
+         bleiben die Chips, die vor dem Oeffnen da waren. */
+      const inKasse = (typeof location !== "undefined" && /checkout\.html/.test(location.pathname)) || !!kern.lauf.flugWartet;
+      if (inKasse) kern.lauf.chips = Array.isArray(this.chipsVorher) ? this.chipsVorher : [];
+      else kern.lauf.chips = ["Such mir andere raus", "Worin unterscheiden sie sich?", "Ich schaue selbst weiter"];
       AgentPanel.setSuggestions?.(kern.lauf.chips);
       kern.vorschlaegeMerken?.();
       kern.sichern();

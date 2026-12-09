@@ -67,7 +67,7 @@ async (page) => {
     /* Stufe 3 (07.12.2026): Schweigt das Modell auf "am 8ten", entscheidet der
        Kern nicht allein - er fragt einmal nach; ein Ja setzt den Tag. */
     am_8ten_modell_schweigt: { am: "07.12.", s: [{ du: "im März", stand: V({ monat: 3 }) }, { du: "am 8ten", stand: V({}) }, { du: "Ja", stand: V({}) }],
-      ok: (p, c) => [/Habe ich dich richtig verstanden: 8\. März\?/.test(c) || "keine Rueckfrage", /-03-08$/.test(p.anreise || "") || "nach Ja: Anreise " + p.anreise, (c.match(/Habe ich dich richtig verstanden/g) || []).length === 1 || "mehrfach gefragt"] },
+      ok: (p, c) => [/Habe ich dich richtig verstanden: (Anreise am \w+, )?8\. März( 20\d\d)?\?/.test(c) || "keine Rueckfrage", /-03-08$/.test(p.anreise || "") || "nach Ja: Anreise " + p.anreise, (c.match(/Habe ich dich richtig verstanden/g) || []).length === 1 || "mehrfach gefragt"] },
     reformationstag_freundin_17: { am: "22.11.", s: [{ du: "am Reformationstag", stand: V({ monat: 10 }) }, { du: "9", stand: V({ naechte: 9 }) }, { du: "ich und eine freundin", stand: V({ erwachsene: 2, kinder: 0, personenGesamt: 2 }) }, { du: "meine freundin ist 17", stand: V({ kinder: 1, kinderAlter: [17] }) }],
       ok: (p, c) => [/-10-31$/.test(p.anreise || "") || "Anreise " + p.anreise, p.erwachsene === 1 && p.kinder === 1 && p.personen === 2 || `Reisende ${p.erwachsene}/${p.kinder}/${p.personen}`] },
     faq_hotels: { am: "18./20.11.", s: [...JULI, ZWEI, { du: "Wie viele Hotels bietet ihr an?", stand: { nachricht_art: "frage", frage_beantwortet: "nein", typ: "hotel" }, text: "Es gibt insgesamt mehrere hundert Hotels." }],

@@ -294,7 +294,7 @@ const Werkzeugkasten = {
           erwachsene: zahl("Zahl der Erwachsenen. Trag sie ein, sobald sie sich aus dem Gesagten eindeutig ergibt - auch ohne Ziffer: 'ich und meine Mutter', 'mit meinem Cousin', 'meine Schwester und ich' sind je 2 Erwachsene, 'nur ich' ist 1. Bei einer unbestimmten Mehrzahl ('mit Freunden', 'meine Clique') traegst du nichts ein und fragst nach."),
           kinder: zahl("Zahl der Kinder (0, wenn keine dabei sind - auch das ergibt sich oft aus dem Satz: wer 'ich und meine Mutter' sagt, reist ohne Kinder). Trag sie ein, sobald sie sich eindeutig ergibt. Bei einer unbestimmten Mehrzahl ('mit den Kindern') traegst du NICHTS ein und fragst, wie viele es sind."),
           kinderAlter: { type: "array", items: { type: "integer" }, description: "Alter der Kinder in Jahren" },
-          typ: { type: "string", enum: ["hotel", "apartment"], description: "Hotel oder Ferienwohnung" },
+          typ: { type: "string", enum: ["hotel", "apartment"], description: "Hotel oder Ferienwohnung. Wer selbst kochen, grillen oder sich selbst versorgen will, meint eine Ferienwohnung (apartment) - auch ohne das Wort; Kueche ist dann kein Wunsch, sondern die Art (Regelprobe 09.12.2026)." },
           zimmer: zahl("Zahl der Zimmer (Hotel)"),
           maxPreis: zahl("Hoechstpreis pro Nacht in Euro, fuer alle zusammen. Ob der Betrag pro Person, fuer alle oder fuer die ganze Reise gilt, klaert der Kern selbst mit einer Rueckfrage - rechne nicht um."),
           budgetGesamt: zahl("Budget fuer die ganze Reise in Euro (seit dem 22.11.2026 nur die Unterkunft - der Flug kommt in der Kasse dazu)"),
@@ -332,8 +332,12 @@ const Werkzeugkasten = {
           flug: { type: "boolean", description: "true, wenn ein Flug dazu gewuenscht ist; false, wenn nur die Unterkunft" },
           /* G11 (09.12.2026): Den naechsten Flughafen rechnet der Kern. Das
              Modell nennt nur den Ort und seine ungefaehre Lage. */
-          wohnort: { type: "object", properties: { name: { type: "string" }, lat: { type: "number" }, lon: { type: "number" } },
-            description: "Nur wenn die Person sagt, wo sie wohnt oder von welchem Ort aus der naechste Flughafen gesucht wird ('der naechste von Hoffenheim', 'ich wohne in Saarbruecken'): der Ort mit ungefaehrem Breiten- und Laengengrad. Den Flughafen dazu NICHT selbst waehlen - der Agent rechnet ihn aus." },
+          /* Regelprobe 09.12.2026: Das Modell schickte in 3 von 3 Faellen nur
+             den Namen. Lage jetzt Pflicht im Objekt; fehlt sie trotzdem, liest
+             der Kern sie eigens nach (Thema "ort"). */
+          wohnort: { type: "object", properties: { name: { type: "string" }, lat: { type: "number", description: "Breitengrad in Dezimalgrad, z. B. 49.29" }, lon: { type: "number", description: "Laengengrad in Dezimalgrad, z. B. 8.84" } },
+            required: ["name", "lat", "lon"],
+            description: "Nur wenn die Person sagt, wo sie wohnt oder von welchem Ort aus sie los will ('ich wohne in Saarbruecken', 'wir kommen aus Bielefeld', 'von Mainz aus', 'der naechste von Hoffenheim'): der Ort IMMER mit Breiten- und Laengengrad (lat, lon), auch bei kleinen Orten. Den Flughafen dazu NICHT selbst waehlen und flugAb dann leer lassen - der Agent rechnet ihn aus." },
           flugAbEgal: { type: "boolean", description: "true, wenn der Person der Abflughafen gleich ist oder sie mehrere nennt, ohne sich zu entscheiden ('Hamburg oder Koeln', 'was billiger ist', 'egal'). Dann sucht der Agent die guenstigste Verbindung aus und sagt, welche er genommen hat." },
           /* Zwei genannte Flughaefen sind keine freie Wahl.
              ----------------------------------------------------------
@@ -2355,7 +2359,7 @@ const Werkzeugkasten = {
     };
     const favSatz = favorit ? `Mein Favorit ist der Flug mit ${favorit.flug.airline} um ${favorit.flug.depart} Uhr.` : "";
     kern.sagenUndMerken(`Ich habe dir aus den ${gezeigt} Verbindungen die ${fl.length} günstigsten herausgesucht: `
-      + `${direkt ? "alle direkt" : "alle mit Umstieg"}, Abflug ${String(p.flugZeit || "").split(",").map((z) => ZEITNAME[z]).filter(Boolean).join(" oder ")} zwischen ${zeitenSort[0]} und ${zeitenSort.at(-1)}, `
+      + `${direkt ? "alle direkt" : "alle mit Umstieg"}, Abflug ${String(p.flugZeit || "").split(",").map((z) => ZEITNAME[z]).filter(Boolean).join(" oder ")}${p.flugZeit ? " " : ""}zwischen ${zeitenSort[0]} und ${zeitenSort.at(-1)}, `
       + `${rueckSatz(rueckTag)} ${favSatz}`.replace(/\s+/g, " ").trim());
     if (favorit) kern.notieren("favorit_genannt", { wo: "flug", id: favorit.id, name: favorit.flug.airline, partner: !!favorit.partner, satz: favSatz });
     Fluege.empfehlen(kandidaten, { titel: "Meine Flugvorschläge", favoritId: favorit?.id || null,
@@ -3192,7 +3196,8 @@ const Werkzeugkasten = {
   ],
 
   festerTag(text) {
-    const t = String(text || "").toLowerCase();
+    // Tippfehler "weinachten" (Bens sechster Lauf) wie "weihnachten"
+    const t = String(text || "").toLowerCase().replace(/\bweinacht/g, "weihnacht");
     /* "einen Tag nach Ostern" (24.11.2026). Gemeldet: Der Kern bot nur
        Karfreitag und Ostersonntag an. Gerechnet wird ab dem Ostersonntag;
        der Kern sagt den Tag an, damit man ihn korrigieren kann. */
@@ -3211,7 +3216,11 @@ const Werkzeugkasten = {
        ist der 25. und 26., "ein Tag danach" also der 27. Der Kern sagt den
        gerechneten Tag an (gerechnet), damit man ihn korrigieren kann. */
     const RAND = [
-      { name: "Weihnachten", muster: /weihnacht(?:en|sfeiertag(?:e|en)?)/, von: [25, 12], bis: [26, 12] },
+      /* Seit 09.12.2026 zaehlt "nach Weihnachten" ab dem 25. (Ben, sechster
+         Lauf: "wenn man sagt nach Weihnachten, den 26. meint"). Vorher ab
+         dem 26. - dann wurde es der 27. Der Kern fragt mit Wochentag und
+         Jahr nach, damit es sich korrigieren laesst (G16). */
+      { name: "Weihnachten", muster: /weihnacht(?:en|sfeiertag(?:e|en)?)/, von: [25, 12], bis: [25, 12] },
       { name: "Heiligabend", muster: /heilig(?:en)?\s*abend/, von: [24, 12], bis: [24, 12] },
       { name: "Silvester", muster: /silvester/, von: [31, 12], bis: [31, 12] },
       { name: "Neujahr", muster: /neujahr(?:stag)?/, von: [1, 1], bis: [1, 1] },
@@ -3355,6 +3364,20 @@ const Werkzeugkasten = {
       const f = Flug.optionen(ziel, ab)[0] || Flug.optionen(ziel, "")[0];
       if (!f) return null;
       return { ab: f.from, nach: f.to, proPersonHinUndZurueck: Object.fromEntries(klassen.map(([k, v]) => [v.label, Flug.preisProPerson(f, k)])) };
+    }
+    /* Mehrere Regionen in der Suche (09.12.2026, B6): je Region der
+       guenstigste Economy-Preis statt einer Spanne ueber den ganzen
+       Katalog. Bens Lauf: "102 bis 1.894 EUR" - die Spanne reichte von
+       Barcelona bis Kyoto, obwohl Krabi, Kapstadt, Teneriffa und
+       Marrakesch gesucht waren. Zahlen gelten fuer den Suchstand (G18). */
+    const ziele = (p.zieleAuswahl || []).length ? p.zieleAuswahl : (p.zieleErlaubt || []);
+    if (ziele.length && ziele.length <= 8) {
+      const NAME = (z) => (typeof ZIEL_NACH_ID !== "undefined" && ZIEL_NACH_ID[z]?.name) || z;
+      const jeZiel = ziele.map((z) => {
+        const f = Flug.optionen(z, ab)[0] || Flug.optionen(z, "")[0];
+        return f ? { region: NAME(z), economyAb: Flug.preisProPerson(f, "economy", false) } : null;
+      }).filter(Boolean).sort((x, y) => x.economyAb - y.economyAb);
+      if (jeZiel.length) return { ab: ab || "dem guenstigsten Flughafen", jeZiel, faktor: `${Werkzeugkasten.klassenFaktorText()} des Economy-Preises` };
     }
     const liste = FLIGHTS.filter((f) => !ab || f.fromCode === Flug.code(ab) || f.from === ab);
     if (!liste.length) return null;
@@ -3543,6 +3566,54 @@ const Werkzeugkasten = {
     // ohne die Buchung zu verlassen" - kein Werkzeug hatte das gemeldet
     const sperre = (s) => this.ERFUNDENE_SPERRE.test(s);
     const bleiben = saetze.filter((s) => !this.URTEIL.test(s) && !unbelegt(s) && !sperre(s));
+    return { text: bleiben.join(" ").trim(), gestrichen: saetze.length - bleiben.length };
+  },
+
+  /* Welches Bewertungsthema ein Wunsch bei DIESEM Haus hat (09.12.2026).
+     Bens sechster Lauf: Wunsch "Essen" bei Ferienwohnungen - dort gibt es
+     kein Thema Essen, nur Kueche; die Stichprobe las 0 Bewertungen. Gleiche
+     Bedeutung, anderes Thema je Unterkunftsart. */
+  ASPEKT_ERSATZ: { essen: ["kueche", "umgebung"], kueche: ["essen"], service: ["kommunikation", "checkin"], kommunikation: ["service"], getraenke: ["essen", "kueche"] },
+  // "Samstag, der 26. Dezember 2026" - Wochentag und Jahr nach der Jahresregel der Seite (G16)
+  tagMitJahr(tag, monat) {
+    const jahr = this.reisejahr(monat);
+    const d = new Date(jahr, monat - 1, tag);
+    const wt = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"][d.getDay()];
+    const mn = typeof MONATSNAMEN !== "undefined" ? MONATSNAMEN[monat - 1] : String(monat);
+    return `${wt}, der ${tag}. ${mn} ${jahr}`;
+  },
+  // Ein Satz aus einer gelesenen Bewertung, moeglichst der zum Thema - woertlich, gekuerzt nur am Satzende
+  zitatKurz(text, thema = "") {
+    const saetze = String(text || "").replace(/\s+/g, " ").trim().match(/[^.!?]+[.!?]?/g) || [];
+    if (!saetze.length) return "";
+    const t = String(thema || "").toLowerCase().slice(0, 5);
+    const s = (t && saetze.find((x) => x.toLowerCase().includes(t))) || saetze[0];
+    const x = s.trim();
+    return x.length > 160 ? "" : x;
+  },
+  aspektFuerHaus(item, aspekt) {
+    if (!item || !aspekt || typeof aspektbilanz !== "function") return aspekt || null;
+    const da = new Set((aspektbilanz(item) || []).map((b) => b.id));
+    if (da.has(aspekt)) return aspekt;
+    return (this.ASPEKT_ERSATZ[aspekt] || []).find((x) => da.has(x)) || null;
+  },
+
+  /* G11 Naehe zu einem Flughafen sagt nur der Kern (09.12.2026).
+     Bens sechster Lauf: "Aus allgemeinem Wissen: Von Hoffenheim ist
+     Frankfurt der naechste groessere Flughafen" - und auf "ist Stuttgart
+     nicht naeher?" verteidigte das Modell Frankfurt. Ein Satz, der einen
+     unserer Flughaefen mit Naehe oder Entfernung verbindet, bleibt nur,
+     wenn der Kern genau diesen Flughafen gerechnet hat. */
+  NAEHE_WORT: /n(ä|ae)chst\w*|n(ä|ae)her|\bnah\w*|n(ä|ae)he\b|entfern\w*|\bkm\b|kilometer|anfahrt|erreichbar|schnellst\w*|k(ü|ue)rzest\w*|um die ecke|vor der t(ü|ue)r/i,
+  flughafenNaeheStreichen(text, lauf = {}) {
+    const saetze = Werkzeugkasten.saetze(String(text || ""));
+    const gerechnet = lauf?.flughafenGerechnet?.name || null;
+    const bleiben = saetze.filter((x) => {
+      if (!this.NAEHE_WORT.test(x)) return true;
+      const namen = typeof this.flughaefenIm === "function" ? this.flughaefenIm(x) : [];
+      if (!namen.length) return true;
+      return !!gerechnet && namen.every((n) => n === gerechnet || n === lauf?.flughafenGerechnet?.zweiter?.name);
+    });
     return { text: bleiben.join(" ").trim(), gestrichen: saetze.length - bleiben.length };
   },
 
@@ -4170,7 +4241,17 @@ const Werkzeugkasten = {
       case "richtung": return w === "warm" ? "Ein eher warmes Ziel" : w === "kalt" ? "Ein eher kaltes Ziel" : `Eher ${w}`;
       case "zieleErlaubt": return "";
       case "ausstattung": { const L = typeof AMENITY_LABELS !== "undefined" ? AMENITY_LABELS : {}; const n = (Array.isArray(w) ? w : [w]).map((x) => L[x] || x); return n.length ? `Mit ${n.join(" und ")}` : ""; }
-      case "anreise": { const d = String(w).match(/-(\d{2})-(\d{2})$/); return d ? `${+d[2]}. ${typeof MONATSNAMEN !== "undefined" ? MONATSNAMEN[+d[1] - 1] : d[1]}` : String(w); }
+      case "anreise": {
+        const d = String(w).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        if (!d) return String(w);
+        const mn = typeof MONATSNAMEN !== "undefined" ? MONATSNAMEN[+d[2] - 1] : d[2];
+        // G16: mit Wochentag und Jahr, wenn das Jahr echt ist (nicht der Platzhalter 2000)
+        if (+d[1] >= 2020) {
+          const wt = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"][new Date(+d[1], +d[2] - 1, +d[3]).getDay()];
+          return `Anreise am ${wt}, ${+d[3]}. ${mn} ${d[1]}`;
+        }
+        return `${+d[3]}. ${mn}`;
+      }
       default: return String(w);
     }
   },
@@ -4618,6 +4699,10 @@ const Werkzeugkasten = {
       ["preis", ["maxPreis", "budgetGesamt"]], ["verpflegung", ["verpflegung"]], ["flug", ["flug"]], ["flugAb", ["flugAb"]]];
     for (const [thema, felder] of BEREICHE) {
       if (geliefert(felder)) continue;                                  // das Modell hat dazu etwas gemeldet
+      /* G12: Hat das Modell die Nachricht einem anderen Thema zugeordnet
+         (hier die Anzahl), liest der Kern keinen Preis hinein - Bens
+         sechster Lauf: "lieber 7" (Haeuser) wurde zu "bis 7 EUR pro Nacht?". */
+      if (thema === "preis" && (a.anzahlVorschlaege != null || !/€|euro|\beur\b|budget|preis|nacht|gesamt|tausend|\d{2,}/i.test(text))) continue;
       if (!felder.some((f) => p[f] != null)) continue;                  // nur Korrekturen bestehender Werte
       let w = null;
       try { w = this.SELBST_LESEN[thema](this.zusageTeil(text, thema).toLowerCase(), thema === "flugAb" ? { flug: p.flug } : {}, this); } catch { w = null; }
@@ -5724,6 +5809,17 @@ const Werkzeugkasten = {
              der Kern selbst - so wie oben (angebotene Stufe, mit "Grad" oder die
              einzige Zahl ohne andere Einheit). */
           if (a.mindestGrad != null) kern.notieren("spanne_vom_kern", { grad: a.mindestGrad, satz: letzteS.slice(0, 80) });
+          /* G17 Eine Frage bleibt offen, bis sie beantwortet ist (09.12.2026).
+             Bens sechster Lauf: auf "Wie warm soll es mindestens sein?" kam
+             "mittel warm" - keine Zahl, und die Frage verfiel. Jetzt einmal
+             enger nachfragen, mit den Stufen als Auswahl. Antwortet die
+             Person stattdessen auf etwas anderes oder sagt egal, bleibt es
+             bei der Grundgrenze. */
+          else if (!kern.lauf.spanneNochmalGefragt && !/egal|wurscht|gleich|passt so|bleib|such du|du entscheid/i.test(letzteS)) {
+            kern.lauf.spanneWieder = { ...spanne };
+            kern.lauf.spanneNochmalGefragt = true;
+            kern.notieren("spanne_unbeantwortet", { satz: letzteS.slice(0, 60) });
+          }
         }
         /* Regel 3c (26.11.2026): Eine Zahl auf die Temperaturfrage ist
            eine Gradzahl, auch ohne das Wort "Grad". Gemeldet: auf "Bei 19
@@ -6269,7 +6365,10 @@ const Werkzeugkasten = {
                 + `Ich suche deshalb im ${name}${lage === "Ende" && folge ? ` - je nach Dauer reicht die Reise dann in den ${folge}` : ""}. Wenn du einen anderen Monat im Kopf hast, sag Bescheid.`;
             }
             if (festAnreise) {
-              text = `${festT.name} ist am ${festT.tag}. ${name} - ich rechne mit Anreise an dem Tag. Wenn du anders planst, sag Bescheid.`;
+              /* G16 (09.12.2026): mit Wochentag und Jahr - Ben: "nur fragen
+                 muessen, welches Jahr". Der Tag gilt; das Jahr steht im Satz
+                 und laesst sich korrigieren. */
+              text = `${festT.name} ist ${Werkzeugkasten.tagMitJahr(festT.tag, festT.monat)} - ich rechne mit Anreise an dem Tag. Wenn du ein anderes Jahr oder einen anderen Tag meinst, sag Bescheid.`;
             }
             (kern.lauf.annahmeOffen ||= []).push({
               thema: "zeit",
@@ -6974,14 +7073,22 @@ const Werkzeugkasten = {
          den Anreisetag: Nennt die Person einen Feiertag (auch "N Tage nach
          ..."), der in den gesuchten Monat faellt, setzt der Kern den Tag
          selbst und sagt ihn an. */
+      /* G16 Regelprobe (09.12.2026): Das Modell schickte bei "zwei Tage vor
+         Silvester" nur den Tag, keinen Monat - dann rechnet der Kern den
+         Monat aus dem Feiertag (Rechnen = Kern). */
+      if (festGesagt?.tag && festGesagt.monat && !p.monat && (a.monat == null || Number(a.monat) === festGesagt.monat) && !(a.monate || []).length) {
+        setze("monat", festGesagt.monat);
+        kern.notieren("monat_aus_feiertag", { name: festGesagt.name, monat: festGesagt.monat });
+      }
       if (festGesagt?.tag && festGesagt.monat && p.monat === festGesagt.monat) {
         const iso = `2000-${String(festGesagt.monat).padStart(2, "0")}-${String(festGesagt.tag).padStart(2, "0")}`;
         if (a.anreise && !String(a.anreise).endsWith(iso.slice(4))) kern.notieren("anreise_vom_kern_gerechnet", { modell: a.anreise, kern: iso.slice(5) });
         a.anreise = iso;
         if (festGesagt.gerechnet && typeof MONATSNAMEN !== "undefined") {
           const mn = MONATSNAMEN[festGesagt.monat - 1];
-          const grund = /weihnacht/i.test(festGesagt.name) ? "Weihnachten ist am 25. und 26. Dezember, " : "";
-          Werkzeugkasten.ableiten(kern, "anreise", `${grund}${festGesagt.name.replace(/^Ein Tag/, "ein Tag").replace(/^(\w)/, (c) => (grund ? c.toLowerCase() : c.toUpperCase()))} ist der ${festGesagt.tag}. ${mn}. Damit rechne ich als Anreise - wenn du anders planst, sag Bescheid.`);
+          const grund = /weihnacht/i.test(festGesagt.name) ? "Der erste Weihnachtstag ist der 25. Dezember, " : "";
+          void mn;
+          Werkzeugkasten.ableiten(kern, "anreise", `${grund}${festGesagt.name.replace(/^Ein Tag/, "ein Tag").replace(/^(\w)/, (c) => (grund ? c.toLowerCase() : c.toUpperCase()))} ist ${Werkzeugkasten.tagMitJahr(festGesagt.tag, festGesagt.monat)}. Damit rechne ich als Anreise - wenn du ein anderes Jahr oder einen anderen Tag meinst, sag Bescheid.`);
         }
       }
       if (a.anreise && !gesagt(Werkzeugkasten.TAG) && !beantwortet("anreise") && !festGesagt && !Werkzeugkasten.tagAusText(letzteRoh)
@@ -7294,12 +7401,39 @@ const Werkzeugkasten = {
          Kern den naechsten Flughafen aus - Bens Lauf: "der naechste von
          Hoffenheim" wurde Frankfurt (87 km), Stuttgart liegt naeher (71 km). */
       {
+        /* Ort ohne Lage (09.12.2026): Der Kern fragt die Koordinaten eigens
+           nach (zweite, schlichte Lesung) - nie den Flughafen. */
+        /* Auch ohne wohnort vom Modell (Regelprobe 09.12.2026): "der naechste
+           von Loerrach aus" - das Modell riet Stuttgart statt den Ort zu
+           melden. Nennt der Satz einen Ort und keinen unserer Flughaefen,
+           liest der Kern die Lage eigens nach. */
+        const ortImSatz = !a.wohnort && !Werkzeugkasten.flughaefenIm(naheText).length && kern.lauf.gefragtVorher === "flugAb"
+          && (/\b(wohn\w*|komm\w* aus|leb\w* in)\b/i.test(naheText) || /\bvon\s+[a-zäöüß-]{3,}\s+aus\b/i.test(naheText)
+            || /n(ä|ae)chste\w* (flughafen )?(von|bei|zu|f(ü|ue)r) (?!mir\b|uns\b)[a-zäöüß]{3,}/i.test(naheText));
+        if (ortImSatz) a.wohnort = { name: "" };
+        if (a.wohnort && typeof a.wohnort === "object" && (a.wohnort.name || ortImSatz) && !Werkzeugkasten.naechsterFlughafen(a.wohnort)
+          && typeof Modell !== "undefined" && Modell.nachlesen) {
+          const frageDavor = String((kern.lauf.gespraech || []).filter((n) => n.role === "assistant" && n.content).slice(-1)[0]?.content || "");
+          let g = null;
+          try { g = await Promise.race([Modell.nachlesen({ thema: "ort", frage: frageDavor, antwort: naheText, davor: [], stand: "" }), new Promise((f) => setTimeout(() => f(null), 6000))]); } catch { g = null; }
+          if (g && Number.isFinite(+g.lat) && Number.isFinite(+g.lon)) a.wohnort = { name: a.wohnort.name || String(g.ort || "").slice(0, 40), lat: +g.lat, lon: +g.lon };
+          else if (ortImSatz && g?.ort) a.wohnort = { name: String(g.ort).slice(0, 40) };
+          kern.notieren("ort_nachgelesen", { ort: a.wohnort.name, lat: g?.lat ?? null, lon: g?.lon ?? null });
+        }
         const nah = Werkzeugkasten.naechsterFlughafen(a.wohnort);
         if (nah && !Werkzeugkasten.flughaefenIm(naheText).length) {
           a.flugAb = nah.name; delete a.flugAbEgal;
           kern.lauf.flugNaheOffen = false;
           kern.notieren("flughafen_gerechnet", { ort: a.wohnort.name || null, flugAb: nah.name, km: nah.km, modell: a.flugAbModell || null });
           kern.lauf.flughafenGerechnet = { ort: a.wohnort.name || null, name: nah.name, km: nah.km, zweiter: nah.zweiter };
+        } else if (a.wohnort?.name && !nah && !Werkzeugkasten.flughaefenIm(naheText).length) {
+          /* Lage unbekannt: kein geratener Flughafen (Ben: "Dass er falsche
+             Sachen einem sagt, ist sehr schlecht"). Ein vom Modell mitgegebener
+             Flughafen faellt weg; der Agent sagt, dass er es nicht sicher weiss. */
+          if (a.flugAb) kern.notieren("flughafen_geraten_verworfen", { ort: a.wohnort.name, flugAb: a.flugAb });
+          delete a.flugAb; delete a.flugAbEgal;
+          kern.lauf.flughafenUnbekannt = String(a.wohnort.name).slice(0, 40);
+          kern.lauf.flugNaheOffen = false;
         }
         delete a.wohnort;
       }
@@ -7310,7 +7444,7 @@ const Werkzeugkasten = {
         kern.lauf.flugNaheOffen = !(/wohn|komm\w* aus|\baus [A-ZÄÖÜ]|in der n(ä|ae)he (von|bei)|bei [A-ZÄÖÜ]/.test(naheText)
           || /n(ä|ae)chste\w* (flughafen )?(von|bei|zu|f(ü|ue)r) (?!mir\b|uns\b)\w/i.test(naheText));
       }
-      if (a.flugAb || a.flugAbEgal || a.flug === false) { kern.lauf.flugNaheOffen = false; kern.lauf.flugKorrektur = false; }
+      if (a.flugAb || a.flugAbEgal || a.flug === false) { kern.lauf.flugNaheOffen = false; kern.lauf.flugKorrektur = false; kern.lauf.flughafenUnbekannt = null; }
       if (a.flugAbEgal) { p.flugAbEgal = true; delete a.flugAb; }
       if (Array.isArray(a.flugAbAuswahl) && a.flugAbAuswahl.length && typeof Flug !== "undefined") {
         // Nur Flughaefen, die es gibt - ein Tippfehler darf die Auswahl
@@ -7524,8 +7658,15 @@ const Werkzeugkasten = {
       if (a.anzahlVorschlaege != null) {
         const [amin, amax] = Werkzeugkasten.SEITE.anzahl;
         const n = Math.max(amin, Math.min(amax, a.anzahlVorschlaege));
-        if (n !== a.anzahlVorschlaege) Werkzeugkasten.grenzeSagen(kern, "anzahl", `Ich stelle dir ${amin} bis ${amax} Häuser zusammen, ${a.anzahlVorschlaege} gehen nicht. Ich nehme ${n}.`);
-        if (n !== p.anzahlVorschlaege) { setze("anzahlVorschlaege", n); kern.notieren("anzahl_vorschlaege", { anzahl: n }); }
+        /* G19 Eine Grenze VOR der Arbeit nennen, als Frage (09.12.2026).
+           Bens sechster Lauf: "lieber 7" - der Agent legte still 6 vor, der
+           Satz "7 gehen nicht, ich nehme 6" kam erst nach dem Rundgang
+           (147 s spaeter). Jetzt fragt der Kern vor der Suche (anzahlUnklar,
+           siehe anzahlVorRundgang). */
+        if (n !== a.anzahlVorschlaege) {
+          kern.lauf.anzahlUnklar = { meinst: n, gewuenscht: a.anzahlVorschlaege };
+          kern.notieren("anzahl_grenze_gefragt", { gewuenscht: a.anzahlVorschlaege, moeglich: n });
+        } else if (n !== p.anzahlVorschlaege) { setze("anzahlVorschlaege", n); kern.notieren("anzahl_vorschlaege", { anzahl: n }); }
       }
       if (a.beratung) { setze("beratung", a.beratung); kern.notieren("beratung", { wahl: a.beratung }); }
       if (a.vorgehen) { setze("vorgehen", a.vorgehen); kern.notieren("vorgehen", { wahl: a.vorgehen, freigabe: kern.freigabe(), anzahl: p.anzahlVorschlaege || 3 }); }
@@ -8560,7 +8701,11 @@ const Werkzeugkasten = {
             const ids = [...document.querySelectorAll("#resultList .result-card")].filter((k) => k.offsetParent)
               .map((k) => { try { return new URL(k.querySelector('a[href*="id="]')?.getAttribute("href") || "", location.href).searchParams.get("id"); } catch { return null; } })
               .filter(Boolean);
-            const anzahl = 1;
+            /* 09.12.2026 abends (Ben, sechster Lauf): "in 2 Haeuser rein, sehr
+               zielstrebig unten in die Kommentare, einen Kommentar mit dem
+               Essen lesen und wieder raus - im besten Fall sogar 3". Drei
+               Haeuser, je EIN Kommentar (siehe stichprobe_nehmen). */
+            const anzahl = 3;
             if (ids.length) {
               kern.lauf.stichprobe = { ids: [...new Set(ids)].slice(0, anzahl), i: 0, aspekt, wunsch: neuerWunsch, gesehen: [] };
               kern.lauf.wunschStichproben = (kern.lauf.wunschStichproben || 0) + 1;
@@ -8746,11 +8891,30 @@ const Werkzeugkasten = {
       if (items.some((it) => it.distanceToBeach != null)) zeilen.push(["Strand", items.map((it) => km(it.distanceToBeach)), items.map((it) => it.distanceToBeach ?? 99), "klein", "am nächsten am Strand", "am weitesten vom Strand entfernt"]);
       if (items.some((it) => it.distanceToAirport != null)) zeilen.push(["Flughafen", items.map((it) => km(it.distanceToAirport)), items.map((it) => it.distanceToAirport ?? 999), "klein", "am nächsten am Flughafen", "am weitesten vom Flughafen entfernt"]);
       zeilen.push(["Gästenote", items.map((it) => zahl(it.rating || 0)), items.map((it) => it.rating || 0), "gross", "bei der Gästenote vorn", "bei der Gästenote hinten"]);
-      const wunschAspekte = (p.kriterien || []).map((k) => Politik.kriterium(k.id)).filter((k) => k?.aspekt);
-      for (const k of wunschAspekte.slice(0, 3)) {
-        const werte = items.map((it) => (typeof aspektbilanz === "function" ? (aspektbilanz(it) || []).find((b) => b.id === k.aspekt) : null));
-        if (werte.every(Boolean)) zeilen.push([k.label, werte.map((b) => zahl(Politik.teilnote(b.anteilPositiv))), werte.map((b) => b.anteilPositiv), "gross", `beim Thema ${k.label} vorn`, `beim Thema ${k.label} hinten`]);
-      }
+      /* G19 Der Vergleich zeigt zuerst, was der Person wichtig ist, und die
+         Teilnoten (09.12.2026). Bens sechster Lauf: Die Tabelle hatte nur
+         Preis, Strand, Pool und Spa - lauter Punkte, in denen die Empfehlung
+         hinten lag; die Teilnoten, in denen sie vorn lag, fehlten, und die
+         Wuensche (Essen, Lage) auch. Jetzt: die Wuensche (je Haus das
+         passende Thema, Essen = Kueche bei Ferienwohnungen), dann die
+         Teilnoten, die alle Haeuser haben, bis vier Zeilen. */
+      const bilanz = items.map((it) => (typeof aspektbilanz === "function" ? aspektbilanz(it) || [] : []));
+      const wunschIds = [...new Set([...(p.kriterien || []).map((k) => Politik.kriterium(k.id)?.aspekt),
+        ...(p.wuensche || []).map((w) => Politik.kriterium(String(w).toLowerCase())?.aspekt || String(w).toLowerCase())].filter(Boolean))];
+      const gezeigt = new Set();
+      const teilnotenZeile = (aspekt, label) => {
+        const werte = items.map((it, i) => { const a2 = Werkzeugkasten.aspektFuerHaus(it, aspekt); return a2 ? bilanz[i].find((b) => b.id === a2) : null; });
+        if (!werte.every(Boolean)) return false;
+        werte.forEach((b) => gezeigt.add(b.id));
+        const lab = label || werte[0].label;
+        zeilen.push([lab, werte.map((b) => zahl(Politik.teilnote(b.anteilPositiv))), werte.map((b) => b.anteilPositiv), "gross", `bei ${lab} vorn`, `bei ${lab} hinten`]);
+        return true;
+      };
+      let teilZeilen = 0;
+      for (const w of wunschIds) { if (teilZeilen < 4 && teilnotenZeile(w)) teilZeilen++; }
+      const gemeinsam = bilanz[0].filter((b) => !gezeigt.has(b.id) && bilanz.every((x) => x.some((y) => y.id === b.id)))
+        .sort((x, y) => y.erwaehnungen - x.erwaehnungen);
+      for (const b of gemeinsam) { if (teilZeilen >= 4) break; if (teilnotenZeile(b.id)) teilZeilen++; }
       const L = typeof AMENITY_LABELS !== "undefined" ? AMENITY_LABELS : {};
       for (const am of ["pool", "spa", "kidsClub"]) {
         if (!L[am] || !items.some((it) => (it.amenities || []).includes(am))) continue;
@@ -8803,7 +8967,31 @@ const Werkzeugkasten = {
       }
       kern.lauf.gewaehlt = a.id;
       kern.sperreAn();
-      const b = await Werkzeuge.bewertungenLesen(a.id);
+      /* G19 Kein Durchscrollen aller Bewertungen mehr (09.12.2026, Ben:
+         "scrollt teilweise sehr oft durch von einem Hotel"). Hat er hier
+         schon einen Kommentar gelesen, faehrt er genau dorthin und markiert
+         ihn - so sieht man, woher sein Zitat stammt. Sonst liest er einen
+         gezielt (Wunsch, sonst Staerke des Hauses). Die Teilnoten kommen
+         aus der Auswertung ueber alle Bewertungen. */
+      let b;
+      {
+        const schon = (kern.lauf.gelesenZitate || {})[a.id] || [];
+        const kf = typeof aspektKurzfassung === "function" ? aspektKurzfassung(item) : { bilanz: [], staerken: [], schwaechen: [] };
+        let gelesenJetzt = schon;
+        if (schon.length && Werkzeuge.zitatZeigen) await Werkzeuge.zitatZeigen(schon[0].text);
+        else if (Werkzeuge.bewertungenGezielt) {
+          const p0 = kern.lauf.profil || {};
+          const w = [...(p0.kriterien || []).map((k) => Politik.kriterium(k.id)?.aspekt), ...(p0.wuensche || []).map((x) => Politik.kriterium(String(x).toLowerCase())?.aspekt)].filter(Boolean)[0];
+          const asp = w ? Werkzeugkasten.aspektFuerHaus(item, w) : null;
+          const thema = (asp && typeof ASPEKT_LABELS !== "undefined" && ASPEKT_LABELS[asp]) || kf.staerken?.[0] || "";
+          const g = thema ? await Werkzeuge.bewertungenGezielt(a.id, { aspekt: thema, anzahl: 1, dauer: 3000 }) : { daten: { gelesen: [] } };
+          gelesenJetzt = (g.daten?.gelesen || []).map((x) => ({ ...x, thema }));
+          if (gelesenJetzt.length) (kern.lauf.gelesenZitate ||= {})[a.id] = gelesenJetzt;
+        }
+        b = { daten: { anzahl: item.reviewCount, gelobt: kf.staerken || [], kritisiert: kf.schwaechen || [],
+          bilanz: (kf.bilanz || []).map((x) => ({ aspekt: x.label, erwaehnungen: x.erwaehnungen, anteilPositiv: x.anteilPositiv })),
+          sichtbarGelesen: gelesenJetzt.length, stimmen: gelesenJetzt.map((x) => ({ autor: x.autor, titel: x.titel, text: x.text })) } };
+      }
       kern.sperreAus();
       const d = b.daten || {};
       kern.lauf.gelesen = kern.lauf.gelesen || {};
@@ -8917,10 +9105,13 @@ const Werkzeugkasten = {
           bewertungenAusgewertet: d.anzahl ?? item.reviewCount,
           ...(d.sichtbarGelesen ? { einzelneGelesen: d.sichtbarGelesen } : {}),
           gelobt: d.gelobt || [], kritisiert: d.kritisiert || [],
-          jeAspekt: (d.bilanz || []).slice(0, 6).map((x) => ({ aspekt: x.aspekt || x.label,
+          /* Alle Teilnoten, nicht die ersten sechs (09.12.2026, G18). Bens
+             sechster Lauf: Kommunikation fehlte in der Liste, und das Modell
+             nannte "4,7 von 5" - die Gesamtnote - als Teilnote. */
+          jeAspekt: (d.bilanz || []).map((x) => ({ aspekt: x.aspekt || x.label,
             teilnoteVon10: Politik.teilnote(x.anteilPositiv ?? 0), rueckmeldungen: x.erwaehnungen })),
           stimmen: (d.stimmen || []).slice(0, 4).map((x) => ({ gast: x.autor, note: x.note, titel: x.titel, text: x.text })),
-          hinweis: "Teilnoten als 'x von 10' nennen, nie als Prozent. Wird es konkret, gib wieder, was in stimmen steht - erfinde keine Inhalte, die dort nicht vorkommen."
+          hinweis: "Teilnoten als 'x von 10' nennen, nie als Prozent. Wird es konkret, gib wieder, was in stimmen steht - erfinde keine Inhalte, die dort nicht vorkommen. Steht ein Thema nicht in jeAspekt, gibt es dafuer bei diesem Haus keine Teilnote - sag das, statt die Gesamtnote zu nennen. Fuer einen Vergleich mehrerer Haeuser ruf haeuser_vergleichen."
             // C13: ehrlich, wie viel im Wortlaut gelesen wurde
             + (d.sichtbarGelesen && (item.reviewCount || 0) > d.sichtbarGelesen
               ? ` Sag nie, du haettest alle ${item.reviewCount} gelesen: im Wortlaut gelesen hast du ${d.sichtbarGelesen}, die Teilnoten rechnen ueber alle.` : ""),
@@ -8947,7 +9138,29 @@ const Werkzeugkasten = {
          die Stichwortsuche als Rueckfall und Ergaenzung (28.11.2026). */
       const gewaehltId = a.eintrag || (kern.lauf.faqEintrag && kern.lauf.faqEintrag.zug === kern.lauf.zugSeit ? kern.lauf.faqEintrag.id : null);
       const gewaehlt = gewaehltId && typeof FAQ !== "undefined" ? FAQ.find((e) => e.id === gewaehltId) : null;
-      const suche = faqSuchen(frage);
+      let suche = faqSuchen(frage);
+      /* Ein Stichwort ist kein Verstehen (09.12.2026, Regelprobe). Hat das
+         Modell keinen Eintrag gewaehlt, prueft eine zweite, schlichte Lesung,
+         ob einer der Stichwort-Treffer die Frage der Person WIRKLICH
+         beantwortet. Gemessen: Liess das Modell die Einordnung "frage" weg,
+         landete "was ist morgen fuer ein Wochentag" wieder bei den Flugtagen
+         und "wie warm ist das Meer" beim Meerblick - Bens Fehler aus dem
+         fuenften Lauf auf einem anderen Weg. Ohne Antwort der Lesung (offline,
+         Fehler) bleibt es bei der Stichwortsuche. */
+      if (!gewaehlt && suche.length && typeof Modell !== "undefined" && Modell.nachlesen) {
+        const personSagt = String([...(kern.lauf.gespraech || [])].reverse().find((n) => n.role === "user")?.content || frage);
+        const fertig = kern.lauf.faqGeprueft && kern.lauf.faqGeprueft.satz === personSagt ? kern.lauf.faqGeprueft : null;
+        let wahl = fertig ? fertig.wahl : undefined;
+        if (wahl === undefined) {
+          let g = null;
+          try { g = await Promise.race([Modell.nachlesen({ thema: "auswahl", frage: "Welcher dieser Eintraege aus den haeufigen Fragen beantwortet die Frage der Person wirklich? Ein Eintrag, der nur ein gleiches Wort enthaelt, zaehlt nicht.", antwort: personSagt, davor: [], stand: "", optionen: suche.map((t) => t.frage) }), new Promise((f) => setTimeout(() => f(null), 6000))]); } catch { g = null; }
+          wahl = g && Number.isInteger(+g.wahl) ? +g.wahl : null;
+          kern.lauf.faqGeprueft = { satz: personSagt, wahl };
+          kern.notieren("faq_treffer_geprueft", { ids: suche.map((t) => t.id), wahl });
+        }
+        if (wahl === 0) suche = [];
+        else if (wahl > 0 && suche[wahl - 1]) suche = [suche[wahl - 1], ...suche.filter((_, i) => i !== wahl - 1)];
+      }
       const treffer = gewaehlt
         ? [{ ...gewaehlt, antwort: typeof gewaehlt.antwort === "function" ? gewaehlt.antwort() : gewaehlt.antwort }, ...suche.filter((t) => t.id !== gewaehlt.id)].slice(0, 3)
         : suche;
@@ -9012,6 +9225,10 @@ const Werkzeugkasten = {
         kern.sperreAus();
       }
       kern.notieren("faq_treffer", { frage: frage.slice(0, 120), ids: treffer.map((t) => t.id) });
+      // Eine FAQ-Antwort darf ganz in den Chat (09.12.2026, B7): Der Vorspann
+      // des Modells wird sonst nach zwei Saetzen gekuerzt - in Bens Lauf fiel
+      // so der Satz zu Business weg, und er musste ein zweites Mal fragen.
+      kern.lauf.faqImZug = kern.lauf.zugSeit || 0;
       // Fuer die Sperre "Behauptung ohne Recherche" im Kern: Dieser Zug
       // hat im FAQ nachgesehen (20.11.2026, siehe dort).
       kern.lauf.faqBelegtFuer = (kern.lauf.gespraech || []).filter((n) => n.role === "user").length;
@@ -9043,7 +9260,14 @@ const Werkzeugkasten = {
          stellt den Satz aus den Daten in den Chat, und das Modell soll
          ihn nicht wiederholen. Damit kann die Zahl nicht mehr aus dem
          Zusammenhang stammen. */
-      if (flugpreise && flugpreise.proPersonHinUndZurueck) {
+      if (flugpreise && flugpreise.jeZiel) {
+        const eur = (n) => `${Number(n).toLocaleString("de-DE")} €`;
+        const teile = flugpreise.jeZiel.map((x) => `${x.region} ab ${eur(x.economyAb)}`);
+        kern.sagen(`Die Klasse betrifft nur den Flug, nicht die Unterkunft.`
+          + ` Economy pro Person für Hin- und Rückflug ab ${flugpreise.ab}: ${teile.join(", ")}.`
+          + ` ${Werkzeugkasten.klassenFaktorText()} davon.`);
+        kern.logZeile(`Flugklassen nachgesehen: ${teile.join(", ")}`, "ergebnis");
+      } else if (flugpreise && flugpreise.proPersonHinUndZurueck) {
         const teile = Object.entries(flugpreise.proPersonHinUndZurueck)
           .map(([label, wert]) => `${label} ${typeof wert === "number" ? `${wert} €` : wert}`);
         const wohin = flugpreise.ab && flugpreise.nach ? ` von ${flugpreise.ab} nach ${flugpreise.nach}` : "";
@@ -9070,7 +9294,10 @@ const Werkzeugkasten = {
               + "Angaben zu Voyara selbst (Preise, Gebuehren, Stornoregeln, was ein bestimmtes Haus erlaubt oder "
               + "bietet), erfinde nichts: Sag ehrlich, dass du das nicht weisst, und biete an, was du tun kannst "
               + "(auf der Hausseite nachsehen, Kundenservice nennen). Schreib nie 'Aus dem FAQ', wenn es nicht "
-              + "in einem Eintrag steht.",
+              + "in einem Eintrag steht. Fragt die Person nach einer Empfehlung ('welche empfiehlst du?'), "
+              + "beantwortet das kein Eintrag (09.12.2026, Bens sechster Lauf): Sag zuerst, dass das FAQ "
+              + "keine Empfehlung gibt, nenn dann kurz den Unterschied aus dem Eintrag und dass es davon "
+              + "abhaengt, was ihr wichtig ist.",
         },
         log: `Im FAQ nachgesehen: ${treffer.map((t) => t.frage).slice(0, 2).join(" / ")}`,
       };
@@ -9545,7 +9772,7 @@ const Werkzeugkasten = {
         const wunschWort = r.aspekt && typeof Politik !== "undefined" ? (Politik.kriterium(r.wunsch)?.label || r.wunsch) : null;
         kern.sagen(wunschWort
           ? (r.ids.length === 1 ? `Ich schaue kurz in ${namen[0]} hinein, wie Gäste dort ${wunschWort} bewerten.`
-            : `Ich schaue kurz in zwei Häuser hinein - ${namen.join(" und ")} - wie Gäste dort ${wunschWort} bewerten.`)
+            : `Ich schaue kurz in ${r.ids.length === 2 ? "zwei" : "drei"} Häuser hinein - ${namen.slice(0, -1).join(", ")} und ${namen[namen.length - 1]} - und lese je eine Bewertung zu ${wunschWort}.`)
           : r.ids.length === 1
             ? `Ich schaue mir ${namen[0]} eben kurz an, damit ich weiß, was die Häuser hier überhaupt anbieten.`
             : `Ich schaue eben kurz in zwei Häuser hinein - ${namen.join(" und ")} - damit ich weiß, was es hier an Zimmern und Verpflegung gibt.`);
@@ -9575,21 +9802,33 @@ const Werkzeugkasten = {
 
       if (stufe === 2) {
         const id = r.ids[r.i];
+        // Kein Haus mehr offen (Bens Lauf: zweites Haus "null") - zurueck und fertig
+        if (!id) {
+          kern.sperreAn();
+          if (Werkzeuge.seite() !== "results") { if (r.zurueck) await Werkzeuge.zurueckUeberPfeil(r.zurueck); else await Werkzeuge.zurueckZurListe(); return { navigiert: true, stufe: 3 }; }
+          kern.sperreAus();
+          return fertig();
+        }
         kern.sperreAn();
         if (r.aspekt) {
           // Den Wunsch in den Bewertungen lesen (06.12.2026)
           const item = getItemById(id);
-          // Gezielt zwei Bewertungen zum Wunsch, je einige Sekunden zum Mitlesen (09.12.2026, Ben)
+          // Das Thema dieses Hauses (Essen bei Ferienwohnungen = Kueche)
+          const asp = Werkzeugkasten.aspektFuerHaus(item, r.aspekt) || r.aspekt;
+          const aspLabel = (typeof aspektbilanz === "function" && item ? (aspektbilanz(item) || []).find((x) => x.id === asp)?.label : null) || asp;
+          /* G19 Was er liest, sagt er (09.12.2026): EIN Kommentar je Haus,
+             gezielt, mit Anhalten - und genau dieser steht danach im Chat. */
           const b = Werkzeuge.bewertungenGezielt
-            ? await Werkzeuge.bewertungenGezielt(id, { aspekt: (typeof aspektbilanz === "function" && item ? (aspektbilanz(item) || []).find((x) => x.id === r.aspekt)?.label : null) || r.aspekt, anzahl: 2 })
-            : await Werkzeuge.bewertungenLesen(id, { aspekt: r.aspekt, anzahl: 2, zielSek: 2.5 });
-          const bil = typeof aspektbilanz === "function" && item ? (aspektbilanz(item) || []).find((x) => x.id === r.aspekt) : null;
-          const satz = bil ? `${bil.label} bei ${item?.name || id}: ${Politik.teilnoteText(bil.anteilPositiv)}.` : "";
-          kern.notieren("bewertungen_gelesen", { id, wo: "stichprobe", aspekt: r.aspekt, einzelne: b.daten?.gelesen?.length ?? b.daten?.sichtbarGelesen ?? null });
+            ? await Werkzeuge.bewertungenGezielt(id, { aspekt: aspLabel, anzahl: 1, dauer: 3800 })
+            : await Werkzeuge.bewertungenLesen(id, { aspekt: asp, anzahl: 1, zielSek: 2.5 });
+          const bil = typeof aspektbilanz === "function" && item ? (aspektbilanz(item) || []).find((x) => x.id === asp) : null;
+          const zitat = Werkzeugkasten.zitatKurz(b.daten?.gelesen?.[0]?.text || "", aspLabel);
+          const satz = bil ? `${bil.label} bei ${item?.name || id}: ${Politik.teilnoteText(bil.anteilPositiv)}.${zitat ? ` Ein Gast schreibt: „${zitat}“` : ""}` : "";
+          kern.notieren("bewertungen_gelesen", { id, wo: "stichprobe", aspekt: asp, wunsch: r.aspekt, einzelne: b.daten?.gelesen?.length ?? b.daten?.sichtbarGelesen ?? null });
           (kern.lauf.gelesen ||= {})[id] = "hausseite";
           kern.sperreAus();
           if (satz) kern.sagen(satz);
-          (r.gesehen ||= []).push({ id, name: item?.name || id, aspekt: r.aspekt, teilnote: bil ? Politik.teilnoteText(bil.anteilPositiv) : null });
+          (r.gesehen ||= []).push({ id, name: item?.name || id, aspekt: asp, teilnote: bil ? Politik.teilnoteText(bil.anteilPositiv) : null, zitat: zitat || null });
         } else {
           const e = await Werkzeuge.hausUeberfliegen(id);
           kern.sperreAus();
@@ -9809,6 +10048,8 @@ const Werkzeugkasten = {
              Die kompakte Fassung bleibt als Moeglichkeit, wird aber nicht
              mehr genutzt. */
           kompakt: false,
+          // Abwechslung je Haus, und bei vielen Haeusern knapper (Ben: max. 60 s)
+          fokus: r.i, knapp: r.ids.length >= 4,
         });
         kern.sperreAus();
         if (e.text) kern.logZeile(e.text, "ergebnis");
@@ -10306,7 +10547,7 @@ const Werkzeugkasten = {
       kern.sperreAus();
       if (vor.daten?.wartetAufZusage) {
         kern.lauf.kasseZusageOffen = a.id;
-        kern.sagenUndMerken(Werkzeugkasten.KASSE_ZUSAGE_FRAGE);
+        kern.sagenUndMerken(`${Werkzeugkasten.budgetHinweisKasse(kern)}${Werkzeugkasten.KASSE_ZUSAGE_FRAGE}`);
         kern.lauf.chips = [...Werkzeugkasten.KASSE_ZUSAGE_CHIPS];
         kern.lauf.chipWirkung = null; kern.lauf.chipThema = null;
         AgentPanel.setSuggestions?.(kern.lauf.chips);
@@ -10787,8 +11028,9 @@ const Werkzeugkasten = {
          gerechnet. */
       satz: [(p, wk, lauf) => {
         const h = typeof Flug !== "undefined" ? Flug.flughaefen().map((x) => x.name) : [];
-        if (lauf?.flugKorrektur) return "Was stimmt beim Flug nicht? Nenn mir den richtigen Flughafen, oder soll es ohne Flug gehen?";
+        if (lauf?.flugKorrektur) return "Was stimmt beim Flug nicht - der Flughafen, die Klasse, oder soll es ohne Flug gehen?";
         if (lauf?.flugNaheOffen) return "Gern - wo wohnst du ungefähr? Dann nehme ich den Flughafen in deiner Nähe.";
+        if (lauf?.flughafenUnbekannt && h.length) return `Welcher unserer Flughäfen ${lauf.flughafenUnbekannt} am nächsten liegt, kann ich dir leider nicht sicher sagen. Von welchem möchtest du fliegen: ${h.slice(0, -1).join(", ")} oder ${h[h.length - 1]}?`;
         if (!h.length) return "Von welchem Flughafen soll es losgehen?";
         return `Von welchem Flughafen soll es losgehen? ${h.slice(0, -1).join(", ")} oder ${h[h.length - 1]}.`;
       },
@@ -11118,7 +11360,9 @@ const Werkzeugkasten = {
   },
 
   monateAnsetzen(kern, p, monate, quelle = "kern") {
-    const liste = [...new Set(monate)].sort((a, b) => a - b).slice(0, 4);
+    // Zeitlich sortiert, nicht nach der Zahl: Dezember 2026 vor Januar 2027 (Regelprobe 09.12.2026)
+    const zeitlich = (m) => Werkzeugkasten.reisejahr(m) * 100 + m;
+    const liste = [...new Set(monate)].sort((a, b) => zeitlich(a) - zeitlich(b)).slice(0, 4);
     if (liste.length < 2) return false;
     if (p.vonPerson?.anreise && p.anreise) return false;
     p.monate = liste;
@@ -11444,8 +11688,11 @@ const Werkzeugkasten = {
        ueber alle. "Die neuesten" waere falsch - die Seite sortiert nicht
        nach Datum. */
     // Die echte Zahl (06.12.2026, Ben): alle Bewertungen sind geladen und durchgesehen
+    /* Ehrlich, was gelesen und was gerechnet ist (09.12.2026, Z6): Die
+       Teilnoten rechnen ueber alle Bewertungen, im Wortlaut gelesen hat er
+       den Kommentar, bei dem er angehalten hat. */
     if ((item.reviewCount || 0) > 0) {
-      teile.push(`Durchgesehen habe ich alle ${(item.reviewCount || 0).toLocaleString("de-DE")} Bewertungen.`);
+      teile.push(`Die Teilnoten stammen aus allen ${(item.reviewCount || 0).toLocaleString("de-DE")} Bewertungen.`);
     }
     /* Wuensche, zu denen keine Teilnote dasteht, fallen nicht still weg
        (21.11.2026). Im Lauf vom 21.11. waren Getraenke und
@@ -11460,8 +11707,15 @@ const Werkzeugkasten = {
       else if (!k.aspekt && k.merkmal) wunschTeile.push(`${k.label} (${(item.amenities || []).includes(k.merkmal) ? "ausgewiesen" : "nicht ausgewiesen"})`);
     }
     if (wunschTeile.length) teile.push(`Zu deinen Wünschen: ${wunschTeile.join(", ")}.`);
+    /* G19 Was er gelesen hat, sagt er (09.12.2026, Ben: "bei den Kommentaren,
+       bei denen er anhaelt, dass er die dann da auch nennt ... das Gefuehl,
+       das, was der da liest, gibt er mir auch wieder"). Steht ein Kommentar
+       aus dem Rundgang da, wird genau der zitiert - mit seinem Thema. */
+    const gelesenHier = (lauf?.gelesenZitate || {})[item.id] || [];
+    const zitatHier = gelesenHier.length ? Werkzeugkasten.zitatKurz(gelesenHier[0].text, gelesenHier[0].thema) : "";
+    if (zitatHier) teile.push(`Gelesen habe ich dort eine Bewertung${gelesenHier[0].thema ? ` zu ${gelesenHier[0].thema}` : ""}: „${zitatHier}“`);
     // Beide oder keine - eine Seite allein wuerde das Bild kippen
-    if (lobSatz && kritikSatz) teile.push(`Ein Gast schreibt: „${lobSatz}“ Kritisch: „${kritikSatz}“`);
+    else if (lobSatz && kritikSatz) teile.push(`Ein Gast schreibt: „${lobSatz}“ Kritisch: „${kritikSatz}“`);
     teile.push("Soll ich es vormerken, oder möchtest du ein anderes ansehen?");
     return teile.join(" ");
   },
@@ -11898,13 +12152,16 @@ const Werkzeugkasten = {
         const anker = this.zeitanker(b);
         const rel = this.relativeAngabe(b);
         if ((name && (b.includes(name) || new RegExp(`(^|[^a-zäöüß])${kurz}([^a-zäöüß]|$)`).test(b)))
-          || (ausDatum && ausDatum.monat === m) || (anker && anker.sicher && anker.monat === m) || (rel && rel.monat === m)) return { ok: true };
+          || (ausDatum && ausDatum.monat === m) || (anker && anker.sicher && anker.monat === m) || (rel && rel.monat === m)
+          || this.festerTag(b)?.monat === m) return { ok: true };   // G16: "nach Weihnachten" ist Dezember
         return { ok: false, grund: "monat_nicht_im_zitat" };
       }
       case "anreise": {
         const roh = String(wert || "");
         const mm = roh.match(/^\d{4}-(\d{2})-(\d{2})$/);
         if (!mm) return { ok: false, grund: "unmoeglich" };
+        const ft = this.festerTag(b);
+        if (ft?.tag === Number(mm[2]) && ft.monat === Number(mm[1])) return { ok: true };   // G16
         const d = this.tagAusText(b);
         if (!d || d.tag !== Number(mm[2])) return { ok: false, grund: "tag_nicht_im_zitat" };
         if (d.monat && d.monat !== Number(mm[1])) return { ok: false, grund: "monat_widerspricht" };
@@ -16954,6 +17211,19 @@ const Werkzeugkasten = {
   ABSCHLUSS_FRAGE: "Alles ist eingetragen. Möchtest du selbst noch einmal alles prüfen, oder soll ich die Angaben für dich prüfen?",
   ABSCHLUSS_CHIPS: ["Prüf du für mich", "Ich prüfe selbst"],
   /* Vor dem Weiter zur Pruefung (Ben, 08.12.2026) */
+  /* Ueber dem Budget: vor dem Abschluss sagen (09.12.2026, Bens sechster
+     Lauf: 13.226 EUR bei 5.000 EUR Budget, kein Wort dazu). Transparenz -
+     der Agent entscheidet nicht, er sagt es. */
+  budgetHinweisKasse(kern) {
+    try {
+      const b = Number(kern?.lauf?.profil?.budgetGesamt) || 0;
+      const st = typeof Kasse !== "undefined" && Kasse.stand ? Kasse.stand() : null;
+      if (!b || !st || !(st.gesamt > b)) return "";
+      const eur = (n) => `${Math.round(n).toLocaleString("de-DE")} €`;
+      kern.notieren("budget_ueberschritten_gesagt", { budget: b, gesamt: st.gesamt });
+      return `Wichtig vorab: Insgesamt kostet die Reise ${eur(st.gesamt)} und liegt damit ${eur(st.gesamt - b)} über deinem Budget von ${eur(b)}. `;
+    } catch { return ""; }
+  },
   KASSE_ZUSAGE_FRAGE: "Deine Kontaktdaten sind aus deinem Profil schon eingetragen. Soll ich die Buchung abschließen?",
   KASSE_ZUSAGE_CHIPS: ["Ja, abschließen", "Noch nicht"],
   /* Einmal nach dem Flug fragen, wenn vorher "ohne Flug" (Ben, 08.12.2026) */

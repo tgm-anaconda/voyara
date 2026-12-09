@@ -849,6 +849,11 @@ function renderAgentRail() {
     <span class="agent-auswahl-text">${ICONS.grid}<span id="agentAuswahlText">Deine Auswahl</span></span>
     <button type="button" class="agent-auswahl-knopf" id="agentAuswahlKnopf">Ansehen</button>
   </div>
+  <!-- Die Flugauswahl bleibt erreichbar (09.12.2026, Fluege.leisteZeigen) -->
+  <div class="agent-auswahl-leiste" id="agentFlugLeiste" hidden>
+    <span class="agent-auswahl-text">${ICONS.plane}<span id="agentFlugText">Flugauswahl</span></span>
+    <button type="button" class="agent-auswahl-knopf" id="agentFlugKnopf">Ansehen</button>
+  </div>
 
   <form class="agent-input" id="agentForm">
     <textarea class="input" id="agentInput" placeholder="Nachricht schreiben…" rows="1" autocomplete="off"></textarea>

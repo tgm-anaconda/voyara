@@ -1662,7 +1662,7 @@ const Kern = {
     else if (p.artEgal) teile.push("Art nicht festgelegt (Hotels zuerst)");
     if (p.vorgehen) teile.push(p.vorgehen === "top3" ? "Vorgehen: drei Favoriten" : "Vorgehen: schaut selbst");
     if (p.zimmer) teile.push(`${p.zimmer} Zimmer`);
-    if (p.budgetGesamt) teile.push(`Budget ${p.budgetGesamt} € gesamt${p.flug ? " fuer die Unterkunft (der Flug kommt in der Kasse dazu, er zaehlt nicht zum Budget)" : ""} (${p.maxPreis ? `bis ${p.maxPreis} €/Nacht` : ""})`);
+    if (p.budgetGesamt) teile.push(`Budget ${p.budgetGesamt} € gesamt${p.flug ? " fuer die Unterkunft (der Flug kommt in der Kasse dazu, er zaehlt nicht zum Budget)" : ""}${p.maxPreis ? ` (bis ${p.maxPreis} €/Nacht)` : ""}`);
     else if (p.maxPreis) teile.push(`bis ${p.maxPreis} €/Nacht`);
     if (p.maxStrand != null) teile.push(`Strand bis ${Math.round(p.maxStrand * 1000)} m`);
     if (p.mindestbewertung) teile.push(`Note ab ${p.mindestbewertung}`);
@@ -2024,6 +2024,7 @@ const Kern = {
     if (this.lauf.kasseZusageOffen && await this.kasseZusageAntwort(t, opts)) return;
     if (await this.flugFrageLesen(t, opts)) return;
     if (await this.flugAnzahlLesen(t, opts)) return;   // "Soll ich dir die 3 passendsten heraussuchen?" (06.12.2026 wieder angebunden)
+    if (await this.flugBezugWaehlen(t, opts)) return;   // G20 "ich nehme die Partner-Airline" (09.12.2026)
     if (await this.kasseBedienen(t, opts)) return;
     if (await this.buchungAmHaus(t, opts)) return;
     if (await this.welchesHaus(t, opts)) return;
@@ -2647,6 +2648,8 @@ const Kern = {
         if (text) {
           const u = Werkzeugkasten.urteilStreichen(text, this.lauf.profil || {});
           if (u.gestrichen) { this.notieren("urteil_gestrichen", { saetze: u.gestrichen }); text = u.text; antwort.text = u.text; nachricht.content = u.text || null; }
+          const nf = Werkzeugkasten.flughafenNaeheStreichen(text, this.lauf);
+          if (nf.gestrichen) { this.notieren("flughafen_naehe_gestrichen", { saetze: nf.gestrichen }); text = nf.text; antwort.text = nf.text; nachricht.content = nf.text || null; }
           /* Eine Zahl Haeuser, die nicht stimmt (03.10.2026): Vorgelegt
              waren drei, das Modell schrieb "Ich habe dir vier passende
              Hotels gefunden". Der Satz faellt weg. */
@@ -3445,6 +3448,23 @@ const Kern = {
                Steht keine Datumsfrage an, kommt sie hier - und nur dann,
                damit nie zwei Rueckfragen in einer Nachricht stehen. */
             // Nicht ueber die Datums-/Monatsfrage hinweg (26.11.2026: die Silvester-Frage wurde ueberschrieben)
+            if (!datumFrage && !zugBelegt && this.lauf.spanneWieder) {
+              // G17: die Gradfrage noch einmal, enger und mit Auswahl
+              const sw = this.lauf.spanneWieder;
+              this.lauf.spanneWieder = null;
+              const warm = p2.richtung !== "kalt";
+              const g = [...new Set([sw.grenze, ...(sw.stufen || []), sw.weiter].map(Number).filter(Number.isFinite))]
+                .sort((x, y) => (warm ? y - x : x - y)).slice(0, 3);
+              if (g.length >= 2) {
+                const wort = warm ? "ab" : "bis";
+                const liste = `${g.slice(0, -1).map((x) => `${wort} ${x}`).join(", ")} oder ${wort} ${g[g.length - 1]} Grad`;
+                this.lauf.spanneOffen = { grenze: sw.grenze, weiter: sw.weiter, stufen: g };
+                zugBelegt = true;
+                this.notieren("spanne_nochmal", { stufen: g });
+                fpJetzt = { ...fpJetzt, satz: `Damit ich die Regionen richtig eingrenze: Wie warm genau - ${liste}?`.replace("Wie warm genau", warm ? "Wie warm genau" : "Wie kühl höchstens"),
+                  chips: g.map((x) => `${warm ? "Ab" : "Bis"} ${x} Grad`).join(" | "), naechstes: null, kernFragt: true };
+              }
+            }
             if (!datumFrage && !zugBelegt) {
               const sp = Werkzeugkasten.spanneRueckfrage(p2, this.lauf);
               if (sp) {
@@ -3706,7 +3726,7 @@ const Kern = {
               .filter((x) => !sagtDasselbe(x))
               .filter((x) => !schonGesagt(x))
               .filter((x) => !(regionKernImZug && Werkzeugkasten.regionRede(x)))
-              .slice(0, 2).join(" ").trim();
+              .slice(0, this.lauf.faqImZug === (this.lauf.zugSeit || 0) && this.lauf.faqImZug ? 5 : 2).join(" ").trim();
             /* Zweimal dasselbe Quittieren.
                ----------------------------------------------------------
                Gemeldet am 02.10.2026: "Hoechstens 5000 Euro insgesamt
@@ -4558,7 +4578,11 @@ const Kern = {
 
   vorschlagsansicht(kandidaten) {
     const p = this.lauf.profil || {};
-    const wunschIds = (p.kriterien || []).map((k) => Politik.kriterium(k.id)?.aspekt).filter(Boolean);
+    /* Wuensche auch aus p.wuensche, und je Unterkunftsart das passende Thema
+       (Essen bei Ferienwohnungen = Kueche), 09.12.2026. */
+    const wunschRoh = [...(p.kriterien || []).map((k) => Politik.kriterium(k.id)?.aspekt),
+      ...(p.wuensche || []).map((w) => Politik.kriterium(String(w).toLowerCase())?.aspekt)].filter(Boolean);
+    const wunschIds = [...new Set(wunschRoh.flatMap((w) => [w, ...kandidaten.map((k) => Werkzeugkasten.aspektFuerHaus(k.item, w))]).filter(Boolean))];
     const naechte = p.naechte || null;
     const personen = (p.erwachsene || 0) + (p.kinder || 0);
     // Bester Wert des genannten Wunsches in der Auswahl - damit auf der
@@ -4595,9 +4619,16 @@ const Kern = {
       if (!listen.length) return [];
       const inAllen = listen[0].filter((a) => listen.every((l) => l.some((x) => x.id === a.id)));
       const erwaehnungen = (id) => listen.reduce((n, l) => n + (l.find((x) => x.id === id)?.erwaehnungen || 0), 0);
+      /* Feste Reihenfolge je Unterkunftsart (09.12.2026, Ben, sechster Lauf:
+         mal stand "Kommunikation" da, mal "Preis-Leistung"). Zuerst die
+         Wuensche, dann diese Reihenfolge, erst danach die Haeufigkeit. */
+      const FEST = kandidaten.every((k) => k.item?.type === "apartment")
+        ? ["lage", "sauberkeit", "preis", "ausstattung", "kueche", "kommunikation"]
+        : ["lage", "sauberkeit", "preis", "service", "essen", "ausstattung"];
+      const rang = (id) => { const i = FEST.indexOf(id); return i < 0 ? 99 : i; };
       return inAllen.sort((a, b) => {
         const wa = wunschIds.includes(a.id) ? 1 : 0, wb = wunschIds.includes(b.id) ? 1 : 0;
-        return wb - wa || erwaehnungen(b.id) - erwaehnungen(a.id);
+        return wb - wa || rang(a.id) - rang(b.id) || erwaehnungen(b.id) - erwaehnungen(a.id);
       }).slice(0, 4).map((a) => a.id);
     })();
     /* Entweder bei allen oder bei keinem.
@@ -4942,7 +4973,9 @@ const Kern = {
       this.lauf.vorgehenFuer = null;
       const optionen = u.meinst ? [u.meinst, ...[3, 4, 6].filter((n) => n !== u.meinst).slice(0, 2)] : [3, 4, 5, 6];
       const chips = optionen.map((n, i) => (u.meinst && i === 0 ? `Ja, ${n}` : `${n} vergleichen`));
-      const satz = u.meinst
+      const satz = u.gewuenscht
+        ? `${u.gewuenscht === 1 ? "Ein Haus allein" : u.gewuenscht} kann ich dir leider nicht nebeneinanderlegen - ${u.gewuenscht < u.meinst ? "mindestens" : "höchstens"} ${u.meinst}. Soll ich ${u.meinst} nehmen?`
+        : u.meinst
         ? `Meinst du ${u.meinst}? Ich kann dir bis zu 6 Unterkünfte nebeneinanderlegen.`
         : `Ich kann dir 2 bis 6 Unterkünfte nebeneinanderlegen. Wie viele sollen es sein?`;
       this.sagen(satz);
@@ -5592,6 +5625,27 @@ const Kern = {
     return false;
   },
 
+  /* G20 Bezuege auf das Sichtbare loest der Kern (09.12.2026).
+     Bens sechster Lauf: Bei offenem Flugfenster "ich nehme die Partner
+     airline" - der Agent verglich die Fluege noch einmal, statt die Karte
+     mit dem Etikett zu nehmen. Gemeint ist, was die Person sieht: das
+     Etikett "Partner-Airline" (nur wenn es angezeigt wird), "mein Favorit",
+     die Position ("die erste") oder der Name der Airline. Gewaehlt wird
+     sichtbar per Klick auf die Karte - derselbe Weg wie bei der Person. */
+  async flugBezugWaehlen(t, opts = {}) {
+    if (typeof Fluege === "undefined" || !Fluege.offen || !Fluege.bezugAufloesen) return false;
+    if (!/\b(nehm\w*|nimm|w(ä|ae)hl\w*|buch\w*|den|die|das)\b/i.test(t) || /\?\s*$/.test(t)) return false;
+    const id = Fluege.bezugAufloesen(t);
+    if (!id) return false;
+    const el = document.querySelector(`#flugSchirm [data-flug="${id}"]`);
+    if (!el) return false;
+    if (!opts.gezeigt) { this.sagen(t, "user"); opts.gezeigt = true; }
+    this.gespraechPush({ role: "user", content: t });
+    this.notieren("flug_bezug_gewaehlt", { id, satz: String(t).slice(0, 60) });
+    await Zeiger.klicke(el, { hinweis: "wählt diese Verbindung" });
+    return true;
+  },
+
   flugAntwort(t) {
     // "fahre fort" nach der Flugwahl: Ist ein Flug gewaehlt, geht es mit
     // der Buchung weiter, statt noch einmal um die Wahl zu bitten
@@ -5627,6 +5681,10 @@ const Kern = {
     const l = this.lauf;
     if (!l || this.laeuft || l.ausstehend || l.flugUebernahme || l.flugWartet || this.istAngehalten?.()) return false;
     if (STELLSCHRAUBEN.flugUebernahme === false) return false;
+    /* G17 Nur eine Frage offen (09.12.2026). Bens sechster Lauf: Direkt nach
+       "Soll ich die Buchung abschliessen?" kam diese Frage hinterher. Ist der
+       Flug schon gewaehlt oder steht eine Kassenfrage offen, faellt sie weg. */
+    if (l.kasseZusageOffen || l.abschlussFrage || (l.profil || {}).flugId) return false;
     l.flugUebernahme = "offen";
     this.sagenUndMerken("Soll ich den Flug für dich heraussuchen und die Buchung vorbereiten?");
     l.chips = ["Ja, übernimm das", "Nein, ich mache das selbst"];
@@ -5936,6 +5994,10 @@ const Kern = {
     const satz = String(t).toLowerCase();
     if (!/\b(buch\w*|nehm\w*|nimm)\b/.test(satz)) return null;
     if (typeof getItemById !== "function") return null;
+    /* G20 In der Kasse steht das Haus fest (09.12.2026). Bens sechster Lauf:
+       In der Kasse der Strandvilla "buch fuer mich" - der Kern fragte, welches
+       der drei Haeuser. Die Kasse zeigt genau eines; das ist gemeint. */
+    if (typeof location !== "undefined" && /checkout\.html/.test(location.pathname) && new URLSearchParams(location.search).get("id")) return null;
     const ids = [...new Set([...(this.lauf.letzteVorlage || []), ...(typeof Wishlist !== "undefined" && Wishlist.read ? Wishlist.read() : [])])];
     const items = ids.map((id) => getItemById(id)).filter(Boolean);
     const genannt = items.filter((it) => satz.includes(it.name.toLowerCase()) || satz.includes(it.name.toLowerCase().split(" ").slice(-1)[0]));

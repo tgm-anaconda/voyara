@@ -134,8 +134,9 @@ async (page) => {
   const jahr = (() => { const h = new Date(); return h.getMonth() === 11 && h.getDate() <= 21 ? h.getFullYear() : null; })();
   const BEN0612_PRUEF = (e) => [
     // Jahr: am 06.12. ist "Dezember, am 27." der 27.12. DIESES Jahres
-    jahr == null || String(e.profil.von || "").startsWith(`${jahr}-12-27`) || "Reisedatum " + e.profil.von,
-    /25\. und 26\. Dezember/.test(e.chat) || "Weihnachten nicht gerechnet angesagt",
+    // Seit 09.12.2026 (G16, Ben: "nach Weihnachten ... den 26."): ab dem 25. gezaehlt, Ansage mit Wochentag und Jahr
+    jahr == null || String(e.profil.von || "").startsWith(`${jahr}-12-26`) || "Reisedatum " + e.profil.von,
+    /erste Weihnachtstag ist der 25\. Dezember/.test(e.chat) && /26\. Dezember 20\d\d/.test(e.chat) || "Weihnachten nicht gerechnet angesagt",
     !nachMerke(e, "tag_nochmal").du || "Tag nach Weihnachten noch einmal gefragt",
     !nachMerke(e, "kalt_nochmal").du || "nach 'maximal 17 grad' noch einmal warm/kalt gefragt",
     /Von Saarbrücken aus ist Frankfurt/.test(e.chat) || "Flughafen nicht wiedergegeben",

@@ -48,7 +48,9 @@ const Absicherung = {
     }
     const h = lauf.herkunft || {};
     const LANG = { Wer: () => this.reisendeText(p), Bis: () => `bis ${p.maxPreis} € pro Nacht`, Budget: () => `${p.budgetGesamt} € für die Unterkunft`,
-      Flug: () => (p.flug ? (p.flugAb ? `ab ${p.flugAb}` : "ja") : "ohne Flug"), Anreise: () => this.tagText(p) };
+      /* Flug: dieselbe Zeile wie im Gedaechtnis (G18, 09.12.2026) - vorher
+         ein eigener Text ohne Klasse ("ab Frankfurt"). */
+      Flug: () => (p.flug ? (roh.find((e) => e.feld === "Flug")?.wert || "ja") : "ohne Flug"), Anreise: () => this.tagText(p) };
     return Object.values(je)
       .map((x) => ({ ...x, wert: (LANG[x.feld] && LANG[x.feld]()) || x.werte.join(", "), sicher: h[x.feld] !== "modell" }))
       .sort((a, b) => (a.sicher === b.sicher ? this.REIHE.indexOf(a.feld) - this.REIHE.indexOf(b.feld) : a.sicher ? 1 : -1))
@@ -188,7 +190,11 @@ const Absicherung = {
      "Ohne Flug" mit an. */
   zeileFuer(x, p) {
     const z = this.ZEILEN[x.feld];
-    if (x.feld === "Flug" && x.mitFlug) return { ...z, thema: "flugAb", auch: [], felder: ["flugAb", "flugAbAuswahl", "flugAbEgal"] };
+    /* Steht die Klasse mit in der Zeile (09.12.2026), kann sie gemeint
+       sein: Bens sechster Lauf - "Flug" abgewaehlt, gemeint war Business.
+       Dann sind Flughafen und Klasse offen; die Frage danach laesst die
+       Person sagen, was nicht stimmt. */
+    if (x.feld === "Flug" && x.mitFlug) return { ...z, thema: "flugAb", auch: p.flugKlasse ? ["flugKlasse"] : [], felder: ["flugAb", "flugAbAuswahl", "flugAbEgal", ...(p.flugKlasse ? ["flugKlasse"] : [])] };
     return z;
   },
 

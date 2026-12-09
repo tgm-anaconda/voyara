@@ -1421,7 +1421,9 @@ const Politik = {
       if (a === "beachfront" && profil.maxStrand != null && profil.maxStrand <= 0.2) continue;
       raus.push({ feld: "Muss", wert: (typeof AMENITY_LABELS !== "undefined" && AMENITY_LABELS[a]) || a });
     }
-    if (profil.flug != null) raus.push({ feld: "Flug", wert: profil.flug ? `ja${profil.flugAb ? `, ab ${profil.flugAb}` : ""}` : "nein" });
+    /* Hier stand eine zweite Flug-Zeile (alter Stand). Seit der Flug oben
+       steht (09.12.2026), zeigte das Gedaechtnis "Flug" zweimal (Ben,
+       sechster Lauf). G18: eine Quelle je Tatsache. */
     return raus.filter((x) => x.wert);
   },
 

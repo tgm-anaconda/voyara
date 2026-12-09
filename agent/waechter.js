@@ -34,7 +34,7 @@
    mit Rundgang ueber die Haeuser ueber 45 s. */
 const Waechter = {
   ZUG_HOECHSTENS_MS: 30000,
-  RUNDGANG_HOECHSTENS_MS: 45000,   // Ben 06.12.: fuer den Rundgang ueber die Haeuser bis 45 s, damit man versteht, was passiert
+  RUNDGANG_HOECHSTENS_MS: 60000,   // Ben 09.12. (sechster Lauf): 60 s sind das Maximum fuer einen Rundgang, auch mit 6 Haeusern
   FELDER: ["monat", "naechte", "erwachsene", "kinder", "personen", "maxPreis", "budgetGesamt", "von", "bis", "anreise"],
 
   ZAHLWORT: /\b(\d+|eins?|eine[mnrs]?|zwei|drei|vier|fünf|fuenf|sechs|sieben|acht|neun|zehn|elf|zwölf|zwoelf|dreizehn|vierzehn|fünfzehn|zwanzig|dreißig|dreissig|hundert|tausend|halbe?|paar)\b/i,

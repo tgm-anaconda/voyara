@@ -39,8 +39,9 @@ pruefe("Politik nutzt die gemeinsame Regel", /Reisedaten\.reisejahr\(monat\)/.te
 /* 2. "N Tage nach/vor <Feiertag>" fuer jeden Feiertag, nicht nur Ostern.
       Fehler: "einen Tag nach Weihnachten" wurde verworfen, dreimal nachgefragt. */
 const ft = (t) => { const f = W.festerTag(t); return f ? [f.tag, f.monat, !!f.gerechnet] : null; };
-pruefe("einen Tag nach Weihnachten = 27.12.", ft("einen tag nach weihnachten würde ich gerne losfliegen"), [27, 12, true]);
-pruefe("zwei Tage nach Weihnachten = 28.12.", ft("zwei tage nach weihnachten"), [28, 12, true]);
+// Seit 09.12.2026 ab dem 25. gezaehlt (Ben, sechster Lauf: "nach Weihnachten ... den 26.")
+pruefe("einen Tag nach Weihnachten = 26.12.", ft("einen tag nach weihnachten würde ich gerne losfliegen"), [26, 12, true]);
+pruefe("zwei Tage nach Weihnachten = 27.12.", ft("zwei tage nach weihnachten"), [27, 12, true]);
 pruefe("direkt nach Silvester = 1.1.", ft("direkt nach silvester"), [1, 1, true]);
 pruefe("einen Tag vor Heiligabend = 23.12.", ft("einen tag vor heiligabend"), [23, 12, true]);
 pruefe("einen Tag nach dem Reformationstag = 1.11.", ft("einen tag nach dem reformationstag"), [1, 11, true]);

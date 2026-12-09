@@ -47,7 +47,7 @@ const zug = async (thema, satz, modell, lage = {}) => {
   const k = { lauf: l, notieren(e, d) { if (process.env.D && satz.includes(process.env.D)) console.log("   ", e, JSON.stringify(d || {}).slice(0, 160)); }, standAnzeigen() {}, sagen() {}, sichern() {}, gespraechPush() {}, logZeile() {}, kuerzen() {}, darf: () => true, standKurz: () => "", freigabe: () => "suchen" };
   await WK.werkzeuge.stand_merken.call(WK, { nachricht_art: "antwort", frage_beantwortet: "ja", ...modell }, k);
   const bf = WK.bestaetigungRueckfrage(p, l);
-  return { p, gesagt: (l.annahmeOffen || []).map((x) => x.text).join(" ") + " " + (bf?.satz || "") };
+  return { p, l, gesagt: (l.annahmeOffen || []).map((x) => x.text).join(" ") + " " + (bf?.satz || "") };
 };
 const G = { monat: 5, naechte: 7, vonPerson: { monat: true, naechte: true } };
 (async () => {
@@ -62,7 +62,8 @@ const G = { monat: 5, naechte: 7, vonPerson: { monat: true, naechte: true } };
     ["Hotel 25", "reisende", "wir sind 25 Erwachsene", { erwachsene: 25, kinder: 0, personenGesamt: 25 }, { ...G, typ: "hotel", artGenannt: true }, "erwachsene", null, /höchstens 24 Personen/],
     ["6 Erwachsene + 1 Kind", "reisende", "6 Erwachsene und ein Kind", { erwachsene: 6, kinder: 1, personenGesamt: 7 }, G, "kinder", 1, null],
     ["Anzahl 6", "anzahl", "6", { anzahlVorschlaege: 6 }, {}, "anzahlVorschlaege", 6, null],
-    ["Anzahl 7", "anzahl", "zeig mir 7", { anzahlVorschlaege: 7 }, {}, "anzahlVorschlaege", 6, /2 bis 6 Häuser/],
+    // Seit 09.12.2026 (G19): erst fragen, dann vorlegen - kein stilles 6
+    ["Anzahl 7", "anzahl", "zeig mir 7", { anzahlVorschlaege: 7 }, {}, "anzahlVorschlaege", null, null],
     ["Strand 1 km", "wuensche", "bis 1 km zum Strand", { maxStrandMeter: 1000 }, {}, "maxStrand", 1, null],
     ["Strand 500 m", "wuensche", "höchstens 500 m zum Strand", { maxStrandMeter: 500 }, {}, "maxStrand", 1, /Ich nehme bis 1 km/],
     ["Strand 8 km", "wuensche", "bis 8 km zum Strand", { maxStrandMeter: 8000 }, {}, "maxStrand", null, /lasse ich den Filter weg/],
@@ -78,6 +79,11 @@ const G = { monat: 5, naechte: 7, vonPerson: { monat: true, naechte: true } };
     try { r = await zug(thema, satz, modell, lage); } catch (e) { pruefe(`${name}: kein Absturz`, e.message, null); continue; }
     pruefe(`${name}: Wert`, r.p[feld] ?? null, soll);
     pruefe(`${name}: ${sagt ? "sagt die Grenze" : "sagt nichts dazu"}`, sagt ? sagt.test(r.gesagt) : !/höchstens|leider|nur ab|nur als|bis 6 Häuser|Filter weg/.test(r.gesagt), true);
+  }
+
+  {
+    const r7 = await zug("anzahl", "zeig mir 7", { anzahlVorschlaege: 7 }, {});
+    pruefe("Anzahl 7: Grenze steht als Frage an (vor der Arbeit)", JSON.stringify(r7.l.anzahlUnklar || null), JSON.stringify({ meinst: 6, gewuenscht: 7 }));
   }
 
   /* ---------- Preise der grossen Wohnungen ---------- */

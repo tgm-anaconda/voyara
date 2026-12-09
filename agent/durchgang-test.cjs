@@ -2600,7 +2600,7 @@ const liesReisende = async (text, felder, urteil = "ja") => {
       /ziel = await this\.nachzielen\(el, ziel\)/.test(ze) && /ziel = await Zeiger\.nachzielen\(zeile, ziel\)/.test(wz) ? "ja" : "nein", "ja");
     pruefe("Nach dem Filtern zurueck zur Trefferzahl", /Zurueck zur Trefferzahl, ruhig/.test(wz) ? "ja" : "nein", "ja");
     pruefe("Filterzahlen je Gruppe einmal gerechnet", /const _zaehlSpeicher = /.test(rs) ? "ja" : "nein", "ja");
-    const faq = wk.slice(wk.indexOf("async faq_nachschlagen("), wk.indexOf("async faq_nachschlagen(") + 4000);
+    const faq = wk.slice(wk.indexOf("async faq_nachschlagen("), wk.indexOf("async faq_nachschlagen(") + 9000);
     const iSpeichern = faq.search(/ausstehend\.stufe = 2;\s*kern\.sichern\(\);/), iKlick = faq.indexOf("Zeiger.klicke(link");
     pruefe("FAQ: Rueckweg gespeichert, bevor geklickt wird", iSpeichern > 0 && iSpeichern < iKlick ? "ja" : "nein", "ja");
     pruefe("Art wechseln ueber den Reiter statt ueber die Startseite",
@@ -3470,7 +3470,7 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     pruefe("C12: keine Bewertungen mehr in der Trefferliste, Halte bei den Kandidaten",
       [/Werkzeuge\.bewertungenSichten\(/.test(wkText), /ergebnisseLesen\(8, \{ halteIds \}\)/.test(wkText), /halteIds = null/.test(wText)], [false, true, true]);
     const hs = versuch(() => WK.hausSchema(H.find((h) => (h.reviewCount || 0) > 100), {}, 0));
-    pruefe("C13: die Zusammenfassung sagt, wie viele gelesen wurden", typeof hs === "string" && /Durchgesehen habe ich alle [\d.]+ Bewertungen\./.test(hs), true);   // seit 06.12.2026 die echte Zahl (Ben)
+    pruefe("C13: die Zusammenfassung sagt, wie viele gelesen wurden", typeof hs === "string" && /Die Teilnoten stammen aus allen [\d.]+ Bewertungen\./.test(hs), true);   // seit 06.12.2026 die echte Zahl (Ben)
     pruefe("C13: der Zeiger nennt 'X von Y Bewertungen laden'", /von \$\{item\.reviewCount\.toLocaleString\("de-DE"\)\} Bewertungen laden/.test(wText), true);
     pruefe("C11: die vorsichtige Preisstufe ist 10 Prozent", versuch(() => WK.PREIS_STUFE), 1.1);
     // Ein knappes Gesamtbudget bekommt eine Rueckfrage mit 10 % mehr
@@ -3895,7 +3895,8 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     const r1 = await spiel("ich würde gerne am Reformationstag fliegen", { monat: 10 }, {}, { gefragt: "zeit" });
     pruefe("'am Reformationstag': Monat Oktober und Anreise 31.10.", [r1.p.monat, r1.p.anreise], [10, "2027-10-31"]);
     pruefe("... und der Kern sagt es an", (WK.annahmeSaetze(r1.kern.lauf, r1.p).find((x) => /Reformationstag/.test(x)) || "kein Satz"),
-      "Reformationstag ist am 31. Oktober - ich rechne mit Anreise an dem Tag. Wenn du anders planst, sag Bescheid.");
+      // Seit 09.12.2026 (G16) mit Wochentag und Jahr
+      `Reformationstag ist ${WK.tagMitJahr(31, 10)} - ich rechne mit Anreise an dem Tag. Wenn du ein anderes Jahr oder einen anderen Tag meinst, sag Bescheid.`);
     const r2 = await spiel("ja am reformationstag", { anreise: "2026-10-31" }, { monat: 10, vonPerson: { monat: true } }, { gefragt: "anreise", datumFrage: 1 });
     pruefe("Antwort 'am reformationstag' auf die Tagesfrage: 31.10. im richtigen Jahr", r2.p.anreise, "2027-10-31");
     // Freundin ist 17

@@ -1116,7 +1116,17 @@ const Werkzeuge = {
         gesetzt.push(typeof Flug !== "undefined" && Flug.KLASSEN[klasse] ? Flug.KLASSEN[klasse].label : klasse);
       }
     }
-    return { ok: true, text: gesetzt.length ? `In der Suchmaske eingestellt: ${gesetzt.join(", ")}.` : "Der Flug stand schon so in der Suchmaske.", daten: { gesetzt } };
+    /* G19 Nach jeder Aenderung in der Suchmaske auf "Suchen" (09.12.2026).
+       Ben, sechster Lauf: "Immer wenn er irgendwas an der Seite einstellt,
+       soll er noch mal neu auf Suchen klicken, weil das veraendert ja Sachen
+       an der Seite." Die Filterspalte wirkt weiter sofort (22.11.2026). */
+    let gesucht = false;
+    if (gesetzt.length) {
+      const form = this.finde("#sbForm");
+      const knopf = form?.querySelector('button[type="submit"], .btn-accent');
+      if (knopf) { await Zeiger.klicke(knopf, { hinweis: "suchen" }); gesucht = true; await Zeiger.warte(400); }
+    }
+    return { ok: true, text: gesetzt.length ? `In der Suchmaske eingestellt und gesucht: ${gesetzt.join(", ")}.` : "Der Flug stand schon so in der Suchmaske.", daten: { gesetzt, gesucht } };
   },
 
   async listeUeberfliegen({ zielSek = 5, halteAnteile = [], halteHinweis = null } = {}) {
@@ -1254,6 +1264,28 @@ const Werkzeuge = {
     Kern.lauf.markiert = [...new Set([...(Kern.lauf.markiert || []), ...texte.filter(Boolean)])].slice(-200);
   },
 
+  /* Die Stelle zeigen, an der ein gelesener Kommentar steht (09.12.2026,
+     Ben: "kannst du mir zeigen, wo diese Kommentare stehen" - und: nur die
+     Inhalte nehmen, auf denen er auch stehen geblieben ist). Sucht den
+     Kommentar im Bewertungskasten, laedt bei Bedarf nach, faehrt hin und
+     markiert ihn. */
+  async zitatZeigen(text, { dauer = 2600 } = {}) {
+    const panel = this.finde("#reviewPanel");
+    const ziel = String(text || "").trim().slice(0, 60);
+    if (!panel || !ziel) return { ok: false, daten: { gefunden: false } };
+    const suche = () => [...panel.querySelectorAll(".review-item")].find((el) => (el.querySelector("p")?.textContent || "").includes(ziel));
+    let el = suche();
+    if (!el && typeof window !== "undefined" && typeof window.bewertungenAufstocken === "function") {
+      const item = typeof getItemById === "function" ? getItemById(new URLSearchParams(location.search).get("id")) : null;
+      window.bewertungenAufstocken(item?.reviewCount || 500);
+      await Zeiger.warte(250);
+      el = suche();
+    }
+    if (!el) return { ok: false, daten: { gefunden: false } };
+    await Zeiger.lies(el, { dauer, hinweis: "hier steht die Bewertung" });
+    return { ok: true, daten: { gefunden: true } };
+  },
+
   async bewertungenGezielt(id, { aspekt = "", anzahl = 2, dauer = 3500, ausschluss = [] } = {}) {
     const panel = this.finde("#reviewPanel");
     if (!panel || !aspekt) return { ok: false, text: "Kein Bewertungskasten.", daten: { gelesen: [] } };
@@ -1278,7 +1310,7 @@ const Werkzeuge = {
     const gelesen = [];
     for (const [i, el] of reihe.entries()) {
       if (Zeiger.abbruch) break;
-      el.classList.add("agent-gelesen");
+      // Keine bleibende Markierung auf der Hausseite (Ben, 09.12.2026: "das ist uebertrieben") - der Zeiger haelt an, das reicht
       await Zeiger.lies(el, { dauer, hinweis: `Bewertung ${i + 1} von ${reihe.length} zu ${aspekt}` });
       gelesen.push({ autor: el.querySelector(".review-who strong")?.textContent?.trim() || "", titel: el.querySelector("h4")?.textContent?.trim() || "", text: textVon(el) });
     }
@@ -1410,7 +1442,9 @@ const Werkzeuge = {
            hat - sonst bleibt eine Pause vor einer Textwand bedeutungslos.
            Nicht "agent-liest": Das ist die Hervorhebung des Zeigers, und
            die nimmt er am Ende jeder Bewegung selbst wieder weg. */
-        el.classList.add("agent-gelesen");
+        /* Seit 09.12.2026 ohne bleibende Markierung (Ben: "muss nicht auf
+           den Hausseiten so vermerkt werden, das ist uebertrieben"). Das
+           Anhalten des Zeigers zeigt, wo er liest. */
         const autor = el.querySelector(".review-who strong")?.textContent?.trim() || "";
         const note = el.querySelector(".review-rating")?.textContent?.trim() || "";
         const titel = el.querySelector("h4")?.textContent?.trim() || "";
@@ -1529,7 +1563,7 @@ const Werkzeuge = {
      zum genannten Wunsch), das Zimmer, das zur Gruppe passt, und die
      gewuenschte Verpflegung. Zimmer und Verpflegung werden wirklich
      gesetzt, nicht nur betrachtet - sie gelten spaeter in der Kasse. */
-  async hausPruefen(id, { aspekt = "", verpflegung = null, personenProZimmer = 0, kompakt = false } = {}) {
+  async hausPruefen(id, { aspekt = "", verpflegung = null, personenProZimmer = 0, kompakt = false, fokus = 0, knapp = false } = {}) {
     let gewaehltesZimmer = null;
     const item = typeof getItemById === "function" ? getItemById(id) : null;
     if (!item) return { ok: false, text: `${id} kenne ich nicht.` };
@@ -1544,18 +1578,31 @@ const Werkzeuge = {
     /* Erst die Eckdaten des Hauses (06.12.2026, Ben: "auf alle wichtigen
        Aspekte einmal raufgehen kurz und nicht nur mal auf den Bewertungen so
        fokussiert sein"): Lage, Ausstattung, Preis. */
+    /* Abwechslung statt immer dasselbe (09.12.2026, Ben, sechster Lauf:
+       "ein bisschen langweilig ... immer nur so sehr fokussiert auf die
+       Kommentare", und er scrollte bei einem Haus sehr oft durch). Je Haus
+       EIN Blick, der wechselt - Lage, Ausstattung, Bilder -, dann der Preis
+       und genau ein Kommentar (unten). */
     if (!Zeiger.abbruch) {
-      if (typeof Kern !== "undefined") Kern.phase?.("Prüft Lage, Ausstattung und Preis");
+      const BLICKE = ["lage", "ausstattung", "bilder"];
+      const blick = BLICKE[((fokus % BLICKE.length) + BLICKE.length) % BLICKE.length];
+      if (typeof Kern !== "undefined") Kern.phase?.(blick === "lage" ? "Prüft die Lage" : blick === "ausstattung" ? "Prüft die Ausstattung" : "Sieht sich die Bilder an");
       const fakten = [...document.querySelectorAll(".fact")];
-      if (fakten[0]) { await Zeiger.lies(fakten[0], { dauer: 450, hinweis: item.distanceToBeach != null ? "Entfernung zum Strand" : "Lage" }); }
-      if (fakten[1] && !Zeiger.abbruch) { await Zeiger.lies(fakten[1], { dauer: 350, hinweis: "Entfernung zum Zentrum" }); }
+      if (blick === "lage" && fakten[0]) {
+        await Zeiger.lies(fakten[0], { dauer: 650, hinweis: item.distanceToBeach != null ? "Entfernung zum Strand" : "Lage" });
+        if (fakten[1] && !Zeiger.abbruch && !knapp) await Zeiger.lies(fakten[1], { dauer: 450, hinweis: "Entfernung zum Zentrum" });
+      } else if (blick === "ausstattung") {
+        const ausst = document.querySelector(".amenity-grid");
+        if (ausst) await Zeiger.lies(ausst, { dauer: 900, hinweis: "Ausstattung" });
+      } else {
+        const bild = document.querySelector("#gallery img, #gallery .scene, #gallery > *");
+        if (bild) await Zeiger.lies(bild, { dauer: 900, hinweis: "Bilder" });
+      }
       if (item.distanceToBeach != null) schritte.push(item.distanceToBeach === 0 ? "direkt am Strand" : `${String(item.distanceToBeach).replace(".", ",")} km zum Strand`);
-      const ausst = document.querySelector(".amenity-grid");
-      if (ausst && !Zeiger.abbruch) await Zeiger.lies(ausst, { dauer: 450, hinweis: "Ausstattung" });
       const preis = document.querySelector(".bw-total");
-      if (preis && !Zeiger.abbruch) await Zeiger.lies(preis, { dauer: 450, hinweis: "Gesamtpreis" });
+      if (preis && !Zeiger.abbruch) await Zeiger.lies(preis, { dauer: 400, hinweis: "Gesamtpreis" });
     }
-    if (typeof Kern !== "undefined" && !kompakt) Kern.phase?.("Prüft Zimmer und Verpflegung");
+    if (typeof Kern !== "undefined" && !kompakt && (!knapp || fokus === 0 || verpflegung)) Kern.phase?.("Prüft Zimmer und Verpflegung");
 
     /* Zimmer: nachsehen, nicht waehlen.
        ----------------------------------------------------------------
@@ -1568,7 +1615,7 @@ const Werkzeuge = {
        Jetzt zaehlen die Daten: Zimmergroesse gegen Personen je Zimmer.
        Und gewaehlt wird hier gar nichts mehr - das Zimmer waehlt die
        Person, gefragt wird vor dem Buchen (zimmerRueckfrage). */
-    if (!Zeiger.abbruch && !kompakt && item.rooms?.length) {
+    if (!Zeiger.abbruch && !kompakt && item.rooms?.length && (!knapp || fokus === 0)) {
       const zeilen = [...document.querySelectorAll(".room-row")];
       const proZimmer = personenProZimmer || 1;
       const i = item.rooms.findIndex((r) => (r.maxGuests || 0) >= proZimmer);
@@ -1592,15 +1639,29 @@ const Werkzeuge = {
       }
     }
 
-    if (typeof Kern !== "undefined") Kern.phase?.("Liest Bewertungen");
-    const b = await this.bewertungenLesen(id, { aspekt, anzahl: kompakt ? 1 : 2, zielSek: kompakt ? 1.5 : 2.5 });   // Lob und Kritik (06.12.2026, Zugdauer)
-    // Im Ergebnis bleiben die Bewertungen vorn, wie bisher
-    if (b.daten?.durchgesehen) schritte.unshift(`${b.daten.durchgesehen.toLocaleString("de-DE")} Bewertungen durchgesehen`);
-    else if (b.daten?.sichtbarGelesen) schritte.unshift(`${b.daten.sichtbarGelesen} Bewertungen gelesen`);
+    /* EIN Kommentar, gezielt, mit Anhalten (09.12.2026, G19). Statt alle
+       Bewertungen zu laden und durchzuscrollen, geht er zum Kommentar zum
+       Wunsch (sonst zur Staerke des Hauses), haelt an und liest ihn. Genau
+       dieser Kommentar steht danach in der Zusammenfassung (gelesenZitate).
+       Die Teilnoten rechnen weiter ueber alle Bewertungen (Auswertung). */
+    if (typeof Kern !== "undefined") Kern.phase?.("Liest eine Bewertung");
+    const kf = typeof aspektKurzfassung === "function" ? aspektKurzfassung(item) : { bilanz: [], staerken: [], schwaechen: [] };
+    const bilanz = (kf.bilanz || []).map((a) => ({ aspekt: a.label, erwaehnungen: a.erwaehnungen, anteilPositiv: Math.round(a.anteilPositiv * 100) / 100 }));
+    let thema = aspekt;
+    if (thema && typeof Werkzeugkasten !== "undefined" && typeof ASPEKTE !== "undefined") {
+      const id0 = (ASPEKTE.find((x) => x.label === thema) || {}).id;
+      const ersatz = id0 ? Werkzeugkasten.aspektFuerHaus(item, id0) : null;
+      if (ersatz) thema = (ASPEKTE.find((x) => x.id === ersatz) || {}).label || thema;
+    }
+    if (!thema) thema = kf.staerken?.[0] || bilanz[0]?.aspekt || "";
+    const g = thema ? await this.bewertungenGezielt(id, { aspekt: thema, anzahl: 1, dauer: knapp ? 2600 : 3200 }) : { daten: { gelesen: [] } };
+    const stimmen = (g.daten?.gelesen || []).map((x) => ({ autor: x.autor, titel: x.titel, text: x.text, thema }));
+    if (stimmen.length) schritte.unshift(`eine Bewertung zu ${thema} gelesen`);
+    if (typeof Kern !== "undefined" && Kern.lauf && stimmen.length) (Kern.lauf.gelesenZitate ||= {})[id] = stimmen;
 
     return { ok: true, text: `${item.name}: ${schritte.join(", ") || "angesehen"}.`,
-      daten: { id, name: item.name, schritte, zimmer: gewaehltesZimmer, durchgesehen: b.daten?.durchgesehen || null,
-        stimmen: b.daten?.stimmen || [], bilanz: b.daten?.bilanz || [] } };
+      daten: { id, name: item.name, schritte, zimmer: gewaehltesZimmer, durchgesehen: null,
+        stimmen, bilanz } };
   },
 
   /* Kurz hineinschauen, ohne etwas anzufassen.

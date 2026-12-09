@@ -242,6 +242,14 @@ const NACHLESEN = {
     json: '{"wahl": Nummer der Moeglichkeit oder 0}',
     regeln: ["Waehle eine Nummer nur, wenn die Antwort diese Moeglichkeit eindeutig meint - auch in eigenen Worten, umgangssprachlich oder mit Tippfehlern.", "Ein einfaches Ja auf eine Frage nach genau einer Moeglichkeit meint diese Moeglichkeit.", "0: keine der Moeglichkeiten, etwas anderes, eine Gegenfrage oder unklar."],
     unklar: "" },
+  /* Wohnort als Lage (09.12.2026, G11). Bens sechster Lauf: Das Modell
+     schickte "hoffenheim" ohne Koordinaten, der Kern konnte nicht rechnen,
+     und der Agent riet Frankfurt. Den Flughafen waehlt hier niemand - nur
+     die Lage des Ortes; die Entfernung rechnet der Kern. */
+  ort: { frage: "Wo wohnt die Person (oder von wo will sie losfahren), und welche geografischen Koordinaten hat dieser Ort?",
+    json: '{"ort": "Name" oder null, "lat": Zahl oder null, "lon": Zahl oder null}',
+    regeln: ["Koordinaten in Dezimalgrad (Breite, Laenge), so genau du sie kennst.", "Nenne keinen Flughafen.", "Kennst du den Ort nicht sicher oder ist er mehrdeutig, setz lat und lon auf null."],
+    unklar: "" },
   preis: { frage: "Welche Preisgrenze nennt die Person, und wofuer gilt sie?", json: '{"betrag": Zahl oder null, "fuer": "nacht" oder "gesamt" oder "person" oder "unklar"}',
     regeln: ["Insgesamt, alles in allem, fuer die ganze Reise bedeutet gesamt.", "Nennt sie eine Spanne, gilt der obere Betrag.", "Angaben wie 20 mehr rechne vom bisherigen Stand aus.", "Sagt sie nichts zum Bezug, setz fuer auf unklar."], unklar: "" },
 };

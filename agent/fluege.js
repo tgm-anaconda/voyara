@@ -58,7 +58,7 @@ const Fluege = {
      neuFiltern(filter) -> { kandidaten, filter, kontext } - rechnet die Liste neu
      reise: { hin, rueck, haus, naechte } (ISO-Daten) */
   zeigen(kandidaten, kern, { kennzeichnung = "etikett", kontext = "", nachWahl = null, nachSchliessen = null,
-    titel = "Flug auswählen", marke = "Flüge", filter = null, neuFiltern = null, reise = null } = {}) {
+    titel = "Flug auswählen", marke = "Flüge", filter = null, neuFiltern = null, reise = null, erneut = false } = {}) {
     this.schliessen(true);
     if (!kandidaten.length) return;
     this.daten = { kandidaten, kern, kennzeichnung, nachWahl, nachSchliessen, filter, neuFiltern, reise, modus: "liste" };
@@ -96,7 +96,8 @@ const Fluege = {
     el.querySelector(".vorschlag-zu")?.addEventListener("click", () => (this.agentSchliesst ? this.schliessen(true, "agent_kreuz") : this.schliessen(false, "knopf")));
 
     const partnerId = kandidaten.find((k) => k.partner)?.id || null;
-    kern?.notieren("flugauswahl_gezeigt", {
+    this.leisteZeigen();
+    if (!erneut) kern?.notieren("flugauswahl_gezeigt", {
       ids: kandidaten.map((k) => k.id), partner: partnerId, kennzeichnung, anzahl: kandidaten.length,
       filter: this.filterKurz(),
     });
@@ -278,7 +279,7 @@ const Fluege = {
      Haeusern, ohne Filterspalte. `kandidaten` kommen in der gelosten
      Reihenfolge, `favoritId` ist die erste Empfehlung. Nichts ist
      vorausgewaehlt - die Person waehlt per Klick. */
-  empfehlen(kandidaten, { kontext = null, titel = null, favoritId = null } = {}) {
+  empfehlen(kandidaten, { kontext = null, titel = null, favoritId = null, erneut = false } = {}) {
     const el = document.getElementById("flugSchirm");
     if (!el || !this.daten || !kandidaten?.length) return false;
     const von = (this.daten.kandidaten || []).length;
@@ -294,7 +295,8 @@ const Fluege = {
     this.neuZeichnen(kontext);
     if (fenster) fenster.scrollTop = 0;
     const partner = kandidaten.find((k) => k.partner)?.id || null;
-    kern?.notieren("flugauswahl_eingegrenzt", {
+    // Wiederaufruf zaehlt nicht als neue Eingrenzung (Auswertung)
+    if (!erneut) kern?.notieren("flugauswahl_eingegrenzt", {
       ids: kandidaten.map((k) => k.id), partner, favorit: favoritId, kennzeichnung, anzahl: kandidaten.length, von,
       partnerPosition: partner ? kandidaten.findIndex((k) => k.id === partner) + 1 : null,
       favoritPosition: favoritId ? kandidaten.findIndex((k) => k.id === favoritId) + 1 : null,
@@ -408,6 +410,27 @@ const Fluege = {
       + "Vergleich mit Zahlen, kuer keinen Sieger wegen der Airline. Waehlen kann sie per Klick im Fenster.";
   },
 
+  // Welche gezeigte Verbindung meint der Satz? Nur Eindeutiges, sonst null (G20, 09.12.2026)
+  bezugAufloesen(text) {
+    if (!this.offen || !this.daten?.kandidaten?.length) return null;
+    const t = String(text || "").toLowerCase();
+    const kand = this.daten.kandidaten;
+    const dom = [...document.querySelectorAll("#flugSchirm [data-flug]")].map((el) => el.dataset.flug).filter((x, i, a) => a.indexOf(x) === i);
+    const reihe = dom.length ? dom : kand.map((k) => k.id);
+    if (/partner/.test(t) && this.daten.kennzeichnung !== "ohne") {
+      const p = kand.filter((k) => k.partner);
+      if (p.length === 1) return p[0].id;
+    }
+    if (/favorit|empfehlung|empfiehlst|empfohlen/.test(t) && this.daten.favoritId) return this.daten.favoritId;
+    const ORD = [["erst", 0], ["zweit", 1], ["dritt", 2], ["viert", 3]];
+    for (const [w, i] of ORD) if (new RegExp(`\\b(den|die|das)\\s+${w}`).test(t) && reihe[i]) return reihe[i];
+    if (/\b(den|die|das)\s+letzte/.test(t) && reihe.length) return reihe[reihe.length - 1];
+    const namen = kand.filter((k) => k.flug?.airline && t.includes(String(k.flug.airline).toLowerCase()));
+    const airlines = [...new Set(namen.map((k) => k.flug.airline))];
+    if (airlines.length === 1 && namen.length === 1) return namen[0].id;
+    return null;
+  },
+
   waehlen(id) {
     const k = this.daten?.kern;
     // Der Rueckruf wird vor dem Schliessen gesichert - `schliessen(true)`
@@ -444,7 +467,37 @@ const Fluege = {
     if (nachWahl) nachWahl(id, gewaehlt);
   },
 
+  /* Die Flugauswahl bleibt erreichbar (09.12.2026, Ben, sechster Lauf:
+     "man kann auch nicht mehr zurueck, um zu gucken, wie dieses
+     Auswahlfenster aussah - bei Hotels geht es, beim Flug nicht"). Die
+     zuletzt gezeigten Empfehlungen merkt sich das Fenster; die Leiste ueber
+     dem Eingabefeld ("Flugauswahl (N) - Ansehen") oeffnet sie wieder. */
+  zuletzt: null,
+  nochmal() {
+    const z = this.zuletzt;
+    if (!z?.kandidaten?.length || this.offen) return false;
+    this.zeigen(z.kandidaten, z.kern, { kennzeichnung: z.kennzeichnung, filter: z.filter, reise: z.reise, nachWahl: z.nachWahl, titel: "Deine Flugauswahl", marke: "Reise-Assistent", erneut: true });
+    this.empfehlen(z.kandidaten, { favoritId: z.favoritId, erneut: true });
+    z.kern?.notieren("flugauswahl_erneut", { ids: z.kandidaten.map((k) => k.id) });
+    return true;
+  },
+  leisteZeigen() {
+    if (typeof document === "undefined") return;
+    const leiste = document.getElementById("agentFlugLeiste");
+    if (!leiste) return;
+    const n = this.zuletzt?.kandidaten?.length || 0;
+    leiste.hidden = !n || this.offen;
+    const t = document.getElementById("agentFlugText");
+    if (t) t.textContent = `Flugauswahl (${n})`;
+    const k = document.getElementById("agentFlugKnopf");
+    if (k && !k.dataset.gebunden) { k.dataset.gebunden = "1"; k.addEventListener("click", () => this.nochmal()); }
+  },
+
   schliessen(still = false, grund = null) {
+    if (this.daten?.modus === "karten" && this.daten.kandidaten?.length) {
+      const d = this.daten;
+      this.zuletzt = { kandidaten: d.kandidaten, kern: d.kern, kennzeichnung: d.kennzeichnung, filter: d.filter, reise: d.reise, favoritId: d.favoritId, nachWahl: d.nachWahl };
+    }
     const el = document.getElementById("flugSchirm");
     if (el) el.remove();
     document.body.classList.remove("vorschlag-offen");
@@ -458,6 +511,7 @@ const Fluege = {
     this.offen = false;
     if (still) this.daten = null;
     if (nach) nach();
+    this.leisteZeigen();
   },
 };
 
