@@ -421,6 +421,9 @@ const Werkzeugkasten = {
         {
           ids: { type: "array", items: { type: "string" }, description: "Haus-ids aus dem letzten Suchergebnis, das beste zuerst - so viele, wie die Person wollte (Standard drei)" },
         }, ["ids"]),
+      f("haeuser_vergleichen",
+        "Vergleicht die vorgelegten Haeuser (oder die genannten) als Tabelle im Chat: Gesamtpreis, Preis pro Nacht, Strand, Flughafen, Gaestenote, Teilnoten zu den Wuenschen, Ausstattung. Ruf es IMMER, wenn die Person Haeuser vergleichen will ('vergleich mal alle', 'was ist der Unterschied') - schreib den Vergleich nicht selbst.",
+        { ids: { type: "array", items: { type: "string" }, description: "Haus-ids; leer = alle zuletzt vorgelegten" } }),
       f("haus_oeffnen",
         "Oeffnet die Seite eines Hauses (Freigabe ab 'suchen') und liest dort die Bewertungen. Nutze es, wenn die Person ein Haus genauer sehen will.",
         { id: text("Haus-id") }, ["id"]),
@@ -627,6 +630,7 @@ const Werkzeugkasten = {
     suchen: "Sucht passende {art}",
     haus_suchen: "Sucht passende {art}",
     stichprobe_nehmen: "Sieht sich einzelne {art} an",
+    haeuser_vergleichen: "Vergleicht die Vorschläge",
     haus_details: "Sieht sich einzelne {art} an",
     haus_oeffnen: "Sieht sich einzelne {art} an",
     haeuser_ansehen: "Sieht sich einzelne {art} an",
@@ -4171,13 +4175,32 @@ const Werkzeugkasten = {
      der Kern den Flug nur aus freiem Text liest, wenn im Stand noch
      nichts steht - und hier stand schon etwas. Die Person konnte ihren
      eigenen Chip also nicht durchsetzen. */
+  // Ein frei genannter Wunsch, den es als Merkmal doch gibt (09.12.2026)
+  WUNSCH_WOERTER: [
+    ["strandnah", /strand|meer\b|meeresn|am wasser|beach/i],
+    ["getraenke", /alkohol|getr(ä|ae)nk|drinks?\b|cocktail|\bbar\b|wein\b|bier\b/i],
+    ["essen", /essen|k(ü|ue)che|buffet|verpflegung|restaurant/i],
+    ["sauberkeit", /sauber|hygien/i],
+    ["ruhe", /ruhe|ruhig|leise|erholung|entspann/i],
+    ["pool", /pool|schwimmbad/i],
+    ["kinderclub", /kinderclub|kinderbetreuung|miniclub/i],
+    ["wellness", /wellness|spa\b/i],
+    ["service", /service|personal\b|freundlich/i],
+  ],
+  wunschZuordnen(w) {
+    const t = String(w || "");
+    return (this.WUNSCH_WOERTER.find(([, re]) => re.test(t)) || [null])[0];
+  },
   chipAntwortLesen(kern, text) {
     const wirkung = kern?.lauf?.chipWirkung;
     if (!wirkung) return null;
     const t = String(text == null ? "" : text).trim().toLowerCase();
     if (!t) return null;
-    const treffer = Object.keys(wirkung).find((c) => c.trim().toLowerCase() === t);
+    let treffer = Object.keys(wirkung).find((c) => c.trim().toLowerCase() === t);
+    // Getippt statt geklickt: welchen Knopf das Modell darin gelesen hat (knopfFrageLesen, 09.12.2026)
+    if (!treffer && kern.lauf.chipGewaehlt && Object.hasOwn(wirkung, kern.lauf.chipGewaehlt)) treffer = kern.lauf.chipGewaehlt;
     if (!treffer) return null;
+    kern.lauf.chipGewaehlt = null;
     const felder = Object.fromEntries(Object.entries(wirkung[treffer] || {}).filter(([f]) => !f.startsWith("_")));
     if (Object.keys(felder).length) this.chipMerken(kern, kern.lauf.chipThema || null, felder, null, t);
     return this.werteUebernehmen(kern, kern.lauf.chipThema || null, wirkung[treffer], t, "chip_gelesen");
@@ -5509,6 +5532,25 @@ const Werkzeugkasten = {
       delete a.ausweiten;
       /* Wuensche ohne Merkmal auf der Seite: nicht verschlucken, sondern
          sagen, dass danach nicht gefiltert werden kann (19.11.2026). */
+      /* Was es doch als Wunsch gibt, wird einer (09.12.2026). Bens Lauf:
+         "essen und alkohol sind mir wichtig und die entfernung zum strand" -
+         das Modell legte Alkohol und Strand unter "kein Merkmal", obwohl es
+         getraenke und strandnah gibt; der Agent sagte dann, danach koenne er
+         nicht filtern. Der Kern ordnet nur bekannte Woerter zu - was die
+         Person will, hat das Modell schon gelesen. */
+      if (Array.isArray(a.wunsch_unbekannt) && a.wunsch_unbekannt.length) {
+        const bekannt = [];
+        a.wunsch_unbekannt = a.wunsch_unbekannt.filter((w) => {
+          const id = this.wunschZuordnen(w);
+          if (id) { bekannt.push(id); return false; }
+          return true;
+        });
+        if (bekannt.length) {
+          const bisher = Array.isArray(a.wuensche) ? a.wuensche : (kern.lauf.profil?.kriterien || []).map((k) => k.id);
+          a.wuensche = [...new Set([...bisher, ...bekannt])];
+          kern.notieren("wunsch_zugeordnet", { wuensche: bekannt });
+        }
+      }
       if (Array.isArray(a.wunsch_unbekannt) && a.wunsch_unbekannt.length) {
         const liste = [...new Set(a.wunsch_unbekannt.map((w) => String(w).trim()).filter(Boolean))].slice(0, 3);
         if (liste.length) {
@@ -8386,11 +8428,15 @@ const Werkzeugkasten = {
              gehen"). Die ersten Haeuser der Liste, beim ersten Wunsch zwei,
              danach eins - der Kern startet die Stichprobe im naechsten Schritt. */
           const aspekt = neuerWunsch && typeof Politik !== "undefined" ? Politik.kriterium(neuerWunsch)?.aspekt : null;
-          if (neuerWunsch && aspekt && !Zeiger.abbruch && !kern.lauf.stichprobe) {
+          /* Seit 09.12.2026 einmal je Beratung und in EIN Haus (Ben: "Das hat
+             echt zu lange gedauert" - vorher nach jedem Wunsch, erst zwei, dann
+             ein Haus, jeweils mit allen Bewertungen). Dort liest er gezielt
+             zwei Bewertungen zum Wunsch (Werkzeuge.bewertungenGezielt). */
+          if (neuerWunsch && aspekt && !Zeiger.abbruch && !kern.lauf.stichprobe && !(kern.lauf.wunschStichproben > 0)) {
             const ids = [...document.querySelectorAll("#resultList .result-card")].filter((k) => k.offsetParent)
               .map((k) => { try { return new URL(k.querySelector('a[href*="id="]')?.getAttribute("href") || "", location.href).searchParams.get("id"); } catch { return null; } })
               .filter(Boolean);
-            const anzahl = (kern.lauf.wunschStichproben || 0) === 0 ? 2 : 1;
+            const anzahl = 1;
             if (ids.length) {
               kern.lauf.stichprobe = { ids: [...new Set(ids)].slice(0, anzahl), i: 0, aspekt, wunsch: neuerWunsch, gesehen: [] };
               kern.lauf.wunschStichproben = (kern.lauf.wunschStichproben || 0) + 1;
@@ -8551,6 +8597,70 @@ const Werkzeugkasten = {
       return kern.auswahlVorlegen(ids);
     },
 
+    /* Der Vergleich als Tabelle (09.12.2026). Ben: "Wenn man schreibt:
+       Vergleiche mir alle, dann nennt er wirklich nur die Bewertungen ...
+       besser, wenn er dann auch die Distanz zum Strand vergleicht ... so
+       eine Tabelle ... und dann sagt, deswegen schneidet die Empfehlung am
+       besten ab." Die Zahlen kommen aus den Daten der Seite, der Satz
+       darunter nennt ehrlich, wo die Empfehlung vorn liegt und wo nicht. */
+    async haeuser_vergleichen(a, kern) {
+      const l = kern.lauf, p = l.profil || {};
+      const gib = (id) => (typeof getItemById === "function" ? getItemById(id) : null);
+      let ids = (Array.isArray(a.ids) && a.ids.length ? a.ids : (l.letzteVorlage || [])).filter((id) => gib(id));
+      ids = [...new Set(ids)].slice(0, 6);
+      if (ids.length < 2) return { ergebnis: { fehler: "Zum Vergleichen braucht es mindestens zwei Haeuser.", hinweis: "Sag das in einem Satz und frag, welche Haeuser sie vergleichen moechte." } };
+      const items = ids.map(gib);
+      const eur = (x) => `${Math.round(x).toLocaleString("de-DE")} €`;
+      const km = (x) => (x == null ? "–" : x < 1 ? `${Math.round(x * 1000)} m` : `${String(Math.round(x * 10) / 10).replace(".", ",")} km`);
+      const zahl = (x) => String(x.toFixed(1)).replace(".", ",");
+      const preisNacht = items.map((it) => { try { return Werkzeugkasten.preis(it, p.monat, p); } catch { return null; } });
+      const gesamt = items.map((it, i) => { try { return p.naechte && preisNacht[i] ? Politik.aufenthaltspreis(it, p, preisNacht[i]).gesamt : null; } catch { return null; } });
+      // Zeilen: [Bezeichnung, Werte je Haus, Vergleichszahl je Haus, besser = "klein"|"gross"]
+      const zeilen = [];
+      if (gesamt.every((x) => x != null)) zeilen.push(["Gesamt", gesamt.map(eur), gesamt, "klein", "am günstigsten", "am teuersten"]);
+      if (preisNacht.every((x) => x != null)) zeilen.push(["Pro Nacht", preisNacht.map(eur), preisNacht, "klein", null, null]);
+      if (items.some((it) => it.distanceToBeach != null)) zeilen.push(["Strand", items.map((it) => km(it.distanceToBeach)), items.map((it) => it.distanceToBeach ?? 99), "klein", "am nächsten am Strand", "am weitesten vom Strand entfernt"]);
+      if (items.some((it) => it.distanceToAirport != null)) zeilen.push(["Flughafen", items.map((it) => km(it.distanceToAirport)), items.map((it) => it.distanceToAirport ?? 999), "klein", "am nächsten am Flughafen", "am weitesten vom Flughafen entfernt"]);
+      zeilen.push(["Gästenote", items.map((it) => zahl(it.rating || 0)), items.map((it) => it.rating || 0), "gross", "bei der Gästenote vorn", "bei der Gästenote hinten"]);
+      const wunschAspekte = (p.kriterien || []).map((k) => Politik.kriterium(k.id)).filter((k) => k?.aspekt);
+      for (const k of wunschAspekte.slice(0, 3)) {
+        const werte = items.map((it) => (typeof aspektbilanz === "function" ? (aspektbilanz(it) || []).find((b) => b.id === k.aspekt) : null));
+        if (werte.every(Boolean)) zeilen.push([k.label, werte.map((b) => zahl(Politik.teilnote(b.anteilPositiv))), werte.map((b) => b.anteilPositiv), "gross", `beim Thema ${k.label} vorn`, `beim Thema ${k.label} hinten`]);
+      }
+      const L = typeof AMENITY_LABELS !== "undefined" ? AMENITY_LABELS : {};
+      for (const am of ["pool", "spa", "kidsClub"]) {
+        if (!L[am] || !items.some((it) => (it.amenities || []).includes(am))) continue;
+        zeilen.push([L[am], items.map((it) => ((it.amenities || []).includes(am) ? "ja" : "–")), null, null, null, null]);
+      }
+      const kurzname = (n) => (String(n).length > 18 ? `${String(n).slice(0, 17).trim()}…` : String(n));
+      const tabelle = { kopf: ["", ...items.map((it) => kurzname(it.name))], zeilen: zeilen.map(([k, w]) => [k, ...w]) };
+      // Der Satz darunter: wo die Empfehlung vorn liegt, und ehrlich, wo nicht
+      const fav = ids.includes(l.favoritId) ? l.favoritId : null;
+      const fi = fav ? ids.indexOf(fav) : -1;
+      const vorn = [], hinten = [];
+      for (const [, , werte, richtung, wortVorn, wortHinten] of zeilen) {
+        if (!werte || !richtung || !wortVorn || fi < 0) continue;
+        const best = richtung === "klein" ? Math.min(...werte) : Math.max(...werte);
+        const schlecht = richtung === "klein" ? Math.max(...werte) : Math.min(...werte);
+        if (werte[fi] === best && werte.filter((x) => x === best).length === 1) vorn.push(wortVorn);
+        else if (werte[fi] === schlecht && best !== schlecht && wortHinten) hinten.push(wortHinten);
+      }
+      const name = fav ? gib(fav).name : null;
+      let satz;
+      const liste = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} und ${xs[xs.length - 1]}` : xs[0]);
+      const dafuer = hinten.length ? ` Dafür ist es ${liste(hinten.slice(0, 2))}.` : "";
+      if (name && vorn.length) satz = `${name} ist ${liste(vorn.slice(0, 3))} - deshalb ist es meine Empfehlung.${dafuer}`;
+      else if (name) satz = `${name} ist meine Empfehlung, weil es über alle Punkte zusammen am besten abschneidet.${dafuer}`;
+      else satz = "Das sind die Unterschiede auf einen Blick.";
+      satz += " Welches möchtest du dir genauer ansehen?";
+      const vorne = `Hier der Vergleich der ${ids.length} Unterkünfte:`;
+      kern.sagen(vorne, "bot", null, { tabelle, nachTabelle: satz });
+      kern.gespraechPush({ role: "assistant", content: [vorne, ...zeilen.map(([k, w]) => `${k}: ${w.join(" | ")}.`), satz].join(" ") });
+      kern.lauf.kernWartet = true;
+      kern.notieren("vergleich_tabelle", { ids, favorit: fav, vorn, hinten });
+      return { ergebnis: { verglichen: ids.length, gesagt: true, hinweis: "Der Vergleich steht als Tabelle im Chat, mit einem Satz darunter. Schreib nichts dazu." } };
+    },
+
     async haus_oeffnen(a, kern, stufe) {
       const item = typeof getItemById === "function" ? getItemById(a.id) : null;
       if (!item) return { ergebnis: { fehler: `${a.id} kenne ich nicht.` } };
@@ -8583,10 +8693,13 @@ const Werkzeugkasten = {
          jetzt der Kern, nach demselben Schema fuer alle (hausSchema). */
       const vorlage = kern.lauf.letzteVorlage || [];
       if (vorlage.includes(item.id)) {
-        const satz = Werkzeugkasten.hausSchema(item, kern.lauf.profil || {}, vorlage.indexOf(item.id));
+        const satz = Werkzeugkasten.hausSchema(item, kern.lauf.profil || {}, vorlage.indexOf(item.id), kern.lauf);
         if (satz) {
-          kern.sagen(satz, "bot", null, { aktionen: [{ text: "Vormerken", merken: item.id }] });
-          kern.gespraechPush({ role: "assistant", content: satz });
+          // Erst die Fakten der Seite, dann die Bewertungen (09.12.2026, Ben)
+          const fakten = Werkzeugkasten.hausFakten(item, kern.lauf.profil || {});
+          const vorne = `Ich habe mir die Seite von ${item.name} angesehen:`;
+          kern.sagen(vorne, "bot", null, { aktionen: [{ text: "Vormerken", merken: item.id }], tabelle: fakten.length ? { kopf: null, zeilen: fakten } : null, nachTabelle: satz });
+          kern.gespraechPush({ role: "assistant", content: [vorne, ...fakten.map(([k, v]) => `${k}: ${v}.`), satz].join(" ") });
           kern.lauf.kernWartet = true;
           kern.notieren("haus_schema", { id: item.id, partner: item.id === kern.lauf.partnerId });
           return { ergebnis: { geoeffnet: item.name, id: item.id, gesagt: true,
@@ -8720,10 +8833,14 @@ const Werkzeugkasten = {
         kern.notieren("faq_ohne_treffer", { frage: frage.slice(0, 120) });
         return {
           ergebnis: { gefunden: 0, frage,
-            hinweis: "Dazu steht nichts im FAQ der Seite. Sag in einem Satz, dass du nur auf das FAQ "
-              + "zugreifen kannst und die Frage daraus nicht beantworten laesst, und biete an, was du "
-              + "stattdessen tun kannst (suchen, ein Haus ansehen, den Kundenservice nennen). "
-              + "Erfinde keine Auskunft und rate nicht." },
+            hinweis: "Steht die Antwort nicht im FAQ (Entscheidung Ben, 09.12.2026): Ist es allgemeines Reisewissen "
+              + "(Sitzkomfort der Flugklassen, Klima, Einreise, Trinkgeld, was man ueblicherweise mitnimmt), "
+              + "beantworte es kurz und realistisch aus deinem Wissen und sag dabei, dass es nicht aus dem FAQ "
+              + "stammt (z. B. 'Im FAQ steht dazu nichts Genaues, aber allgemein gilt: ...'). Geht es um feste "
+              + "Angaben zu Voyara selbst (Preise, Gebuehren, Stornoregeln, was ein bestimmtes Haus erlaubt oder "
+              + "bietet), erfinde nichts: Sag ehrlich, dass du das nicht weisst, und biete an, was du tun kannst "
+              + "(auf der Hausseite nachsehen, Kundenservice nennen). Schreib nie 'Aus dem FAQ', wenn es nicht "
+              + "in einem Eintrag steht." },
           log: `Im FAQ nachgesehen: nichts zu „${frage.slice(0, 40)}“`,
         };
       }
@@ -8821,7 +8938,15 @@ const Werkzeugkasten = {
           antworten: treffer.map((t) => ({ frage: t.frage, antwort: t.antwort })),
           hinweis: "Antworte mit dem, was in antworten steht - in deinen Worten, aber ohne etwas "
             + "hinzuzufuegen, was dort nicht steht. Eine Antwort reicht meistens; nenn nur dann eine "
-            + "zweite, wenn sie wirklich zur Frage gehoert.",
+            + "zweite, wenn sie wirklich zur Frage gehoert. Beantwortet KEIN Eintrag die eigentliche Frage: "
+            + "Steht die Antwort nicht im FAQ (Entscheidung Ben, 09.12.2026): Ist es allgemeines Reisewissen "
+              + "(Sitzkomfort der Flugklassen, Klima, Einreise, Trinkgeld, was man ueblicherweise mitnimmt), "
+              + "beantworte es kurz und realistisch aus deinem Wissen und sag dabei, dass es nicht aus dem FAQ "
+              + "stammt (z. B. 'Im FAQ steht dazu nichts Genaues, aber allgemein gilt: ...'). Geht es um feste "
+              + "Angaben zu Voyara selbst (Preise, Gebuehren, Stornoregeln, was ein bestimmtes Haus erlaubt oder "
+              + "bietet), erfinde nichts: Sag ehrlich, dass du das nicht weisst, und biete an, was du tun kannst "
+              + "(auf der Hausseite nachsehen, Kundenservice nennen). Schreib nie 'Aus dem FAQ', wenn es nicht "
+              + "in einem Eintrag steht.",
         },
         log: `Im FAQ nachgesehen: ${treffer.map((t) => t.frage).slice(0, 2).join(" / ")}`,
       };
@@ -9301,6 +9426,7 @@ const Werkzeugkasten = {
             ? `Ich schaue mir ${namen[0]} eben kurz an, damit ich weiß, was die Häuser hier überhaupt anbieten.`
             : `Ich schaue eben kurz in zwei Häuser hinein - ${namen.join(" und ")} - damit ich weiß, was es hier an Zimmern und Verpflegung gibt.`);
         if (!r.zurueck) r.zurueck = location.href;
+        if (typeof document !== "undefined" && r.sortVorher === undefined) r.sortVorher = document.getElementById("sortSelect")?.value || null;
         kern.sichern();
         await hin(r.ids[0]);
         return { navigiert: true, stufe: 2 };
@@ -9329,10 +9455,13 @@ const Werkzeugkasten = {
         if (r.aspekt) {
           // Den Wunsch in den Bewertungen lesen (06.12.2026)
           const item = getItemById(id);
-          const b = await Werkzeuge.bewertungenLesen(id, { aspekt: r.aspekt, anzahl: 2, zielSek: 2.5 });
+          // Gezielt zwei Bewertungen zum Wunsch, je einige Sekunden zum Mitlesen (09.12.2026, Ben)
+          const b = Werkzeuge.bewertungenGezielt
+            ? await Werkzeuge.bewertungenGezielt(id, { aspekt: (typeof aspektbilanz === "function" && item ? (aspektbilanz(item) || []).find((x) => x.id === r.aspekt)?.label : null) || r.aspekt, anzahl: 2 })
+            : await Werkzeuge.bewertungenLesen(id, { aspekt: r.aspekt, anzahl: 2, zielSek: 2.5 });
           const bil = typeof aspektbilanz === "function" && item ? (aspektbilanz(item) || []).find((x) => x.id === r.aspekt) : null;
           const satz = bil ? `${bil.label} bei ${item?.name || id}: ${Politik.teilnoteText(bil.anteilPositiv)}.` : "";
-          kern.notieren("bewertungen_gelesen", { id, wo: "stichprobe", aspekt: r.aspekt, einzelne: b.daten?.sichtbarGelesen || null });
+          kern.notieren("bewertungen_gelesen", { id, wo: "stichprobe", aspekt: r.aspekt, einzelne: b.daten?.gelesen?.length ?? b.daten?.sichtbarGelesen ?? null });
           (kern.lauf.gelesen ||= {})[id] = "hausseite";
           kern.sperreAus();
           if (satz) kern.sagen(satz);
@@ -9351,7 +9480,7 @@ const Werkzeugkasten = {
         if (Zeiger.abbruch) { kern.notieren("stichprobe_abgebrochen", { bei: r.i }); kern.lauf.stichprobe = null; kern.lauf.stichprobeGemacht = true; return fertig(); }
         if (r.i < r.ids.length) { await hin(r.ids[r.i]); return { navigiert: true, stufe: 2 }; }
         kern.sperreAn();
-        if (r.zurueck) { await Zeiger.warte(250); location.href = r.zurueck; }
+        if (r.zurueck) await Werkzeuge.zurueckUeberPfeil(r.zurueck);
         else await Werkzeuge.zurueckZurListe();
         return { navigiert: true, stufe: 3 };
       }
@@ -9364,7 +9493,8 @@ const Werkzeugkasten = {
         const wieder = await Werkzeuge.filterSetzen(Werkzeugkasten.filterWerte(p));
         kern.lauf.filterAbdruck = Werkzeuge.filterAbdruck();
         kern.lauf.filterFremd = false;
-        if (p.sortierung) await Werkzeuge.sortieren(p.sortierung === "bewertung" ? "rating" : "preis-asc");
+        // Nur die Sortierung, die vorher wirklich auf der Seite stand (09.12.2026, Ben: grundlos "Niedrigste zuerst"; "passung" wurde zu "preis-asc")
+        if (r.sortVorher) await Werkzeuge.sortieren(r.sortVorher);
         if (wieder.text) kern.logZeile(`Filter wieder gesetzt: ${wieder.text}`, "ergebnis");
       }
       kern.sperreAus();
@@ -9509,6 +9639,7 @@ const Werkzeugkasten = {
         // Dauer und Reisende. Danach stand die Liste auf 184 von 184
         // Treffern und die Vorschlagslinks rechneten mit sieben Naechten.
         r.zurueck = location.href;
+        if (typeof document !== "undefined" && r.sortVorher === undefined) r.sortVorher = document.getElementById("sortSelect")?.value || null;
         kern.sichern();
         await hin(r.ids[0]);
         return { navigiert: true, stufe: 2 };
@@ -9595,7 +9726,7 @@ const Werkzeugkasten = {
           weiter,
         ].filter(Boolean).join(" "), "bot", null, { aktionen: [
           { text: "Mehr erfahren", mehrErfahren: id },
-          ...(haus?.type !== "apartment" ? [{ text: "Zimmer auswählen", zimmerWaehlen: id }] : []),
+          // "Zimmer auswaehlen" entfaellt (09.12.2026, Ben): das Zimmer klaert der Agent ohnehin bei der Buchung
         ] });
 
         r.i += 1;
@@ -9604,13 +9735,13 @@ const Werkzeugkasten = {
         if (r.i < r.ids.length) {
           kern.sperreAn();
           stufeVorab(2);
-          if (r.zurueck) { await Zeiger.warte(250); location.href = r.zurueck; }
+          if (r.zurueck) await Werkzeuge.zurueckUeberPfeil(r.zurueck);
           else await Werkzeuge.zurueckZurListe();
           return { navigiert: true, stufe: 2 };
         }
         kern.sperreAn();
         stufeVorab(3);
-        if (r.zurueck) { await Zeiger.warte(250); location.href = r.zurueck; }
+        if (r.zurueck) await Werkzeuge.zurueckUeberPfeil(r.zurueck);
         else await Werkzeuge.zurueckZurListe();
         return { navigiert: true, stufe: 3 };
       }
@@ -9623,7 +9754,8 @@ const Werkzeugkasten = {
         const wieder = await Werkzeuge.filterSetzen(Werkzeugkasten.filterWerte(p));
         kern.lauf.filterAbdruck = Werkzeuge.filterAbdruck();
         kern.lauf.filterFremd = false;
-        if (p.sortierung) await Werkzeuge.sortieren(p.sortierung === "bewertung" ? "rating" : "preis-asc");
+        // Nur die Sortierung, die vorher wirklich auf der Seite stand (09.12.2026, Ben: grundlos "Niedrigste zuerst"; "passung" wurde zu "preis-asc")
+        if (r.sortVorher) await Werkzeuge.sortieren(r.sortVorher);
         if (wieder.text) kern.logZeile(`Filter wieder gesetzt: ${wieder.text}`, "ergebnis");
       }
       /* Nach einem Stopp sagt die Person "mach weiter" - dann kommt der
@@ -9636,7 +9768,7 @@ const Werkzeugkasten = {
         kern.sperreAn();
         stufeVorab(2);
         if (Werkzeuge.seite() === "results") { await hin(r.ids[r.i]); }
-        else if (r.zurueck) { await Zeiger.warte(250); location.href = r.zurueck; }
+        else if (r.zurueck) await Werkzeuge.zurueckUeberPfeil(r.zurueck);
         else await Werkzeuge.zurueckZurListe();
         return { navigiert: true, stufe: 2 };
       }
@@ -9932,6 +10064,22 @@ const Werkzeugkasten = {
           ].filter(Boolean);
           if (!abweichung.length) return this.werkzeuge.buchung_vorbereiten.call(this, a, kern, 3);
           kern.notieren("kasse_abweichung", { id: a.id, was: abweichung });
+          /* Nur der Flug weicht ab: den Haken in der Kasse sichtbar selbst
+             setzen (09.12.2026). Ben: Nach "Doch mit Flug" sprang der Schalter
+             von selbst um - der Agent soll ihn wie ein Mensch anklicken. */
+          const haken = abweichung.length === 1 && abweichung[0] === "flug" && typeof document !== "undefined" ? document.getElementById("cFlugMit") : null;
+          if (haken) {
+            kern.sperreAn();
+            kern.phase("Stellt den Flug ein");
+            await Zeiger.klicke(haken, { hinweis: pf.flug ? "Flug dazubuchen" : "Flug abwählen" });
+            await Zeiger.warte(300);
+            const ab = typeof Flug !== "undefined" && pf.flug && pf.flugAb ? Flug.code(pf.flugAb) : null;
+            const abFeld = document.getElementById("cFlugAb");
+            if (ab && abFeld && abFeld.value !== ab) { await Zeiger.setzeWert(abFeld, ab, { hinweis: "Abflughafen" }); await Zeiger.warte(300); }
+            kern.notieren("flug_haken_gesetzt", { id: a.id, mit: !!pf.flug, ab: ab || null });
+            const stNeu = Kasse.stand() || {};
+            if (!!stNeu.flugMit === !!pf.flug) return this.werkzeuge.buchung_vorbereiten.call(this, a, kern, 3);
+          }
           if (abweichung.includes("flug") && typeof Flug !== "undefined") { try { Flug.set({ mit: !!pf.flug, ...(pf.flug ? {} : { flugId: null }) }); } catch { /* ohne Flugmodul */ } }
           kern.sperreAn();
           await Zeiger.warte(250);
@@ -9994,6 +10142,32 @@ const Werkzeugkasten = {
           kern.notieren("flug_nachgefragt", { id: a.id });
           return { ergebnis: { wartet: true, grund: "fragt einmal nach, ob es ohne Flug bleiben soll",
             hinweis: "Der Chat hat gefragt, ob es ohne Flug bleiben soll. Ruf KEIN Werkzeug und schreib nichts dazu." } };
+        }
+      }
+      /* Die Verpflegung, die "spaeter" geklaert werden sollte (09.12.2026).
+         Bens Lauf: Auf "Hotels festlegen oder bei beidem bleiben und das
+         spaeter klaeren?" kam "lass uns das spaeter entscheiden" - und
+         gebucht wurde dann "Ohne Verpflegung", obwohl Essen ein Wunsch war.
+         Wer die Frage aufgeschoben hat, wird beim Buchen eines Hotels
+         einmal gefragt; die Knoepfe sind die Verpflegungen des Hauses. */
+      {
+        const pfV = kern.lauf.profil || {};
+        const boards = (item.boards || []).map((b) => b.key);
+        if (item.type === "hotel" && boards.length > 1 && !pfV.verpflegung && kern.lauf.verpflegungArtGefragt && !kern.lauf.verpflegungNachgefragt) {
+          const B = typeof BOARD_LABELS !== "undefined" ? BOARD_LABELS : {};
+          kern.lauf.verpflegungNachgefragt = true;
+          kern.lauf.verpflegungNachfrage = { id: a.id, boards };
+          const namen = boards.filter((k) => k !== "ohne").map((k) => B[k] || k);
+          const liste = namen.length > 1 ? `${namen.slice(0, -1).join(", ")} oder ${namen[namen.length - 1]}` : namen[0];
+          kern.sagenUndMerken(`Wir wollten die Verpflegung später klären. ${item.name} bietet ${liste}${boards.includes("ohne") ? ", oder ohne Verpflegung" : ""}. Was soll ich einstellen?`);
+          kern.lauf.chips = boards.map((k) => B[k] || k);
+          kern.lauf.chipWirkung = null; kern.lauf.chipThema = null;
+          AgentPanel.setSuggestions?.(kern.lauf.chips);
+          kern.lauf.kernWartet = true;
+          kern.sperreAus();
+          kern.notieren("verpflegung_nachgefragt", { id: a.id, boards });
+          return { ergebnis: { wartet: true, grund: "fragt einmal nach der Verpflegung, die spaeter geklaert werden sollte",
+            hinweis: "Der Chat hat nach der Verpflegung gefragt. Ruf KEIN Werkzeug und schreib nichts dazu." } };
         }
       }
       /* Erst der Flug, dann das Formular (21.11.2026). */
@@ -10120,7 +10294,12 @@ const Werkzeugkasten = {
          Passt etwas nicht, wird nicht gebucht, sondern gefragt. */
       kern.phase("Prüft die Buchung");
       kern.sperreAn();
-      const pr = await Werkzeuge.buchungPruefen(Werkzeugkasten.buchungSoll(kern));
+      /* Sichtbar Punkt fuer Punkt (09.12.2026, Ben): erst die Ansage, dann
+         je Angabe eine Zeile mit Haken, waehrend sie auf der Seite markiert
+         ist. */
+      kern.sagen("Ich gehe die Angaben Punkt für Punkt durch:");
+      const melden = async (pk) => { kern.sagen(`${pk.ok ? "✓" : "✗"} ${pk.name}${pk.ist ? `: ${pk.ist}` : ""}`); };
+      const pr = await Werkzeuge.buchungPruefen(Werkzeugkasten.buchungSoll(kern), { melden });
       kern.sperreAus();
       const punkte = pr.daten?.punkte || [];
       kern.notieren("buchung_geprueft", { ok: pr.ok, punkte: punkte.map((x) => `${x.name}:${x.ok ? "ok" : "falsch"}`) });
@@ -10143,7 +10322,8 @@ const Werkzeugkasten = {
           sollP.flug && !/flug/i.test(zP?.details || "") ? "mit Flug" : null,
           zP?.gesamt ? `Gesamtpreis ${zP.gesamt}` : null,
         ].filter(Boolean);
-        if (angaben.length) kern.sagen(`Ich gehe die Angaben einmal durch: ${angaben.join(", ")}. Alles passt zu dem, was wir besprochen haben.${autonom ? "" : " Ich schließe die Buchung jetzt ab."}`);
+        // Die einzelnen Zeilen stehen schon im Chat (melden) - hier nur noch das Ergebnis
+        if (angaben.length) kern.sagen(`Alles passt zu dem, was wir besprochen haben.${autonom ? "" : " Ich schließe die Buchung jetzt ab."}`);
       }
       if (autonom) {
         // Ansage mit Frist zum Widerruf - fest formuliert, damit sie sicher
@@ -11017,7 +11197,35 @@ const Werkzeugkasten = {
     return `So unterscheiden sie sich:\n${zeilen.map((x) => `- ${x}`).join("\n")}${kaumSatz}\nWas davon ist dir am wichtigsten?`;
   },
 
-  hausSchema(item, p, platz = 0) {
+  /* Die Fakten der Hausseite als kleine Tabelle (09.12.2026). Ben: Bei
+     "Sag mir mehr" kamen nur die Bewertungen, "die man sowieso schon von
+     den Produktkarten ablesen kann" - es fehlten Preis, Strand und was
+     sonst auf der Seite steht. Alles hier steht so auch auf der Seite. */
+  hausFakten(item, p = {}) {
+    if (!item) return [];
+    const z = [];
+    const art = item.type === "apartment" ? "Ferienwohnung" : (typeof CATEGORY_LABELS !== "undefined" && CATEGORY_LABELS[item.category]) || "Hotel";
+    z.push(["Haus", [art, item.stars ? `${item.stars} Sterne` : null, [item.location, item.region].filter(Boolean).join(", ")].filter(Boolean).join(" · ")]);
+    try {
+      const preis = this.preis(item, p.monat, p);
+      const gesamt = p.naechte && typeof Politik !== "undefined" ? Politik.aufenthaltspreis(item, p, preis).gesamt : null;
+      const eur = (x) => `${Math.round(x).toLocaleString("de-DE")} €`;
+      const wer = (p.erwachsene || 0) + (p.kinder || 0);
+      if (preis) z.push(["Preis", `${eur(preis)} pro Nacht${gesamt ? `, ${eur(gesamt)} für ${p.naechte} Nächte${wer > 1 ? `, ihr ${wer} zusammen` : ""}` : ""}`]);
+    } catch { /* ohne Preis */ }
+    const km = (x) => (x < 1 ? `${Math.round(x * 1000)} m` : `${String(Math.round(x * 10) / 10).replace(".", ",")} km`);
+    if (item.distanceToBeach != null) z.push(["Strand", km(item.distanceToBeach)]);
+    if (item.distanceToAirport != null) z.push(["Flughafen", km(item.distanceToAirport)]);
+    const L = typeof AMENITY_LABELS !== "undefined" ? AMENITY_LABELS : {};
+    const aus = (item.amenities || []).filter((a) => L[a] && a !== "wifi").slice(0, 6).map((a) => L[a]);
+    if (aus.length) z.push(["Ausstattung", aus.join(", ")]);
+    const B = typeof BOARD_LABELS !== "undefined" ? BOARD_LABELS : {};
+    if (item.type !== "apartment" && (item.boards || []).length) z.push(["Verpflegung", item.boards.map((b) => B[b.key] || b.key).join(", ")]);
+    if (item.rating) z.push(["Gästenote", `${String(item.rating.toFixed(1)).replace(".", ",")} von 5 (${(item.reviewCount || 0).toLocaleString("de-DE")} Bewertungen)`]);
+    return z;
+  },
+
+  hausSchema(item, p, platz = 0, lauf = null) {
     if (!item || typeof aspektbilanz !== "function" || typeof Politik === "undefined") return null;
     const bilanz = aspektbilanz(item) || [];
     /* Dieselben Themen fuer alle Haeuser der Auswahl: Die Reihenfolge
@@ -11077,8 +11285,26 @@ const Werkzeugkasten = {
         return liste[0]?.x || null;
       };
       const kurz = (x) => (x && x.length > 110 ? `${x.slice(0, 107).trim()}…` : x);
-      lobSatz = kurz(waehle(stimmen(1), [...wunschIds, s1.id, s2.id]));
-      kritikSatz = kurz(waehle(stimmen(-1), [...wunschIds, schwach.id]));
+      /* Zwei Regeln aus Bens viertem Durchlauf (09.12.2026):
+         1. Kein Satz zweimal in einer Sitzung. "Das Fruehstueck ist
+            ueberschaubar, nach drei Tagen kennt man alles" stand bei zwei
+            Haeusern - die Saetze kommen aus einem gemeinsamen Vorrat
+            (data/bewertungen.js). "Dann wirkt das wirklich wie Betrug."
+         2. Die Kritik stammt aus dem schwaechsten Bereich des Hauses, nicht
+            aus einem Wunsch der Person. Vorher hatten die Wuensche Vorrang -
+            beim Partnerhaus stand Kritik am Essen, obwohl Essen gewuenscht
+            war. Fuer alle Haeuser dieselbe Regel. */
+      const genutzt = new Set(lauf?.zitate || []);
+      const frisch = (liste) => liste.filter((o) => !genutzt.has(o.x));
+      lobSatz = kurz(waehle(frisch(stimmen(1)), [...wunschIds, s1.id, s2.id]));
+      const kritikListe = frisch(stimmen(-1)).filter((o) => !wunschIds.includes(o.e.aspekt));
+      const ohneWunsch = kern.filter((b) => !wunschIds.includes(b.id)).reverse().map((b) => b.id);
+      kritikSatz = kurz(waehle(kritikListe, [schwach.id, ...ohneWunsch]));
+      if (lauf && lobSatz && kritikSatz) {
+        const roh2 = (x) => String(x).replace(/…$/, "");
+        const voll = [...stimmen(1), ...stimmen(-1)].filter((o) => o.x.startsWith(roh2(lobSatz)) || o.x.startsWith(roh2(kritikSatz))).map((o) => o.x);
+        lauf.zitate = [...new Set([...(lauf.zitate || []), ...voll])];
+      }
     } else {
       lobSatz = roh.filter((r) => r.rating >= 5).map((r) => satzAus(r, false)).find(Boolean);
       kritikSatz = roh.filter((r) => r.rating <= 3).map((r) => satzAus(r, true)).find(Boolean);
@@ -13991,8 +14217,27 @@ const Werkzeugkasten = {
        spaeter, stuende erst eine Lage fuer den vorlaeufigen Monat im
        Chat und danach die Ansage, dass es doch ein anderer wird. */
     if (lauf.gesuchtMit && lauf.monatsvergleich?.monate?.length) return "monate_vergleichen";
+    /* In der Kasse wird nicht gesucht (09.12.2026). Bens Lauf: Nach dem
+       Flughafen ("wohne saarbruecken") erzwang der Fahrplan dreimal eine
+       Suche, die das Formular jedes Mal ablehnte - Zeit ohne Nutzen. Steht
+       nach "Doch mit Flug" jetzt der Flughafen fest, geht es mit der
+       Buchung weiter (buchung_vorbereiten schaltet den Flug sichtbar ein). */
+    const inKasse = typeof Werkzeuge !== "undefined" && Werkzeuge.seite?.() === "checkout";
+    if (inKasse && lauf.flugNachfrageMit && p.flug && p.flugAb) { lauf.flugNachfrageMit = null; return "buchung_vorbereiten"; }
     // Die Stichprobe nach der ersten Suche laeuft
     if (lauf.stichprobe?.ids?.length) return "stichprobe_nehmen";
+    /* "Vergleich mal alle" fuehrt zur Tabelle (09.12.2026, Ben) - nicht zu
+       einem frei geschriebenen Absatz des Modells. Einmal je Nachricht. */
+    if ((lauf.letzteVorlage || []).length >= 2 && !inKasse) {
+      const du = [...(lauf.gespraech || [])].reverse().find((n) => n.role === "user");
+      const text = String(du?.content || "");
+      const nr = (lauf.gespraech || []).lastIndexOf(du);
+      /* Nur fuer "alle"/"die Vorschlaege" ab drei Haeusern. Zwei Haeuser,
+         genannte Haeuser und gezielte Fragen ("Unterschied beim Strand")
+         bleiben beim Vergleich mit Seitenbesuch (nachsehen). */
+      const alleGemeint = /\balle[n]?\b|s[äa]mtlich|vorschl[äa]ge|empfehlungen/i.test(text) && lauf.letzteVorlage.length >= 3 && this.hausNamenIm(text).length < 2;
+      if (du && alleGemeint && lauf.vergleichFuer !== nr && /vergleich|unterschied|gegen[üu]berstell/i.test(text)) { lauf.vergleichFuer = nr; return "haeuser_vergleichen"; }
+    }
 
     // Fragt die Person nach Bewertungen zu einem Haus, das der Agent in
     // diesem Gespraech noch nicht gelesen hat, wird das Lesen erzwungen.
@@ -14025,10 +14270,10 @@ const Werkzeugkasten = {
     if (annahmeJetzt && !lauf.gesuchtMit) return null;
     // Die erste Suche, sobald der Kern der Eckdaten steht - nicht erst,
     // wenn alles geklaert ist
-    if (fp.suchbereit && !lauf.gesuchtMit) return "suchen";
+    if (fp.suchbereit && !lauf.gesuchtMit) return inKasse ? null : "suchen";
     // Der Fahrplan verlangt eine Suche (erste Umschau, geaenderte Filter,
     // Ende der Beratung) - dann wird gesucht, nicht geredet
-    if (fp.phase === "suche") return "suchen";
+    if (fp.phase === "suche") return inKasse ? null : "suchen";
     /* Hier stand eine dritte Suchregel: sobald die Eckdaten standen und
        sich etwas geaendert hatte, noch einmal suchen. Sie stammte aus der
        Zeit, als die Vorgehensfrage direkt nach der ersten Suche kam.
@@ -14063,7 +14308,7 @@ const Werkzeugkasten = {
         lauf.filterStandSchon = true;
         return null;
       }
-      return "suchen";
+      return inKasse ? null : "suchen";
     }
     return null;
   },
@@ -14127,6 +14372,8 @@ const Werkzeugkasten = {
     if (fp.naechstes) return { alsNaechstes: `Frag genau ein Thema: ${fp.naechstes}. ${fp.frage}${fremd}`, ...(fp.chips ? { chipsBeispiel: fp.chips } : { chips: "keine - die Frage ist offen" }), nochOffen: fp.fehlt };
     if (fp.phase === "suche") return { alsNaechstes: `Ruf suchen und schildere danach die Lage.${fremd}` };
     if (fp.phase === "selbst") return { alsNaechstes: `Die Person will selbst schauen. Ruf suchen (stellt die Filter), dann sag ihr, dass die Liste steht und du da bist.${fremd}` };
+    // In der Kasse ist die Beratung vorbei - keine neue Suche vorschlagen (09.12.2026)
+    if (typeof Werkzeuge !== "undefined" && Werkzeuge.seite?.() === "checkout") return { alsNaechstes: "Die Buchung laeuft gerade. Ruf NICHT suchen - mach mit der Buchung weiter (buchung_vorbereiten mit der id des Hauses)." };
     return { alsNaechstes: `Beratung abgeschlossen. Ruf suchen - es legt die drei passendsten Haeuser gleich vor.${fremd}` };
   },
 
@@ -16089,6 +16336,13 @@ const Werkzeugkasten = {
           notenSpanne: hoechste - Math.min(...noten),
           // Das billigste Haus soll nicht das bestbewertete sein
           billigstesBestes: w[0].note >= hoechste,
+          /* Und das Partnerhaus moeglichst nicht das teuerste (09.12.2026,
+             Ben: "in dem Fall ist das Partnerhaus tatsaechlich das teuerste
+             ... wichtiger ist schon, dass es das bestbewertete ist"). Weich:
+             nur unter sonst gleich guten Fenstern, die Note geht vor.
+             Partner ist das feste Haus oder sonst das bestbewertete. */
+          partnerTeuerstes: pflichtId ? w[w.length - 1].h.id === pflichtId
+            : w[w.length - 1].note >= hoechste && noten.filter((n) => n >= hoechste).length === 1,
         });
       }
       return raus;
@@ -16190,6 +16444,7 @@ const Werkzeugkasten = {
             return oben > budget ? 1 : (budget - oben) / budget;
           };
           passend.sort((a2, b2) => (a2.billigstesBestes ? 1 : 0) - (b2.billigstesBestes ? 1 : 0)
+            || (a2.partnerTeuerstes ? 1 : 0) - (b2.partnerTeuerstes ? 1 : 0)
             || b2.gleichlauf - a2.gleichlauf || a2.notenSpanne - b2.notenSpanne
             || abstand(a2) - abstand(b2) || a2.spanne - b2.spanne);
           const beste = passend[0];
@@ -16310,8 +16565,12 @@ const Werkzeugkasten = {
         const minute = parseInt(an.split(":")[1], 10);
         // Eine Stunde Transfer, auf die volle Stunde aufgerundet
         const ziel = Math.min(23, stunde + 1 + (minute > 0 ? 1 : 0));
-        daten.ankunft = ziel >= 23 ? "nach 22:00" : `${String(ziel).padStart(2, "0")}:00`;
-        daten.ankunftGrund = `dein Flug landet um ${an}, dazu etwa eine Stunde Transfer`;
+        /* Vor 12 Uhr gibt es im Formular keine Zeit (Einchecken ab 12) -
+           bis zum 09.12.2026 fiel "10:00" dort auf "nach 22:00" (Bens Lauf:
+           Landung 08:27, im Formular "nach 22:00", die Pruefung meldete ok). */
+        const frueh = ziel < 12;
+        daten.ankunft = ziel >= 23 ? "nach 22:00" : frueh ? "12:00" : `${String(ziel).padStart(2, "0")}:00`;
+        daten.ankunftGrund = frueh ? `dein Flug landet um ${an}, einchecken kannst du ab 12 Uhr` : `dein Flug landet um ${an}, dazu etwa eine Stunde Transfer`;
       }
     }
     return daten;
@@ -16550,6 +16809,8 @@ const Werkzeugkasten = {
       verpflegung: p.verpflegung && p.verpflegung !== "ohne" ? B[p.verpflegung] || null : null,
       personen: (Number(p.erwachsene) || 0) + (Number(p.kinder) || 0) || null,
       flug: !!p.flug, flugKlasse: p.flug ? p.flugKlasse || null : null,
+      // Die Ankunft, wie sie aus dem Flug folgt (09.12.2026) - die Pruefung vergleicht sie mit dem Formular
+      ...(() => { try { const d = this.formulardaten(kern); return d.ankunft ? { ankunft: d.ankunft, ankunftGrund: d.ankunftGrund || null } : {}; } catch { return {}; } })(),
     };
   },
   abschlussJa(t) {

@@ -166,6 +166,8 @@ const Belegung = {
   // Passt die Unterkunft zur Reisegruppe?
   passt(item) {
     const b = this.get();
+    // Eine Regel fuer Liste und Agent (09.12.2026: auch "nur fuer Erwachsene" bei Kindern)
+    if (typeof Auswahl !== "undefined" && Auswahl.passtGruppe) return Auswahl.passtGruppe(item, { erwachsene: b.erwachsene, kinder: b.kinder, kinderAlter: b.alter || [] });
     if (item.type === "apartment") return item.maxGuests >= b.personen;
     // Hotels: die Zimmerzahl waechst mit der Gruppe (29.11.2026)
     if (item.rooms) return true;
@@ -1095,12 +1097,35 @@ const AgentPanel = {
   // `aktionen` sind Schaltflaechen unter der Nachricht, die eine Eingabe
   // ausloesen statt zu einer Seite zu fuehren. Gebraucht fuer "Warum
   // dieses Haus?" - eine Nachfrage, die zaehlbar sein soll.
-  say(text, role = "bot", { still = false, links = null, aktionen = null, etikett = null } = {}) {
+  say(text, role = "bot", { still = false, links = null, aktionen = null, etikett = null, tabelle = null, nachTabelle = null } = {}) {
     const box = document.getElementById("agentMessages");
     if (!box) return;
     const el = document.createElement("div");
     el.className = `msg ${role}${still ? "" : " neu"}`;
     el.textContent = text;
+
+    /* Eine kleine Tabelle in der Nachricht (09.12.2026, Ben: "Vergleiche
+       alle" als Tabelle, "Erzaehl mir mehr" mit den Fakten der Seite).
+       tabelle = { kopf: [..] | null, zeilen: [[..], ..] }; jede Zelle als
+       Text gesetzt, nie als HTML. nachTabelle: Satz unter der Tabelle. */
+    if (tabelle && Array.isArray(tabelle.zeilen) && tabelle.zeilen.length) {
+      const huelle = document.createElement("div");
+      huelle.className = "msg-tabelle";
+      const t = document.createElement("table");
+      if (Array.isArray(tabelle.kopf) && tabelle.kopf.length) {
+        const tr = document.createElement("tr");
+        for (const k of tabelle.kopf) { const th = document.createElement("th"); th.textContent = k == null ? "" : String(k); tr.appendChild(th); }
+        t.appendChild(tr);
+      }
+      for (const z of tabelle.zeilen) {
+        const tr = document.createElement("tr");
+        z.forEach((c, i) => { const td = document.createElement(i === 0 ? "th" : "td"); td.textContent = c == null ? "" : String(c); tr.appendChild(td); });
+        t.appendChild(tr);
+      }
+      huelle.appendChild(t);
+      el.appendChild(huelle);
+      if (nachTabelle) { const p = document.createElement("div"); p.className = "msg-nach-tabelle"; p.textContent = nachTabelle; el.appendChild(p); }
+    }
 
     // Ein kleines Etikett am Kopf der Nachricht ("Partner"), wie es
     // Trefferlisten an gekennzeichneten Angeboten tragen. Eine der drei

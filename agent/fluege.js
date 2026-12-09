@@ -93,7 +93,7 @@ const Fluege = {
     el.classList.add("da");
 
     this.binden(el, kern);
-    el.querySelector(".vorschlag-zu")?.addEventListener("click", () => this.schliessen(false, "knopf"));
+    el.querySelector(".vorschlag-zu")?.addEventListener("click", () => (this.agentSchliesst ? this.schliessen(true, "agent_kreuz") : this.schliessen(false, "knopf")));
 
     const partnerId = kandidaten.find((k) => k.partner)?.id || null;
     kern?.notieren("flugauswahl_gezeigt", {

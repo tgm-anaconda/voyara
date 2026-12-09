@@ -270,7 +270,7 @@ function seitenVorgaben() {
   return {
     monat: reisemonat(),
     naechte: (typeof Reisedaten !== "undefined" ? Reisedaten.naechte(0) : 0) || null,
-    erwachsene: b.erwachsene, kinder: b.kinder, zimmer: b.zimmer,
+    erwachsene: b.erwachsene, kinder: b.kinder, kinderAlter: b.alter || [], zimmer: b.zimmer,
     zimmerTyp: null,
     typ: state.type,
     zielIds: [...state.ziele],

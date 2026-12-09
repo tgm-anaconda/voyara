@@ -851,7 +851,8 @@ const liesReisende = async (text, felder, urteil = "ja") => {
       const e = WK.engpass(pE);
       pruefe("Engpass nennt die Ausstattung", (e || {}).label, "die Ausstattungswünsche");
       // 70 seit 26.11.2026 (Saisonsperre aus, vorher 47); 71 seit 29.11.2026 (Hotels nehmen fuer vier Personen auch zwei Zimmer)
-      pruefe("Engpass: Zahl unveraendert von der Aufraeumung", (e || {}).haeuser, 71);
+      // 66 seit 09.12.2026: Kinder (5, 8) schliessen "nur fuer Erwachsene" aus (5 Hotels weniger)
+      pruefe("Engpass: Zahl unveraendert von der Aufraeumung", (e || {}).haeuser, 66);
     }
   }
 

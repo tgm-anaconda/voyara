@@ -1167,7 +1167,7 @@ const Kern = {
       if (n.rolle === "schritte") { AgentPanel.schritteZeigen?.(n, { still: true }); continue; }
       if (n.rolle === "sammel") { AgentPanel.sammelZeigen?.(n, { offen: !n.fertig && !!this.lauf.sammelOffen, still: true }); continue; }
       const aktionen = this.aktionenBinden(n.aktionen || []);
-      AgentPanel.say(n.text, n.rolle, { still: true, links: n.links, aktionen, etikett: n.etikett || null });
+      AgentPanel.say(n.text, n.rolle, { still: true, links: n.links, aktionen, etikett: n.etikett || null, tabelle: n.tabelle || null, nachTabelle: n.nachTabelle || null });
     }
     this.auswahlLeisteZeigen();
     this.rahmenEinstellen();
@@ -1476,7 +1476,7 @@ const Kern = {
     if (extra) Object.assign(n, extra);
     if (rolle === "bot" && typeof Waechter !== "undefined") Waechter.satz(this, text);
     this.lauf.verlauf.push(n);
-    AgentPanel.say(text, rolle, { links, aktionen: n.aktionen ? this.aktionenBinden(n.aktionen) : undefined });
+    AgentPanel.say(text, rolle, { links, aktionen: n.aktionen ? this.aktionenBinden(n.aktionen) : undefined, tabelle: n.tabelle || null, nachTabelle: n.nachTabelle || null });
     this.sichern();
   },
 
@@ -2015,6 +2015,7 @@ const Kern = {
        Antworten in der Kasse zuerst das Modell (auswahlKlaeren,
        kernAbsichtBestaetigt); true heisst: der Kern hat nachgefragt. */
     if (this.lauf.flugNachfrage && await this.flugNachfrageAntwort(t, opts)) return;
+    if (this.lauf.verpflegungNachfrage && await this.verpflegungNachfrageAntwort(t, opts)) return;
     if (this.lauf.kasseZusageOffen && await this.kasseZusageAntwort(t, opts)) return;
     if (await this.flugFrageLesen(t, opts)) return;
     if (await this.flugAnzahlLesen(t, opts)) return;   // "Soll ich dir die 3 passendsten heraussuchen?" (06.12.2026 wieder angebunden)
@@ -2027,6 +2028,7 @@ const Kern = {
     await this.ankunftLesen(t, opts);
     if (await this.zimmerAntwort(t, opts)) return;
     if (await this.abschlussAntwort(t, opts)) return;
+    await this.knopfFrageLesen(t, opts);
     this.flugAntwort(t);
     /* Jede neue Nachricht beendet das Anhalten - die Person spricht wieder
        mit dem Agenten. Ohne das liefe ein Zug, der ueber einen Sonderweg
@@ -3287,6 +3289,7 @@ const Kern = {
             const v = fpJetzt.vorschlag;
             this.lauf.chipWirkung = Object.keys(v.wirkung).length ? { ...v.wirkung } : null;
             this.lauf.chipThema = v.thema;
+            this.lauf.chipModell = Object.keys(v.wirkung).join("|");   // getippte Antworten liest das Modell (knopfFrageLesen, 09.12.2026)
             this.lauf.vorschlagOffen = null;
             this.notieren("auswahl_gefragt", { thema: v.thema, knoepfe: Object.keys(v.wirkung) });
             // Die Verpflegungsfrage als Artfrage nur einmal (06.12.2026, siehe fahrplan)
@@ -4151,6 +4154,7 @@ const Kern = {
         const zeile = Werkzeugkasten.logText(call.function.name, args, this.lauf.profil || {});
         if (zeile) this.logZeile(zeile, "schritt");
         const phase = Werkzeugkasten.phaseText(call.function.name, this.lauf.profil || null);
+        if (phase) { try { await this.fensterSchliessen(call.function.name); } catch { /* ohne Fenster */ } }
         if (phase) this.phase(phase);
       }
       let r;
@@ -4664,6 +4668,7 @@ const Kern = {
        wissen, welche gemeint ist - sonst entscheidet wieder die
        Position. */
     const favorit = aufbereitet[0] || null;
+    this.lauf.favoritId = favorit?.id || null;   // fuer den Vergleich (haeuser_vergleichen, 09.12.2026)
     /* Einmal je Vorlage, nicht bei jedem Oeffnen.
        ----------------------------------------------------------------
        `vorschlaegeNochmal` fuehrt durch dieselbe Stelle: Wer das Fenster
@@ -5160,6 +5165,37 @@ const Kern = {
     this.notieren("auswahl_rueckfrage", { art, keys });
     this.sichern();
   },
+  /* Getippte Antworten auf eine Knopffrage des Fahrplans (09.12.2026).
+     ------------------------------------------------------------------
+     Bens vierter Durchlauf: Auf "Sollen wir uns auf Hotels festlegen ...
+     oder erst mal bei beidem bleiben und das spaeter klaeren?" schrieb er
+     "lass uns das spaeter entscheiden" - und bekam die Verpflegungsfrage
+     trotzdem. Auf die Bewertungsfrage schrieb er "alles unter vier halbe
+     waere skandal" und bekam "nicht sicher verstanden". Beide Male galt
+     die Wirkung eines Knopfs nur bei wortgleicher Eingabe; alles andere
+     ging ans Modell, das fuer "bei beidem bleiben" kein Feld hat, oder an
+     ein Wortmuster des Kerns, das "vier halbe" nicht kennt.
+     Jetzt liest das Modell in einer kurzen zweiten Lesung, welcher Knopf
+     gemeint ist (die Knoepfe sind die Moeglichkeiten). Waehlt es einen,
+     wirkt er genau wie ein Klick (chipAntwortLesen). Sonst - "keine" oder
+     keine Lesung - geht die Nachricht den normalen Weg ans Modell. Der
+     Kern entscheidet hier nichts selbst und fragt auch nicht nach. */
+  async knopfFrageLesen(t, opts = {}) {
+    const l = this.lauf;
+    l.chipGewaehlt = null;
+    const w = l.chipWirkung;
+    if (!w || !l.chipModell || Object.keys(w).join("|") !== l.chipModell) return false;
+    const chips = Object.keys(w);
+    const klein = String(t || "").trim().toLowerCase();
+    if (!klein || chips.some((c) => c.trim().toLowerCase() === klein)) return false;
+    const optionen = chips.map((c) => ({ key: c, label: c, sinn: c, chip: c }));
+    const r = await this.auswahlKlaeren(t, opts, "knopf", optionen, null);
+    if (r?.wahl && Object.hasOwn(w, r.wahl)) {
+      l.chipGewaehlt = r.wahl;
+      this.notieren("knopf_vom_modell", { thema: l.chipThema || null, knopf: r.wahl, text: String(t).slice(0, 60) });
+    }
+    return false;
+  },
   /* Eine Absicht, die der Kern erkannt hat, bestaetigt das Modell, bevor
      der Kern handelt (08.12.2026, Stufe 5): "Versicherung raus", "frueher
      fliegen", "buch mir das". Sagt das Modell nicht ja (oder faellt die
@@ -5274,6 +5310,28 @@ const Kern = {
     return false;
   },
 
+  /* Die aufgeschobene Verpflegung beim Buchen (09.12.2026). Knopf gilt
+     sofort, getippt liest das Modell (auswahlKlaeren). Danach stellt
+     buchung_vorbereiten sie sichtbar ueber die Hausseite ein. */
+  async verpflegungNachfrageAntwort(t, opts = {}) {
+    const f = this.lauf.verpflegungNachfrage;
+    this.lauf.verpflegungNachfrage = null;
+    if (!f) return false;
+    const B = typeof BOARD_LABELS !== "undefined" ? BOARD_LABELS : {};
+    const optionen = f.boards.map((k) => ({ key: k, label: B[k] || k, sinn: B[k] || k, chip: B[k] || k }));
+    const r = await this.auswahlKlaeren(t, opts, "verpflegung_nachfrage", optionen, null);
+    if (r?.gefragt) { this.lauf.verpflegungNachfrage = f; return true; }
+    if (r?.wahl) {
+      const p = (this.lauf.profil ||= {});
+      p.verpflegung = r.wahl;
+      p.verpflegungEgal = false;
+      (p.vonPerson ||= {}).verpflegung = true;
+      this.notieren("verpflegung_nachfrage_antwort", { wahl: r.wahl });
+      this.lauf.fortsetzenMit = "buchung_vorbereiten";
+    }
+    return false;
+  },
+
   /* "Soll es ohne Flug bleiben?" (Ben, 08.12.2026) - einmal auf der
      Buchungsseite, wenn vorher "ohne Flug" gesagt wurde. */
   async flugNachfrageAntwort(t, opts = {}) {
@@ -5297,11 +5355,11 @@ const Kern = {
       p.flug = true;
       (p.vonPerson ||= {}).flug = true;
       this.notieren("flug_nachfrage_antwort", { mit: true, flugAb: p.flugAb || null });
-      if (p.flugAb) {
-        try { Flug.set({ mit: true, ab: p.flugAb, klasse: p.flugKlasse || "economy" }); } catch { /* ohne Flugmodul */ }
-        this.lauf.fortsetzenMit = "buchung_vorbereiten";
-      }
-      // Ohne Flughafen fragt der Fahrplan danach (das Modell), dann geht es mit der Buchung weiter
+      /* Den Flug schaltet buchung_vorbereiten sichtbar am Haken der Kasse
+         ein (09.12.2026), nicht still ueber Flug.set. */
+      if (p.flugAb) this.lauf.fortsetzenMit = "buchung_vorbereiten";
+      // Ohne Flughafen fragt der Fahrplan danach (das Modell); steht er, geht es mit der Buchung weiter (Werkzeugkasten.zwang)
+      else this.lauf.flugNachfrageMit = id;
       return false;
     }
     return false;
@@ -6494,7 +6552,9 @@ const Kern = {
     this.lauf.rahmenEinstellen = { y: r.y, vorschlaege: r.vorschlaege, kasse: r.kasse || null };
     if (hier !== r.pfad) {
       this.sichern();
-      location.href = r.pfad;
+      // Von der Hausseite zur Liste ueber den sichtbaren Zurueck-Pfeil (09.12.2026, Ben)
+      if (typeof Werkzeuge !== "undefined" && Werkzeuge.zurueckUeberPfeil && /results\.html/.test(r.pfad)) Werkzeuge.zurueckUeberPfeil(r.pfad);
+      else location.href = r.pfad;
       return true;
     }
     this.rahmenEinstellen();
@@ -6624,6 +6684,38 @@ const Kern = {
     } catch { /* ohne Ansicht nichts zu tun */ }
     if (typeof AgentPanel !== "undefined") AgentPanel.status(text);
     this.notieren?.("phase", { text });
+  },
+
+  /* Fenster sichtbar mit dem X schliessen, bevor der Agent arbeitet
+     (09.12.2026). Ben: "dass dieses Fenster mit den Empfehlungen nicht
+     ueber dem Agenten liegt, sondern dass der Agent dieses Fenster auch
+     schliessen kann ... auch wenn der Agent ins FAQ geht, waehrend dieses
+     Flugfenster offen ist ... mit dem X oben einfach schliesst." Bisher
+     ging die Vorschlagsansicht still und verzoegert zu (phase), das
+     Flugfenster blieb offen. Das Flugfenster bleibt nur fuer die Arbeit
+     an der Buchung selbst offen; buchung_vorbereiten oeffnet es bei
+     Bedarf wieder. */
+  FLUGFENSTER_BLEIBT: ["haus_details", "buchung_vorbereiten", "formular_ausfuellen", "buchung_abschliessen", "kasse_aendern", "stand_merken", "freigabe_aendern"],
+  async fensterSchliessen(werkzeug) {
+    if (typeof document === "undefined" || typeof Zeiger === "undefined") return;
+    const geradeErst = typeof Vorschlaege !== "undefined" && Vorschlaege.geoeffnet && this._zugBeginn && Vorschlaege.geoeffnet >= this._zugBeginn;
+    const v = typeof Vorschlaege !== "undefined" && Vorschlaege.offen && !geradeErst ? document.querySelector("#vorschlagSchirm .vorschlag-zu") : null;
+    if (v) {
+      this.notieren("vorschlagsansicht_zu", { grund: "agent_kreuz", vor: werkzeug,
+        sekunden: Vorschlaege.geoeffnet ? Math.round((Date.now() - Vorschlaege.geoeffnet) / 1000) : null, gewaehlt: false });
+      Vorschlaege.agentSchliesst = true;
+      try { await Zeiger.klicke(v, { hinweis: "schließt die Vorschläge" }); } finally { Vorschlaege.agentSchliesst = false; }
+      if (Vorschlaege.offen) { Vorschlaege.schliessen(true, "agent_arbeitet"); Vorschlaege.offen = false; }
+      await Zeiger.warte(250);
+    }
+    const f = typeof Fluege !== "undefined" && Fluege.offen && !this.FLUGFENSTER_BLEIBT.includes(werkzeug) ? document.querySelector("#flugSchirm .vorschlag-zu") : null;
+    if (f) {
+      this.notieren("flugauswahl_zu", { grund: "agent_kreuz", vor: werkzeug, gewaehlt: false });
+      Fluege.agentSchliesst = true;
+      try { await Zeiger.klicke(f, { hinweis: "schließt die Flugauswahl" }); } finally { Fluege.agentSchliesst = false; }
+      if (Fluege.offen) Fluege.schliessen(true, "agent_arbeitet");
+      await Zeiger.warte(250);
+    }
   },
 
   sperreAn() {

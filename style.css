@@ -411,6 +411,13 @@ img, svg { max-width: 100%; }
 .msg-aktion:focus-visible { outline: 2px solid var(--brand-500); outline-offset: 2px; }
 
 .msg-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+/* Tabelle in einer Nachricht des Agenten (09.12.2026) */
+.msg-tabelle { margin-top: 8px; overflow-x: auto; }
+.msg-tabelle table { border-collapse: collapse; font-size: 12px; width: 100%; }
+.msg-tabelle th, .msg-tabelle td { text-align: left; padding: 3px 6px; border-top: 1px solid rgba(0,0,0,.08); vertical-align: top; }
+.msg-tabelle tr:first-child th, .msg-tabelle tr:first-child td { border-top: 0; }
+.msg-tabelle th { font-weight: 600; white-space: nowrap; color: #555; }
+.msg-nach-tabelle { margin-top: 8px; }
 .msg-link {
   display: inline-flex; align-items: center; gap: 5px;
   background: rgba(255,255,255,.10); border: 1px solid rgba(255,255,255,.20);

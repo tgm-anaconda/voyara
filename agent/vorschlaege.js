@@ -71,7 +71,8 @@ const Vorschlaege = {
        die Ansicht passt wieder auf einen Bildschirm. */
     requestAnimationFrame(() => el.classList.add("da"));
 
-    el.querySelector(".vorschlag-zu").addEventListener("click", () => this.schliessen(false, "kreuz"));
+    // Schliesst der Agent selbst ueber das X (09.12.2026), zaehlt das nicht als Handlung der Person
+    el.querySelector(".vorschlag-zu").addEventListener("click", () => (this.agentSchliesst ? this.schliessen(true, "agent_kreuz") : this.schliessen(false, "kreuz")));
     el.querySelector("[data-selbst]").addEventListener("click", () => this.schliessen(false, "liste"));
     el.addEventListener("click", (e) => { if (e.target === el) this.schliessen(false, "daneben"); });
     el.querySelectorAll("[data-haus]").forEach((k) => k.addEventListener("click", () => this.waehlen(k.dataset.haus)));

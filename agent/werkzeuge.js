@@ -1240,7 +1240,53 @@ const Werkzeuge = {
      erwaehnen) und laedt notfalls nach. Das dauert sechs bis zehn
      Sekunden. Die Bilanz zieht er weiter aus den Daten und nicht aus
      dem DOM - gelesen wird trotzdem, und zwar sichtbar. */
-  async bewertungenLesen(id, { aspekt = "", anzahl = 4, zielSek = 3 } = {}) {
+  /* Gezielt statt durchscrollen (09.12.2026). Ben: "dass er nicht durch die
+     Bewertungen durchscrollt, sondern dass er bewusst auf die Seite geht und
+     dann auf 2 Bewertungen geht, wo bewusst was zu den Punkten steht, die man
+     gesagt hat ... dass man da dann auch Zeit hat, das kurz mitzulesen."
+     Fuer die Stichprobe zu einem Wunsch: zum Bewertungskasten, zwei
+     Bewertungen, die den Wunsch nennen, je einige Sekunden markiert. Keine
+     Bewertung, die in dieser Sitzung schon markiert war (ausschluss). */
+  // Was in dieser Sitzung schon markiert war (Kern.lauf.markiert), und das Merken danach
+  schonMarkiert() { return typeof Kern !== "undefined" && Array.isArray(Kern.lauf?.markiert) ? Kern.lauf.markiert : []; },
+  markiertMerken(texte) {
+    if (typeof Kern === "undefined" || !Kern.lauf) return;
+    Kern.lauf.markiert = [...new Set([...(Kern.lauf.markiert || []), ...texte.filter(Boolean)])].slice(-200);
+  },
+
+  async bewertungenGezielt(id, { aspekt = "", anzahl = 2, dauer = 3500, ausschluss = [] } = {}) {
+    const panel = this.finde("#reviewPanel");
+    if (!panel || !aspekt) return { ok: false, text: "Kein Bewertungskasten.", daten: { gelesen: [] } };
+    const kopf = this.finde(".review-summary", panel);
+    if (kopf) await Zeiger.lies(kopf, { dauer: 700, hinweis: `Bewertungen zu ${aspekt}` });
+    const suche = String(aspekt).toLowerCase();
+    const schon = new Set([...(ausschluss || []), ...this.schonMarkiert()]);
+    const textVon = (el) => el.querySelector("p")?.textContent?.trim() || "";
+    const nenntLob = (el) => [...el.querySelectorAll(".aspekt-marker .marker.plus")].some((m) => m.textContent.toLowerCase().includes(suche));
+    const nennt = (el) => [...el.querySelectorAll(".aspekt-marker .marker")].some((m) => m.textContent.toLowerCase().includes(suche));
+    const kandidaten = () => [...panel.querySelectorAll(".review-item")].filter((el) => nennt(el) && !schon.has(textVon(el)));
+    let liste = kandidaten();
+    // Zu wenige auf der ersten Seite: einmal sichtbar "Weitere laden", wie ein Mensch
+    const mehr = this.finde("#mehrReviews", panel);
+    if (liste.length < anzahl && mehr) {
+      await Zeiger.klicke(mehr, { hinweis: "lädt weitere Bewertungen" });
+      await Zeiger.warte(450);
+      liste = kandidaten();
+    }
+    const gewaehlt = [...liste.filter(nenntLob), ...liste.filter((el) => !nenntLob(el))].slice(0, anzahl);
+    const reihe = liste.filter((el) => gewaehlt.includes(el));
+    const gelesen = [];
+    for (const [i, el] of reihe.entries()) {
+      if (Zeiger.abbruch) break;
+      el.classList.add("agent-gelesen");
+      await Zeiger.lies(el, { dauer, hinweis: `Bewertung ${i + 1} von ${reihe.length} zu ${aspekt}` });
+      gelesen.push({ autor: el.querySelector(".review-who strong")?.textContent?.trim() || "", titel: el.querySelector("h4")?.textContent?.trim() || "", text: textVon(el) });
+    }
+    this.markiertMerken(gelesen.map((g) => g.text));
+    return { ok: true, text: `${gelesen.length} Bewertungen zu ${aspekt} gelesen.`, daten: { gelesen } };
+  },
+
+  async bewertungenLesen(id, { aspekt = "", anzahl = 4, zielSek = 3, ausschluss = [] } = {}) {
     const item = typeof getItemById === "function" ? getItemById(id) : null;
     if (!item) return { ok: false, text: `${id} kenne ich nicht.` };
     if (typeof aspektKurzfassung !== "function") return this.fehlt("Die Bewertungsauswertung");
@@ -1337,12 +1383,14 @@ const Werkzeuge = {
       const baender = wieViele === 1 ? [0.5]
         : Array.from({ length: wieViele }, (_, i) => 0.28 + (0.62 * i) / (wieViele - 1));
       const gewaehlt = [];
+      // Keine Bewertung zweimal markieren, auch nicht bei einem anderen Haus (09.12.2026, Ben)
+      const schonMarkiert = new Set([...(ausschluss || []), ...this.schonMarkiert()]);
       const fenster = Math.max(2, Math.round(liste.length * 0.08));
       const suchen = (mitte, pred) => {
         for (let d = 0; d <= fenster; d++) {
           for (const j of [mitte - d, mitte + d]) {
             const el = liste[j];
-            if (el && !gewaehlt.includes(el) && (!pred || pred(el))) return el;
+            if (el && !gewaehlt.includes(el) && !schonMarkiert.has(el.querySelector("p")?.textContent?.trim() || "") && (!pred || pred(el))) return el;
           }
         }
         return null;
@@ -1386,6 +1434,7 @@ const Werkzeuge = {
         }
         await Zeiger.lies(el, { dauer: 480, hinweis: `Bewertung ${nummer} von ${reihenfolge.length}${autor ? `: ${autor}` : ""}` });
         gelesen.push({ autor, note, titel, text, aspekte });
+        this.markiertMerken([text]);
       };
 
       /* Dieselbe Bewegung wie in der Trefferliste - eine Funktion, zwei
@@ -1712,6 +1761,23 @@ const Werkzeuge = {
 
   // Zurueck aus einer Detailseite in die Trefferliste. Wird gebraucht, wenn
   // jemand nach dem Ansehen eines Vorschlags doch einen anderen will.
+  /* Zurueck zu einer bestimmten Listenadresse ueber den sichtbaren Pfeil
+     (09.12.2026). Ben: Der Agent soll nicht "automatisch springen", sondern
+     wie ein Mensch den Zurueck-Pfeil nehmen. Der Pfeil bekommt die
+     gemerkte Adresse (mit Zeitraum, Reisenden, Filtern), dann wird er
+     geklickt. Ohne Pfeil (andere Seite) bleibt der direkte Weg. */
+  async zurueckUeberPfeil(ziel) {
+    const knopf = typeof document !== "undefined" ? this.finde("#zurueckZurListe") : null;
+    if (knopf && ziel && /results\.html/.test(String(ziel))) {
+      knopf.setAttribute("href", ziel);
+      await Zeiger.klicke(knopf, { hinweis: "zurück zur Liste" });
+      return { ok: true, text: "Zurück zur Trefferliste.", daten: { navigiert: true, pfeil: true } };
+    }
+    await Zeiger.warte(250);
+    location.href = ziel;
+    return { ok: true, text: "Zurück zur Trefferliste.", daten: { navigiert: true, pfeil: false } };
+  },
+
   async zurueckZurListe() {
     // Zuerst der Zurueck-Pfeil (seit 20.11.2026), dann die Brotkrumen -
     // beide fuehren zur gemerkten Suche. Nicht der Reiter im Kopf: der
@@ -1988,36 +2054,62 @@ const Werkzeuge = {
      bringen." Der Agent geht die Zusammenfassung sichtbar durch und
      vergleicht sie mit dem, was im Gespraech feststeht. Geprueft wird nur,
      was dort wirklich feststeht - ein offener Punkt gilt nicht als Fehler. */
-  async buchungPruefen(soll = {}) {
+  /* Die Pruefung vor dem Abschluss, Punkt fuer Punkt (09.12.2026).
+     ------------------------------------------------------------------
+     Ben: "Die Pruefung der Buchung war viel zu gering ausgefallen. Das
+     haette er wesentlich langsamer und kontrollierter machen sollen und
+     wirklich jeden einzelnen Punkt durchgehen." Jetzt wird jede Angabe
+     auf der Seite markiert und eine Weile stehen gelassen; `melden`
+     bekommt jeden Punkt sofort (fuer die Zeile im Chat), nicht erst am
+     Ende. Geprueft wird auch die Ankunftszeit gegen den Flug (Bens Lauf:
+     Landung 08:27, im Formular "nach 22:00"). */
+  async buchungPruefen(soll = {}, { melden = null, dauer = 1300 } = {}) {
     const block = this.finde("#checkoutMain");
     if (!block) return { ok: false, text: "Die Zusammenfassung ist nicht offen.", daten: { punkte: [] } };
     const bloecke = [...block.querySelectorAll(".review-block")];
     const kopf = bloecke[0];
     const text = (kopf?.textContent || "").replace(/\s+/g, " ");
+    const kv = (b, re) => [...(b?.querySelectorAll(".kv") || [])].find((k) => re.test(k.querySelector("span")?.textContent || ""));
+    const wert = (k) => (k?.querySelector("strong")?.textContent || "").trim();
     const punkte = [];
-    const pruefe = (name, ok, ist) => punkte.push({ name, ok: !!ok, ist: ist || null });
-    if (kopf) await Zeiger.lies(kopf.querySelector("h3") || kopf, { dauer: 450, hinweis: "prüft Haus und Zeitraum" });
-    if (soll.haus) pruefe("Unterkunft", text.includes(soll.haus), kopf?.querySelector("h3")?.textContent.trim());
+    const pruefe = async (name, ok, ist, el, hinweis) => {
+      if (el) await Zeiger.lies(el, { dauer, hinweis: hinweis || `prüft ${name}` });
+      const pk = { name, ok: !!ok, ist: ist || null };
+      punkte.push(pk);
+      if (melden) { try { await melden(pk); } catch { /* nur Anzeige */ } }
+    };
+    const unterzeile = kopf?.querySelector("p");
+    if (soll.haus) await pruefe("Unterkunft", text.includes(soll.haus), [kopf?.querySelector("h3")?.textContent.trim(), soll.zimmer].filter(Boolean).join(", "), kopf?.querySelector("h3") || kopf, "prüft die Unterkunft");
     if (soll.von && soll.bis && typeof Reisedaten !== "undefined") {
       const r = Reisedaten.roh();
-      pruefe("Zeitraum", r.von === soll.von && r.bis === soll.bis, `${r.von} bis ${r.bis}`);
+      await pruefe("Zeitraum", r.von === soll.von && r.bis === soll.bis, Reisedaten.text?.() || `${r.von} bis ${r.bis}`, unterzeile, "prüft den Zeitraum");
     }
-    if (soll.zimmer) pruefe("Zimmer", text.includes(soll.zimmer), null);
-    if (soll.verpflegung) pruefe("Verpflegung", text.includes(soll.verpflegung), null);
+    if (soll.zimmer && !punkte.some((x) => x.name === "Unterkunft")) await pruefe("Zimmer", text.includes(soll.zimmer), soll.zimmer, unterzeile);
+    if (soll.verpflegung) await pruefe("Verpflegung", text.includes(soll.verpflegung), soll.verpflegung, unterzeile, "prüft die Verpflegung");
     const reisendeBlock = bloecke.find((b) => /Reisende/.test(b.querySelector("h3")?.textContent || ""));
     if (reisendeBlock) {
-      await Zeiger.lies(reisendeBlock, { dauer: 450, hinweis: "prüft die Reisenden" });
       const zeilen = [...reisendeBlock.querySelectorAll(".kv")];
-      if (soll.personen) pruefe("Reisende", zeilen.length === soll.personen, String(zeilen.length));
-      pruefe("Namen", zeilen.length && zeilen.every((z) => (z.querySelector("strong")?.textContent || "-").trim() !== "-"), null);
+      const kinder = zeilen.filter((z) => /Kind/.test(z.querySelector("span")?.textContent || "")).length;
+      const ist = `${zeilen.length - kinder} ${zeilen.length - kinder === 1 ? "Erwachsener" : "Erwachsene"}${kinder ? `, ${kinder} ${kinder === 1 ? "Kind" : "Kinder"}` : ""}`;
+      if (soll.personen) await pruefe("Reisende", zeilen.length === soll.personen, ist, reisendeBlock, "prüft die Reisenden");
+      await pruefe("Namen", zeilen.length && zeilen.every((z) => (z.querySelector("strong")?.textContent || "-").trim() !== "-"), zeilen.map((z) => wert(z)).join(", "), zeilen[0] || reisendeBlock, "prüft die Namen");
     }
     if (soll.flug && typeof Flug !== "undefined") {
       const f = Flug.get() || {};
-      pruefe("Flug", !!f.flugId, f.flugId || null);
-      if (soll.flugKlasse) pruefe("Flugklasse", (f.klasse || "economy") === soll.flugKlasse, f.klasse || "economy");
+      const v = typeof FLIGHTS !== "undefined" && f.flugId ? FLIGHTS.find((x) => x.id === f.flugId) : null;
+      const klasse = { economy: "Economy", premium: "Premium Economy", business: "Business" }[f.klasse || "economy"] || f.klasse;
+      const ist = v ? `${v.airline}, ${v.depart} bis ${v.arrive}, ${klasse}` : null;
+      await pruefe("Flug", !!f.flugId && (!soll.flugKlasse || (f.klasse || "economy") === soll.flugKlasse), ist, kv(kopf, /^Flug/) || kopf, "prüft den Flug");
     }
-    const preis = [...(kopf?.querySelectorAll(".kv") || [])].find((k) => /Gesamtpreis/.test(k.textContent));
-    if (preis) await Zeiger.lies(preis, { dauer: 450, hinweis: "prüft den Gesamtpreis" });
+    const kontakt = bloecke.find((b) => /Kontakt/.test(b.querySelector("h3")?.textContent || ""));
+    if (kontakt) {
+      const mail = kv(kontakt, /E-Mail/);
+      await pruefe("E-Mail", wert(mail) && wert(mail) !== "-", wert(mail), mail, "prüft die E-Mail");
+      const an = kv(kontakt, /Ankunft/);
+      if (an) await pruefe("Ankunft", !soll.ankunft || wert(an) === soll.ankunft, `${wert(an)}${soll.ankunftGrund ? ` (${soll.ankunftGrund})` : ""}`, an, "prüft die Ankunftszeit");
+    }
+    const preis = kv(kopf, /Gesamtpreis/);
+    if (preis) await pruefe("Gesamtpreis", true, wert(preis), preis, "prüft den Gesamtpreis");
     const falsch = punkte.filter((x) => !x.ok);
     return { ok: !falsch.length, text: falsch.length ? `Passt nicht: ${falsch.map((x) => x.name).join(", ")}` : "Alles passt.", daten: { punkte } };
   },

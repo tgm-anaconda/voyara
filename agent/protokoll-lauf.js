@@ -153,7 +153,7 @@ async (page) => {
     !/Hinweis zur Studie an/.test(e.chat) || "Agent bittet noch um den Haken",
     /Deine Kontaktdaten sind aus deinem Profil schon eingetragen\. Soll ich die Buchung abschließen\?/.test(e.chat) || "nicht gefragt, ob abgeschlossen werden soll",
     /Alles ist eingetragen\. Möchtest du selbst noch einmal alles prüfen, oder soll ich die Angaben für dich prüfen\?/.test(e.chat) || "Abschlussfrage ohne Pruefangebot",
-    /Ich gehe die Angaben einmal durch: Unterkunft .*Gesamtpreis .*Alles passt/.test(e.chat) || "vor dem Abschluss nicht sichtbar geprueft",
+    /Ich gehe die Angaben Punkt für Punkt durch[\s\S]*Unterkunft[\s\S]*Gesamtpreis[\s\S]*Alles passt/.test(e.chat) || "vor dem Abschluss nicht sichtbar geprueft",
     e.ereignisse.includes("gebucht") || "nicht gebucht",
   ];
   const BEN0612C_PRUEF = (e) => [
