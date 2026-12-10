@@ -3443,20 +3443,19 @@ const liesReisende = async (text, felder, urteil = "ja") => {
       }
       return null;
     });
-    /* Seit dem 22.11.2026 (Variante A) gilt das Budget nur fuer die
-       Unterkunft: Das knappe Haus bleibt also auch mit dem teuersten Flug
-       drin, und Agent wie Seite rechnen ohne Flug. Gegenprobe gegen
-       _backup/gp-flugfilter: dort faellt es heraus. */
-    pruefe("A-Trennung: Budget nur fuer die Unterkunft - das knappe Haus bleibt, Vorgaben ohne Flug",
+    /* Seit dem 09.12.2026 (Ben, sechster Lauf: Budget A) gilt das Budget
+       fuer Unterkunft UND Flug: Ist der Flug geklaert, rechnen Agent und
+       Seite ihn mit, und ein Haus, dessen Unterkunft allein noch passt,
+       faellt mit Flug heraus. (22.11.-09.12.: nur die Unterkunft.) */
+    pruefe("A-Gesamt: Budget fuer Unterkunft und Flug - Vorgaben mit Flug, knappes Haus faellt heraus",
       versuch(() => {
-        if (!kandidat || !WK.budgetMitFlugPuffer) return "fehlt";
+        if (!kandidat) return "fehlt";
         const v = WK.vorgaben(pB);
-        const andere = H.filter((x) => x.id !== kandidat.h.id && x.ziel === "mallorca")
-          .map((x) => ({ x, r: AW.reisepreis(x, v) })).filter((o) => o.r)
-          .sort((a, b) => a.r.unterkunft - b.r.unterkunft)[0].x;
-        const knapp = WK.budgetMitFlugPuffer([kandidat.h, andere], { ...pB, budgetGesamt: kandidat.billig }).map((h) => h.id).includes(kandidat.h.id);
-        return [knapp, v.flug, AW.reisepreis(kandidat.h, v).gesamt === AW.reisepreis(kandidat.h, v).unterkunft];
-      }), [true, false, true]);
+        const r = AW.reisepreis(kandidat.h, v);
+        return [v.flug, r.gesamt > r.unterkunft, AW.pruefe(kandidat.h, { ...v, budgetGesamt: r.unterkunft + 1 })];
+      }), [true, true, "gesamt"]);
+    pruefe("A-Gesamt: ohne geklaerten Flughafen zaehlt der Flug noch nicht (wie die Maske)",
+      versuch(() => WK.vorgaben({ ...pB, flugAb: null }).flug), false);
     pruefe("Block C: ohne Flug oder ohne Budget bleibt die Liste unveraendert",
       versuch(() => {
         const l = H.slice(0, 20);
@@ -3634,7 +3633,8 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     const bw = versuch(() => WK.budgetWarnung(ben, {}));
     console.log("   Budgetwarnung bei Bens Stand:", bw?.satz || bw);
     pruefe("Budget 1.200 EUR mit 1 Hotel: Rueckfrage kommt", !!(bw && bw.satz), true);
-    pruefe("... mit Betrag ueber 1.200 EUR und dem Wort 'Unterkunft'", bw?.satz ? [bw.empfohlen > 1200, /für die Unterkunft/.test(bw.satz), /ganze Reise/.test(bw.satz)] : bw, [true, true, false]);
+    // Seit 09.12.2026 (Budget A): mit Flug "fuer Unterkunft und Flug"
+    pruefe("... mit Betrag ueber 1.200 EUR und 'Unterkunft und Flug'", bw?.satz ? [bw.empfohlen > 1200, /für Unterkunft und Flug/.test(bw.satz), /ganze Reise/.test(bw.satz)] : bw, [true, true, false]);
     pruefe("... der Chip setzt genau den empfohlenen Betrag", bw?.wirkung?.[bw.chips?.[0]]?.budgetGesamt, bw?.empfohlen);
     pruefe("... mit dem Betrag bleibt mindestens ein Viertel", versuch(() => {
       const ohne = { ...ben }; delete ohne.budgetGesamt;
@@ -3651,7 +3651,7 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     console.log("   Engstelle bei Bens Stand:", ef?.satz || ef);
     pruefe("Engstelle: kein 'Ohne Budget'", ef && ef.chips ? ef.chips.some((c) => /ohne budget/i.test(c)) : ef, false);
     pruefe("Engstelle: der gerechnete Betrag steht zur Wahl", ef && ef.chips ? ef.chips.some((c) => c.includes(`${(bw?.empfohlen || 0).toLocaleString("de-DE")} €`)) : ef, true);
-    pruefe("Quittung Budget mit Flug: 'fuer die Unterkunft', nicht 'insgesamt'", versuch(() => WK.FELDWORT.budgetGesamt.wort(ben)), "höchstens 1200 € für die Unterkunft");
+    pruefe("Quittung Budget mit Flug: 'fuer Unterkunft und Flug' (Budget A, 09.12.2026)", versuch(() => WK.FELDWORT.budgetGesamt.wort(ben)), "höchstens 1200 € für Unterkunft und Flug");
     pruefe("Budget steht im Filterschluessel", versuch(() => WK.filterSchluessel(ben) !== WK.filterSchluessel({ ...ben, budgetGesamt: 1500 })), true);
     // Fahrplan: nach "Nur Hotels" wird gesucht
     const nachSuche = (p) => ({ gesuchtMit: WK.eckdatenSchluessel(p), gefiltertMit: WK.filterSchluessel(p), lageFuer: WK.eckdatenSchluessel(p) });
@@ -3683,7 +3683,7 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     const vorSuche = zahlSaetze({ ...nachSuche({ ...nurHotels, verpflegung: null }) });
     pruefe("Budget mitten in der Beratung: keine Zahl vor der Suche", vorSuche.saetze.filter((x) => /^Mit 2\.500 €/.test(x)).length, 0);
     const danach = versuch(() => { const k = vorSuche.kern; k.lauf.profil.budgetGesamt = 2500; (k.lauf.profil.vonPerson ||= {}).budgetGesamt = true;
-      const gesagt = WK.preisZahlSagen(k, k.lauf.profil); return [gesagt, vorSuche.saetze.some((x) => /^Mit 2\.500 € für die Unterkunft bleiben (nur )?\d+ Hotels\./.test(x))]; });
+      const gesagt = WK.preisZahlSagen(k, k.lauf.profil); return [gesagt, vorSuche.saetze.some((x) => /^Mit 2\.500 € für Unterkunft und Flug bleiben (nur )?\d+ Hotels\./.test(x))]; });
     pruefe("... und nach der Suche sagt der Kern sie", danach, [true, true]);
     pruefe("Beides offen gelassen: keine zweite Hotel-Frage, normale Beratung",
       versuch(() => WK.fahrplan({ ...beides }, { ...lBeides, artGefragt: { verpflegung: true }, gefiltertMit: WK.filterSchluessel(beides) }).phase), "beratung");
@@ -4031,8 +4031,8 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     pruefe("Drehbuch: Antwort auf die Art in derselben Runde ersetzt die Annahme (Suche nicht gesperrt)", [a1.kern.lauf.annahmeFrisch ?? null, !!(a1.kern.lauf.uebersprungen || {}).art], [null, false]);
     const a2 = await spiel("meine freundin ist 17", { kinder: 1, kinderAlter: [17] }, { erwachsene: 2, kinder: 0, personen: 2 }, { gefragt: "art" });
     pruefe("Drehbuch: Erwachsener -> Kind wird angesagt", (WK.annahmeSaetze(a2.kern.lauf, a2.p).find((x) => /rechne ich mit/.test(x)) || "kein Satz"), "Dann rechne ich mit 1 Erwachsenem und 1 Kind (17 Jahre).");
-    pruefe("Drehbuch: Budgetfrage mit Flug nennt die Unterkunft, nicht 'mit Flug'",
-      /Wie viel möchtest du für die Unterkunft höchstens ausgeben/.test(fs.readFileSync(alt && fs.existsSync(quelle + "werkzeugkasten.js") ? quelle + "werkzeugkasten.js" : B + "agent/werkzeugkasten.js", "utf8")), true);
+    pruefe("Drehbuch: Budgetfrage mit Flug nennt Unterkunft und Flug zusammen (Budget A, 09.12.2026)",
+      /Wie viel möchtest du für Unterkunft und Flug zusammen höchstens ausgeben/.test(fs.readFileSync(alt && fs.existsSync(quelle + "werkzeugkasten.js") ? quelle + "werkzeugkasten.js" : B + "agent/werkzeugkasten.js", "utf8")), true);
   }
   // Nachfragen statt still verwerfen (22.11.2026). Gegenprobe: --alt=_backup/gp-bestaetigen
   {

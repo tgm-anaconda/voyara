@@ -47,7 +47,7 @@ const Absicherung = {
       (je[e.feld] ||= { feld: e.feld, label: z.label, werte: [] }).werte.push(e.wert);
     }
     const h = lauf.herkunft || {};
-    const LANG = { Wer: () => this.reisendeText(p), Bis: () => `bis ${p.maxPreis} € pro Nacht`, Budget: () => `${p.budgetGesamt} € für die Unterkunft`,
+    const LANG = { Wer: () => this.reisendeText(p), Bis: () => `bis ${p.maxPreis} € pro Nacht`, Budget: () => `${p.budgetGesamt} € ${p.flug ? "für Unterkunft und Flug" : "gesamt"}`,
       /* Flug: dieselbe Zeile wie im Gedaechtnis (G18, 09.12.2026) - vorher
          ein eigener Text ohne Klasse ("ab Frankfurt"). */
       Flug: () => (p.flug ? (roh.find((e) => e.feld === "Flug")?.wert || "ja") : "ohne Flug"), Anreise: () => this.tagText(p) };

@@ -1296,7 +1296,18 @@ const Werkzeuge = {
     const textVon = (el) => el.querySelector("p")?.textContent?.trim() || "";
     const nenntLob = (el) => [...el.querySelectorAll(".aspekt-marker .marker.plus")].some((m) => m.textContent.toLowerCase().includes(suche));
     const nennt = (el) => [...el.querySelectorAll(".aspekt-marker .marker")].some((m) => m.textContent.toLowerCase().includes(suche));
-    const kandidaten = () => [...panel.querySelectorAll(".review-item")].filter((el) => nennt(el) && !schon.has(textVon(el)));
+    /* Kein Satz zweimal (09.12.2026, Ben, sechster Lauf: "Die Kommentare
+       duerfen sich nicht doppeln"). Verglichene Haeuser hatten oft
+       denselben Satz in verschiedenen Bewertungen - der Agent zitierte ihn
+       dann zweimal. Bevorzugt wird ein Kommentar, dessen Saetze er in
+       diesem Gespraech noch nicht gelesen hat (auch bei anderen Haeusern);
+       gibt es keinen, gilt die normale Wahl. */
+    const saetze = (t) => String(t || "").split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter((x) => x.length >= 25);
+    const gelesenAlle = Object.values((typeof Kern !== "undefined" && Kern.lauf?.gelesenZitate) || {}).flat().map((z) => z?.text || "");
+    const schonSatz = new Set([...schon, ...gelesenAlle].flatMap(saetze));
+    const neuIst = (el) => !saetze(textVon(el)).some((x) => schonSatz.has(x));
+    const kandidatenAlle = () => [...panel.querySelectorAll(".review-item")].filter((el) => nennt(el) && !schon.has(textVon(el)));
+    const kandidaten = () => { const alle = kandidatenAlle(); const neu = alle.filter(neuIst); return neu.length ? neu : alle; };
     let liste = kandidaten();
     // Zu wenige auf der ersten Seite: einmal sichtbar "Weitere laden", wie ein Mensch
     const mehr = this.finde("#mehrReviews", panel);

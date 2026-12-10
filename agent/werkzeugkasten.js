@@ -297,7 +297,7 @@ const Werkzeugkasten = {
           typ: { type: "string", enum: ["hotel", "apartment"], description: "Hotel oder Ferienwohnung. Wer selbst kochen, grillen oder sich selbst versorgen will, meint eine Ferienwohnung (apartment) - auch ohne das Wort; Kueche ist dann kein Wunsch, sondern die Art (Regelprobe 09.12.2026)." },
           zimmer: zahl("Zahl der Zimmer (Hotel)"),
           maxPreis: zahl("Hoechstpreis pro Nacht in Euro, fuer alle zusammen. Ob der Betrag pro Person, fuer alle oder fuer die ganze Reise gilt, klaert der Kern selbst mit einer Rueckfrage - rechne nicht um."),
-          budgetGesamt: zahl("Budget fuer die ganze Reise in Euro (seit dem 22.11.2026 nur die Unterkunft - der Flug kommt in der Kasse dazu)"),
+          budgetGesamt: zahl("Budget fuer die ganze Reise in Euro (seit dem 09.12.2026 Unterkunft und Flug zusammen)"),
           maxStrandMeter: zahl("Hoechstens so viele Meter zum Strand"),
           mindestbewertung: { type: "number", description: "Mindest-Gaestenote, z.B. 4.5 (nur wenn die Person das sagt)" },
           mindestSterne: zahl("Mindestens so viele Hotelsterne (nur wenn die Person das sagt)"),
@@ -9350,8 +9350,9 @@ const Werkzeugkasten = {
       }
       const k = aufenthaltKosten(item, monat, probe, naechte);
       const personen = Math.max(1, (p.erwachsene || 0) + (p.kinder || 0));
-      // Nur die Unterkunft (22.11.2026, Variante A); der Flug kommt in der Kasse dazu
-      const flug = null;
+      // Mit Flug, sobald er geklaert ist (09.12.2026, Budget A: Unterkunft und Flug)
+      const flugTeil = Werkzeugkasten.flugImBudget(p) ? (Werkzeugkasten.reisepreis(item, { ...p, monat: monat || p.monat, naechte })?.flug || 0) : 0;
+      const flug = flugTeil ? { gesamt: flugTeil } : null;
       const gesamt = k.gesamt + (flug ? flug.gesamt : 0);
       const vorher = p.monat && p.monat !== monat ? aufenthaltKosten(item, p.monat, p, p.naechte || 7).gesamt + (flug ? flug.gesamt : 0) : null;
       const euro = (n) => `${Math.round(n).toLocaleString("de-DE")} €`;
@@ -10582,8 +10583,8 @@ const Werkzeugkasten = {
          stehen fest; dafuer braucht es kein Modell. */
       if (!kern.darf("buchen")) {
         const p0 = kern.lauf.profil || {};
-        // Das Budget gilt fuer die Unterkunft - nie mit dem Flug vergleichen (06.12.2026: 15.309 € mit Flug gegen 4.500 €)
-        const zahl = Number(String(z?.unterkunft || z?.gesamt || "").replace(/[^\d]/g, "")) || null;
+        // Das Budget gilt fuer Unterkunft und Flug (09.12.2026, Ben: Variante A) - verglichen wird die Summe der Kasse
+        const zahl = Number(String(z?.gesamt || z?.unterkunft || "").replace(/[^\d]/g, "")) || null;
         const ueber = p0.budgetGesamt && zahl && zahl > p0.budgetGesamt;
         /* Die Daten kommen aus dem Profil (Ben, 06.12.2026: "Ich habe deine
            Accountdaten aus deinem Profil uebernommen"). Die Kasse belegt sie
@@ -10594,7 +10595,7 @@ const Werkzeugkasten = {
            (buchung_abschliessen). Die Budgetwarnung bleibt: Sie ist eine
            Pflichtangabe, keine Zusammenfassung. */
         const teile = [
-          ueber ? `Die Unterkunft liegt über deinem Budget von ${Politik.euro(p0.budgetGesamt)}.` : null,
+          ueber ? `Die Reise liegt über deinem Budget von ${Politik.euro(p0.budgetGesamt)}.` : null,
           Werkzeugkasten.ABSCHLUSS_FRAGE,
         ].filter(Boolean);
         kern.sagenUndMerken(teile.join(" "));
@@ -11128,11 +11129,11 @@ const Werkzeugkasten = {
         // Einzeln mit Artikel ("der Flug"), zu zweit ohne - sonst stuende
         // da "Da sind der Flug und Halbpension drin".
         let zusatz = "";
-        /* Seit dem 22.11.2026 (Variante A) gilt die Grenze nur fuer die
-           Unterkunft - der Flug kommt in der Kasse dazu, und das sagt der
-           Satz, damit niemand den Flug mit einrechnet. */
-        if (p?.flug && v) zusatz = ` Gemeint ist die Unterkunft mit ${v}; den Flug schauen wir uns danach extra an.`;
-        else if (p?.flug) zusatz = " Gemeint ist die Unterkunft; den Flug schauen wir uns danach extra an.";
+        /* Seit dem 09.12.2026 (Ben, Budget A) gilt die Grenze fuer
+           Unterkunft und Flug zusammen - das sagt der Satz, damit niemand
+           den Flug extra rechnet. (22.11.-09.12.: nur die Unterkunft.) */
+        if (p?.flug && v) zusatz = ` Gemeint ist alles zusammen: Unterkunft mit ${v} und Flug.`;
+        else if (p?.flug) zusatz = " Gemeint ist alles zusammen: Unterkunft und Flug.";
         else if (v) zusatz = ` Da ist ${v} schon mit drin.`;
         return `Hast du beim Preis eine feste Grenze, oder bist du da offen?${zusatz}`;
       },
@@ -11258,7 +11259,7 @@ const Werkzeugkasten = {
      gestellte Frage braucht keine eigene Bestaetigung. */
   FELDWORT: {
     wuensche: { thema: "gewichtung", wort: (p) => (p.kriterien || []).map((k) => (typeof Politik !== "undefined" ? Politik.kriterium(k.id)?.label : null)).filter(Boolean).slice(-2).join(" und ") },
-    budgetGesamt: { thema: "preis", wort: (p) => `höchstens ${p.budgetGesamt} € ${p.flug ? "für die Unterkunft" : "insgesamt"}` },
+    budgetGesamt: { thema: "preis", wort: (p) => `höchstens ${p.budgetGesamt} € ${p.flug ? "für Unterkunft und Flug" : "insgesamt"}` },
     maxPreis: { thema: "preis", wort: (p) => (p.preisProPerson
       ? `${p.preisProPerson} € pro Person, also höchstens ${p.maxPreis} € pro Nacht für euch alle`
       : `höchstens ${p.maxPreis} € pro Nacht${((p.erwachsene || 0) + (p.kinder || 0)) > 1 ? " für euch alle" : ""}`) },
@@ -14205,9 +14206,9 @@ const Werkzeugkasten = {
          Nacht angeben in Geld." Bis dahin stand "fuer die gesamte Reise"
          in der Frage - das legt die Antwort auf eine Lesart fest, obwohl
          `preisDeutung` beide auswerten kann. */
-      // Variante A (22.11.2026): das Budget gilt der Unterkunft, der Flug kommt in der Kasse
+      // Budget A (09.12.2026): das Budget gilt fuer Unterkunft und Flug zusammen
       satz = p.flug
-        ? "Wie viel möchtest du für die Unterkunft höchstens ausgeben? Den Flug schauen wir uns danach extra an."
+        ? "Wie viel möchtest du für Unterkunft und Flug zusammen höchstens ausgeben?"
         : "Wie viel ist dein Budget für die Reise?";
       frage = "Sie hat gesagt, dass sie eine feste Grenze hat, aber noch keinen Betrag genannt. Frag nur nach der Zahl - sag NICHT 'fuer die ganze Reise', 'gesamt' oder 'pro Nacht'. Ob der Betrag gesamt oder pro Nacht gemeint ist, klaert der Kern danach selbst.";
       chips = null;
@@ -14876,7 +14877,8 @@ const Werkzeugkasten = {
       if (b != null && (!bestes || b < bestes.betrag)) bestes = { betrag: Math.round(b), name: h.name, id: h.id };
     }
     if (!bestes) return null;
-    return { ...bestes, art: gesamtGrenze ? (p.flug ? "für die Unterkunft (der Flug kommt dazu)" : "für den ganzen Aufenthalt") : "pro Nacht",   // reisepreis enthaelt den Flug nicht (06.12.2026)
+    // reisepreis enthaelt den Flug, sobald er geklaert ist (09.12.2026, Budget A)
+    return { ...bestes, art: gesamtGrenze ? (this.flugImBudget(p) ? "für Unterkunft und Flug" : p.flug ? "für die Unterkunft (der Flug ist noch nicht eingerechnet)" : "für den ganzen Aufenthalt") : "pro Nacht",
       haeuser: treffer.length };
   },
 
@@ -15380,8 +15382,8 @@ const Werkzeugkasten = {
             Werkzeugkasten.ableiten(kern, preisFeld, preisFeld === "maxPreis"
               // "kommt ein Hotel in Frage" las sich wie "ein Hotel ist moeglich" (22.11.2026)
               ? `Bis ${wert} pro Nacht ${n === 1 ? "bleibt" : "bleiben"} ${n < 10 ? "nur " : ""}${Werkzeugkasten.artZahl(n, p)}.`
-              : `Mit ${wert} für ${p.flug ? "die Unterkunft" : "die ganze Reise"} ${n === 1 ? "bleibt" : "bleiben"} ${n < 10 ? "nur " : ""}${Werkzeugkasten.artZahl(n, p)}.${p.flug && !kern.lauf.budgetOhneFlugGesagt ? " Den Flug schauen wir uns danach in der Kasse an." : ""}`);
-            if (preisFeld === "budgetGesamt" && p.flug) kern.lauf.budgetOhneFlugGesagt = true;
+              // Budget A (09.12.2026): mit Flug gilt der Betrag fuer Unterkunft und Flug
+              : `Mit ${wert} für ${p.flug ? "Unterkunft und Flug" : "die ganze Reise"} ${n === 1 ? "bleibt" : "bleiben"} ${n < 10 ? "nur " : ""}${Werkzeugkasten.artZahl(n, p)}.${p.flug && !Werkzeugkasten.flugImBudget(p) ? " Den Flug rechne ich ein, sobald Flughafen und Klasse feststehen." : ""}`);
             gesagt = true;
           }
         }
@@ -15440,7 +15442,7 @@ const Werkzeugkasten = {
     const zwischen = vorsichtig < empfohlen && mitVorsichtig - mit.length >= this.ENGSTELLE_MINDESTGEWINN;
     const euro = (n) => `${Math.round(n).toLocaleString("de-DE")} €`;
     const zahl = (n) => this.artZahl(n, p);
-    const wofuer = p.flug ? "für die Unterkunft" : "für die ganze Reise";
+    const wofuer = p.flug ? "für Unterkunft und Flug" : "für die ganze Reise";
     /* Den Grund nennen, wenn es die Verpflegung ist (06.12.2026). In Bens
        Durchlauf wurden aus 34 Haeusern 2, nachdem Halbpension dazukam - und
        es sah aus, als sei Halbpension ein Filter, der fast alles
@@ -15946,7 +15948,7 @@ const Werkzeugkasten = {
   },
 
   ENGSTELLE: {
-    gesamt: (p) => `dein Budget von ${Math.round(p.budgetGesamt).toLocaleString("de-DE")} € ${p.flug ? "für die Unterkunft" : "für die ganze Reise"}`,
+    gesamt: (p) => `dein Budget von ${Math.round(p.budgetGesamt).toLocaleString("de-DE")} € ${p.flug ? "für Unterkunft und Flug" : "für die ganze Reise"}`,
     preis: (p) => `die Grenze von ${Math.round(p.maxPreis).toLocaleString("de-DE")} € pro Nacht`,
     ziel: (p) => (p.zielId ? "die Festlegung auf diese Region"
       : p.richtung === "warm" ? "die Beschränkung auf warme Regionen"
@@ -16561,10 +16563,19 @@ const Werkzeugkasten = {
   ],
 
   // Solange lockern, bis etwas da ist. Gibt zurueck, was gelockert wurde.
+  /* Was die Person selbst gesagt hat, lockert der Kern nicht still
+     (10.12.2026, Wiederholung von Bens Lauf vom 06.12.: "Ab 4,5" gesagt,
+     nichts gefunden - der Kern nahm die Mindestnote heraus, und das
+     Modell fragte gleich wieder nach ihr; Halbpension genauso). Gelockert
+     wird nur, was abgeleitet oder voreingestellt war; bleibt die Liste
+     leer, sagt der Agent das mit Engpass und Mindestpreis und fragt
+     (Regel "nie still verwerfen", G19 "Grenzen vor der Arbeit"). */
+  LOCKERN_FELD: { sterne: "mindestSterne", bewertung: "mindestbewertung", strand: "maxStrand", verpflegung: "verpflegung", ausstattung: "ausstattung", wlan: "wlanInklusive" },
   lockernBis(p, suchen, maxSchritte = 3) {
     const gelockert = [];
     for (const schritt of this.LOCKERN) {
       if (gelockert.length >= maxSchritte) break;
+      if (p.vonPerson?.[this.LOCKERN_FELD[schritt.id]]) continue;
       const satz = schritt.tun(p);
       if (!satz) continue;
       gelockert.push(satz);
@@ -17020,6 +17031,11 @@ const Werkzeugkasten = {
      Seite baut (data/auswahl.js). Vorher stand die Filterregel hier ein
      zweites Mal, und sie wich von der Liste ab; gemessen am 02.10.2026
      sagte der Agent 22 Haeuser, die Seite zeigte 34. */
+  // Zaehlt der Flug zum Budget? Dieselbe Bedingung wie die Maske (flugGeklaert)
+  flugImBudget(p) {
+    return !!p && p.flug === true && !!(p.flugAb || p.flugAbEgal) && !!p.flugKlasse;
+  },
+
   vorgaben(p, filter = null) {
     const f = filter || this.filterAusStand(p);
     // Dieselbe Regionsregel wie die Seite (zielListe, 21.11.2026)
@@ -17044,14 +17060,19 @@ const Werkzeugkasten = {
       sterne: (p.sterneGenau || []).map(String),
       kategorien: p.kategorien || [],
       wlanInklusive: !!p.wlanInklusive,
-      /* Ohne Flug (22.11.2026, Variante A): Die Seite sucht ohne Flug, also
-         rechnet auch der Agent Budget und Preise nur fuer die Unterkunft.
-         Der Flug kommt in der Kasse dazu. */
-      flug: false,
+      /* Flug im Budget (09.12.2026, Ben: Variante A - Unterkunft und Flug).
+         Gezaehlt wird er unter derselben Bedingung, unter der der Agent ihn
+         in die Suchmaske eintraegt (mit Flug, Flughafen, Klasse geklaert) -
+         so rechnen Agent und Liste in jedem Moment dasselbe. Vorher
+         (22.11.-09.12.) immer ohne Flug. */
+      flug: this.flugImBudget(p),
       flugKlasse: p.flugKlasse || null,
+      flugAb: this.flugImBudget(p) && typeof Flug !== "undefined" ? Flug.codeText(p.flugAb) : null,
       /* Der Anreisetag zaehlt nur mit Flug - ohne festen Tag sucht der
-         Agent spaeter selbst einen Flugtag aus. */
-      flugAnreise: null,
+         Agent spaeter selbst einen Flugtag aus. Seit 09.12.2026 wie die
+         Seite: mit Flug in der Maske und festem Tag in der Adresse zaehlt
+         er (seitenVorgaben: flugAnreise). */
+      flugAnreise: this.flugImBudget(p) ? (p.anreise || null) : null,
     };
   },
 

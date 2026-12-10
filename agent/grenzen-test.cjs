@@ -91,6 +91,21 @@ const G = { monat: 5, naechte: 7, vonPerson: { monat: true, naechte: true } };
   const preis = (n) => vm.runInContext(`nachtpreisGruppe(APARTMENTS.find((a) => a.id === "${w.id}"), 7, { erwachsene: ${n} })`, ctx);
   pruefe("Wohnung: kleine Gruppe zahlt den Grundpreis", preis(2), vm.runInContext(`preisImMonat(APARTMENTS.find((a) => a.id === "${w.id}"), 7)`, ctx));
   pruefe("Wohnung: 8 Personen zahlen mehr als 2", preis(8) > preis(2), true);
+  // Staffel (09.12.2026, Ben): Fixpreis bis 4 Personen, ab der 5. je Person ein fester Betrag
+  const grund = vm.runInContext(`preisImMonat(APARTMENTS.find((a) => a.id === "${w.id}"), 7)`, ctx);
+  pruefe("Staffel: 4 Personen zahlen den Fixpreis", preis(4), grund);
+  pruefe("Staffel: jede weitere Person kostet gleich viel", preis(6) - preis(5), preis(5) - preis(4));
+  pruefe("Staffel: Zuschlag je Person 30 % des Fixpreises (auf 5 € gerundet)", preis(5) - preis(4), Math.max(5, Math.round(grund * 0.3 / 5) * 5));
+  const klein = vm.runInContext("APARTMENTS.find((a) => !a.grundPlaetze && a.maxGuests >= 6)", ctx);
+  if (klein) pruefe("Staffel: gilt fuer jede Wohnung, nicht nur vergroesserte", vm.runInContext(`nachtpreisGruppe(APARTMENTS.find((a) => a.id === "${klein.id}"), 7, { erwachsene: 6 }) > nachtpreisGruppe(APARTMENTS.find((a) => a.id === "${klein.id}"), 7, { erwachsene: 4 })`, ctx), true);
+  // Nicht still lockern, was die Person gesagt hat (10.12.2026)
+  {
+    const lock = (vp) => vm.runInContext(`(() => { const p = { mindestbewertung: 4.5, verpflegung: "halb", vonPerson: ${JSON.stringify(vp)} }; const g = Werkzeugkasten.lockernBis(p, () => []); return { g, p }; })()`, ctx);
+    const selbst = lock({ mindestbewertung: true, verpflegung: true });
+    pruefe("Lockern: Selbst genannte Note und Verpflegung bleiben", [selbst.g.length, selbst.p.mindestbewertung, selbst.p.verpflegung], [0, 4.5, "halb"]);
+    const abgeleitet = lock({});
+    pruefe("Lockern: Abgeleitetes darf weichen (Gegenprobe)", abgeleitet.g.length > 0, true);
+  }
   const h = vm.runInContext("HOTELS[0]", ctx);
   pruefe("Hotel: 12 Personen bekommen genug Zimmer", vm.runInContext(`zimmerZahlFuer(HOTELS[0], { erwachsene: 12 })`, ctx) * Math.max(...h.rooms.map((r) => r.maxGuests)) >= 12, true);
 

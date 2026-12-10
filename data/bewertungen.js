@@ -718,6 +718,80 @@ const ASPEKT_NACH_ID = Object.fromEntries(ASPEKTE.map((a) => [a.id, a]));
 // Kurzbezeichnungen fuer die Anzeige unter den einzelnen Bewertungen
 const ASPEKT_LABELS = Object.fromEntries(ASPEKTE.map((a) => [a.id, a.label]));
 
+/* Mehr Stimmen je Thema (09.12.2026, Ben, sechster Lauf).
+   ------------------------------------------------------------------
+   "Die Kommentare duerfen sich nicht doppeln ... ein paar ergaenzen,
+   Formulierungen abaendern." Bei drei bis sechs Saetzen je Thema stand
+   in verglichenen Haeusern oft derselbe Satz. Jedes Hauptthema bekommt
+   weitere Saetze in anderen Worten; das Stichwort des Themas steht
+   jeweils drin, damit die Suche nach dem Thema sie findet. */
+(function mehrStimmen() {
+  const DAZU = {
+    lage: { plus: [
+      "Die Lage ist ein echter Pluspunkt, zum Strand und in den Ort ist es nur ein kurzer Spaziergang.",
+      "Zentraler kann man kaum wohnen, fast alles war in wenigen Gehminuten erreichbar.",
+      "Von der Lage waren wir positiv überrascht: ruhig, aber trotzdem mittendrin." ],
+      minus: [
+      "Die Lage an der Hauptstraße hatten wir uns ruhiger vorgestellt.",
+      "Ohne Auto ist die Lage etwas abseits, abends fährt kaum noch ein Bus." ] },
+    ausstattung: { plus: [
+      "Die Zimmer sind modern eingerichtet, das Bett war bequem und das Bad frisch renoviert.",
+      "Der Balkon war groß genug zum Frühstücken, die Ausstattung insgesamt sehr wertig.",
+      "An der Ausstattung fehlte es an nichts, sogar Steckdosen gab es neben dem Bett." ],
+      minus: [
+      "Die Möbel im Zimmer haben schon bessere Zeiten gesehen.",
+      "Im Bad lief das Wasser nur langsam ab, die Ausstattung wirkt etwas in die Jahre gekommen." ] },
+    sauberkeit: { plus: [
+      "Alles war blitzsauber, sogar die Fugen im Bad.",
+      "Die Reinigung kam jeden Tag und war gründlich, das Haus ist sehr gepflegt.",
+      "So sauber hatten wir es selten, da gibt es nichts zu meckern." ],
+      minus: [
+      "Unter dem Bett lag Staub, da wurde wohl nur oberflächlich sauber gemacht.",
+      "Die Handtücher wurden nicht immer gewechselt, bei der Reinigung ist Luft nach oben." ] },
+    service: { plus: [
+      "Das Personal war durchweg freundlich und hat sich jeden Namen gemerkt.",
+      "An der Rezeption hatte man immer ein offenes Ohr, der Service war wirklich herzlich.",
+      "Ein Wunsch genügte, und der Service hat es am selben Tag erledigt." ],
+      minus: [
+      "An der Rezeption musste man oft lange warten, der Service wirkte überlastet.",
+      "Freundlich war das Personal schon, aber auf eine Antwort haben wir zwei Tage gewartet." ] },
+    essen: { plus: [
+      "Das Frühstück war abwechslungsreich, jeden Tag gab es etwas anderes am Buffet.",
+      "Beim Abendessen wurde regional gekocht, das Essen war ein Highlight der Reise.",
+      "Das Restaurant im Haus kann sich mit den Lokalen im Ort messen, das Essen war hervorragend." ],
+      minus: [
+      "Das Buffet war nach einer Woche eintönig, beim Essen fehlte die Abwechslung.",
+      "Beim Frühstück war gegen neun Uhr vieles schon leer und wurde nicht nachgefüllt." ] },
+    preis: { plus: [
+      "Für die Leistung haben wir wenig gezahlt, das Preis-Leistungs-Verhältnis ist top.",
+      "Gemessen am Preis bekommt man hier erstaunlich viel geboten.",
+      "Wir fanden den Preis angemessen, für die Qualität hätten wir auch mehr gezahlt." ],
+      minus: [
+      "Für das, was geboten wird, ist der Preis eindeutig zu hoch.",
+      "Das Preis-Leistungs-Verhältnis stimmt nur in der Nebensaison, im Sommer ist es zu teuer." ] },
+    kueche: { plus: [
+      "Zum Kochen war alles da, vom Herd bis zur Spülmaschine.",
+      "Wir haben fast jeden Abend selbst gekocht, Geschirr und Töpfe reichten für alle." ],
+      minus: [
+      "Der Herd hatte nur zwei Platten, für eine Familie zum Kochen etwas knapp." ] },
+    kommunikation: { plus: [
+      "Die Kommunikation mit dem Gastgeber war unkompliziert, jede Nachricht wurde schnell beantwortet.",
+      "Alles war vorher abgesprochen, auf die Antwort mussten wir nie lange warten." ],
+      minus: [
+      "Auf eine Nachricht wegen der Heizung kam erst am nächsten Tag eine Antwort." ] },
+    checkin: { plus: [
+      "Der Check-in ging schnell, die Übergabe der Schlüssel war gut organisiert.",
+      "Auch bei später Anreise klappte der Check-in problemlos." ],
+      minus: [
+      "Beim Check-in mussten wir eine Stunde auf den Schlüssel warten." ] },
+  };
+  for (const [id, neu] of Object.entries(DAZU)) {
+    const a = ASPEKT_NACH_ID[id];
+    if (!a) continue;
+    for (const art of ["plus", "minus"]) for (const t of neu[art] || []) if (!(a[art] || []).includes(t)) (a[art] ||= []).push(t);
+  }
+})();
+
 // Welche Aspekte kommen bei diesem Objekt ueberhaupt vor?
 function aspekteFuer(item) {
   return ASPEKTE.filter((a) => !a.gilt || a.gilt(item));

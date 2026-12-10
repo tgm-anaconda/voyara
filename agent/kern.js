@@ -1662,7 +1662,7 @@ const Kern = {
     else if (p.artEgal) teile.push("Art nicht festgelegt (Hotels zuerst)");
     if (p.vorgehen) teile.push(p.vorgehen === "top3" ? "Vorgehen: drei Favoriten" : "Vorgehen: schaut selbst");
     if (p.zimmer) teile.push(`${p.zimmer} Zimmer`);
-    if (p.budgetGesamt) teile.push(`Budget ${p.budgetGesamt} € gesamt${p.flug ? " fuer die Unterkunft (der Flug kommt in der Kasse dazu, er zaehlt nicht zum Budget)" : ""}${p.maxPreis ? ` (bis ${p.maxPreis} €/Nacht)` : ""}`);
+    if (p.budgetGesamt) teile.push(`Budget ${p.budgetGesamt} € gesamt${p.flug ? " fuer Unterkunft UND Flug zusammen (der Flug zaehlt zum Budget)" : ""}${p.maxPreis ? ` (bis ${p.maxPreis} €/Nacht)` : ""}`);
     else if (p.maxPreis) teile.push(`bis ${p.maxPreis} €/Nacht`);
     if (p.maxStrand != null) teile.push(`Strand bis ${Math.round(p.maxStrand * 1000)} m`);
     if (p.mindestbewertung) teile.push(`Note ab ${p.mindestbewertung}`);
@@ -4649,9 +4649,9 @@ const Kern = {
           return wb - wa || b.anteilPositiv - a.anteilPositiv;
         }).slice(0, 4);
       const preisInfo = Politik.aufenthaltspreis(item, p, k.preis);
-      // Ohne Flug (22.11.2026, Variante A): Die Karten zeigen die Unterkunft,
-      // der Flug kommt in der Kasse dazu - wie auf der Trefferliste
-      const paket = null;
+      // Mit Flug, sobald er geklaert ist (09.12.2026, Budget A) - dieselbe Summe wie Liste und Budget
+      const flugTeil = Werkzeugkasten.flugImBudget(p) ? (Werkzeugkasten.reisepreis(item, p)?.flug || 0) : 0;
+      const paket = flugTeil ? { gesamt: flugTeil } : null;
       const gesamt = preisInfo.gesamt + (paket?.gesamt || 0);
       // "der beste Wert der Auswahl" nur bei dem Haus, das ihn wirklich hat
       const istBest = einordnung && wunsch && bilanz.some((a) => a.id === wunsch.aspekt && Math.abs(a.anteilPositiv - einordnung.best) < 0.005);
@@ -4796,8 +4796,9 @@ const Kern = {
     const personen = (p.erwachsene || 0) + (p.kinder || 0);
     const preis = Werkzeugkasten.preis(item, p.monat, p);
     const aufenthalt = Politik.aufenthaltspreis(item, p, preis).gesamt;
-    // Nur die Unterkunft (22.11.2026, Variante A) - das Budget gilt nur fuer sie
-    return aufenthalt;
+    // Mit Flug, sobald er geklaert ist (09.12.2026, Ben: Budget gilt fuer Unterkunft und Flug)
+    const flug = Werkzeugkasten.flugImBudget(p) ? (Werkzeugkasten.reisepreis(item, p)?.flug || 0) : 0;
+    return aufenthalt + flug;
   },
 
   /* Erst fragen, dann laufen.

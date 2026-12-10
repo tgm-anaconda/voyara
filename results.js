@@ -119,8 +119,8 @@ function hausLink(id) {
    Eine Zahl, drei Orte. */
 function gesamtpreisFuer(item) {
   if (!item || (item.type !== "hotel" && item.type !== "apartment")) return null;
-  // Nur die Unterkunft - wie das Budget des Agenten (04.12.2026)
-  return Auswahl.reisepreis(item, seitenVorgaben())?.unterkunft ?? null;
+  // Unterkunft und, wenn gewaehlt, Flug - wie das Budget des Agenten (09.12.2026, Ben: Variante A)
+  return Auswahl.reisepreis(item, seitenVorgaben())?.gesamt ?? null;
 }
 
 
@@ -437,12 +437,12 @@ function renderFilters() {
       const wert = state.gesamtMax == null ? gMax : Math.min(gMax, Math.max(gMin, state.gesamtMax));
       const naechte = typeof Reisedaten !== "undefined" ? Reisedaten.naechte(7) : 7;
       const mitFlug = state.withFlight && ["unterkunft", "hotel", "apartment"].includes(state.type);
-      /* "Gesamt fuer die Unterkunft" statt "fuer die Reise" (Ben, 06.12.2026):
-         Der Flug zaehlt hier nie mit, das Wort "Reise" sagte etwas anderes. */
-      html += group("Gesamt für die Unterkunft",
+      /* Seit 09.12.2026 zaehlt der Flug mit, wenn er gewaehlt ist (Ben,
+         Variante A). Die Ueberschrift sagt, was drin ist. */
+      html += group(mitFlug ? "Gesamt für Unterkunft und Flug" : "Gesamt für die Unterkunft",
         `<div class="range-row"><input type="range" id="fGesamt" min="${gMin}" max="${gMax}" step="50" value="${wert}" /></div>
          <div style="font-size:.84rem;color:var(--ink-500);margin-top:6px">bis <strong id="fGesamtOut">${wert >= gMax ? "ohne Grenze" : formatPrice(wert)}</strong>
-         <span style="display:block;margin-top:2px">${naechte} Nächte${mitFlug ? ", ohne Flug" : ""}</span>
+         <span style="display:block;margin-top:2px">${naechte} Nächte${mitFlug ? ", mit Flug für alle" : ""}</span>
          <span id="fGesamtBezug" style="display:block;margin-top:2px"></span></div>`);
     }
   }
@@ -871,7 +871,8 @@ function preisBezugZeigen(panel) {
   const b = priceBounds();
   const pb = panel.querySelector("#fPriceBezug"), gb = panel.querySelector("#fGesamtBezug");
   const nachtGrenze = state.priceMax < b.max;
-  if (pb) pb.textContent = state.gesamtMax != null
+  // Mit Flug passt die einfache Teilung nicht mehr (der Flug steckt im Gesamtbetrag)
+  if (pb) pb.textContent = state.gesamtMax != null && !state.withFlight
     ? `Mit ${formatPrice(state.gesamtMax)} gesamt sind das höchstens etwa ${formatPrice(Math.floor(state.gesamtMax / n))} pro Nacht.`
     : "";
   if (gb) gb.textContent = nachtGrenze && state.gesamtMax == null

@@ -83,7 +83,7 @@ const Auswahl = {
        unvollständig ist - statt sie als ganze auszugeben. */
     let paket = null;
     if (v.flug && typeof Flug !== "undefined") {
-      try { paket = Flug.paket(h, personen || 1, v.flugKlasse || null); } catch { paket = null; }
+      try { paket = Flug.paket(h, personen || 1, v.flugKlasse || null, v.flugAb ?? null); } catch { paket = null; }
     }
     return { unterkunft, flug: paket ? paket.gesamt : 0,
       gesamt: unterkunft + (paket ? paket.gesamt : 0), mitFlug: !!paket };
@@ -138,7 +138,7 @@ const Auswahl = {
     /* Mit Flug nur, wohin ab dem gewaehlten Flughafen etwas fliegt.
        Gemeldet am 03.10.2026: "ab Zuerich" - und Haeuser auf Kreta. */
     if (!aus("flug") && v.flug && typeof Flug !== "undefined"
-      && !Flug.optionen(h.ziel).length) return "flug";
+      && !Flug.optionen(h.ziel, v.flugAb ?? null).length) return "flug";
 
     /* Der Nachtpreis fuer DIESE Gruppe: passendes Zimmer, Zahl der
        Zimmer, gewuenschte Verpflegung pro Person (03.10.2026). */
@@ -146,12 +146,16 @@ const Auswahl = {
       : (typeof preisImMonat === "function" ? preisImMonat(h, v.monat || null) : null);
     if (!aus("preis") && v.maxPreis != null && nacht != null && nacht > v.maxPreis) return "preis";
     if (!aus("gesamt") && v.budgetGesamt != null) {
-      /* Das Budget gilt fuer die Unterkunft, der Flug kommt in der Kasse
-         dazu (04.12.2026, Ben). Vorher zaehlte hier der Flug mit, der Agent
-         aber nicht: 3.500 € liessen sich am Regler nicht einstellen, die
-         Seite zeigte 28 Hotels, der Agent sprach von 6. */
+      /* Das Budget gilt fuer Unterkunft UND Flug (09.12.2026, Ben, sechster
+         Lauf: Variante A). Vom 04.12. bis 09.12. zaehlte nur die Unterkunft,
+         weil Seite und Agent den Flug verschieden rechneten (3.500 € liessen
+         sich am Regler nicht einstellen, die Seite zeigte 28 Hotels, der
+         Agent sprach von 6). Jetzt rechnen beide mit derselben Funktion:
+         Flug nur, wenn er gewaehlt ist (Seite: Haken in der Maske; Agent:
+         Flug, Flughafen und Klasse geklaert - dieselbe Bedingung, unter der
+         er die Maske ausfuellt), und der Regler zeigt dieselbe Summe. */
       const r = this.reisepreis(h, v);
-      if (r && r.unterkunft > v.budgetGesamt) return "gesamt";
+      if (r && r.gesamt > v.budgetGesamt) return "gesamt";
     }
 
     // Binnenziele haben distanceToBeach null - sie erfüllen keinen Strandfilter

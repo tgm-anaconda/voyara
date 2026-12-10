@@ -475,8 +475,11 @@ const Flug = {
     return liste.filter((f) => f.ziel === zielId && (!codes.length || codes.includes(f.fromCode))).sort((a, b) => a.price - b.price);
   },
   // Der gewaehlte oder sonst der guenstigste Flug zum Ziel
-  wahl(zielId) {
+  /* `ab` (09.12.2026): Der Agent rechnet das Budget mit seinem Flughafen,
+     auch bevor die Maske ihn traegt. Ohne Angabe gilt die Maske. */
+  wahl(zielId, ab = null) {
     const s = this.lesen();
+    if (ab !== null) s.ab = ab;
     const liste = typeof FLIGHTS !== "undefined" ? FLIGHTS : [];
     const codes = this.abListe(s.ab);
     const gewaehlt = s.flugId ? liste.find((f) => f.id === s.flugId && f.ziel === zielId) : null;
@@ -494,9 +497,9 @@ const Flug = {
   },
   // Paket fuer eine Unterkunft: Flug fuer alle Reisenden (seit 21.11.2026
   // auch zur Ferienwohnung)
-  paket(item, personen, klasse = null) {
+  paket(item, personen, klasse = null, ab = null) {
     if (!item) return null;
-    const flug = this.wahl(item.ziel);
+    const flug = this.wahl(item.ziel, ab);
     if (!flug) return null;
     const proPerson = this.preisProPerson(flug, klasse);
     return { flug, proPerson, personen, gesamt: proPerson * personen, klasse: this.KLASSEN[klasse || this.lesen().klasse].label };

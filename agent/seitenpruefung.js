@@ -280,16 +280,25 @@ const Seitenpruefung = {
       state.minBedrooms = 0;
       state.priceMax = f.maxPreis || 99999;
       state.gesamtMax = f.budgetGesamt !== undefined ? f.budgetGesamt : null;
-      // Seit dem 22.11.2026 (Variante A) sucht der Agent ohne Flug - die Seite also auch
-      state.withFlight = false;
+      /* Seit dem 09.12.2026 (Budget A): Mit geklaertem Flug traegt der Agent
+         ihn in die Maske ein (Haken, Flughafen, Klasse) - die Seite also auch.
+         Vorher (22.11.-09.12.) immer ohne Flug. */
+      const mitFlug = !!(Werkzeugkasten.flugImBudget && Werkzeugkasten.flugImBudget(p));
+      state.withFlight = mitFlug;
+      flugStand = { mit: mitFlug, ab: mitFlug && typeof Flug !== "undefined" ? Flug.codeText(p.flugAb) : "",
+        klasse: p.flugKlasse || "economy", flugId: null, koffer: false };
     };
+    let flugStand = null;
 
     /* Die Vorgaben der Seite kommen aus Belegung und Reisedaten, und die
        lesen die Adresse. Fuer die Pruefung werden sie hier vertreten, damit
        der Stand des Agenten vollstaendig ankommt - ohne die Adresse
        anzufassen, die die Person gerade vor sich hat. */
     const echt = { belegung: Belegung.get, roh: Reisedaten.roh,
-      naechte: Reisedaten.naechte, monat: Reisedaten.monat };
+      naechte: Reisedaten.naechte, monat: Reisedaten.monat,
+      flugLesen: typeof Flug !== "undefined" ? Flug.lesen : null };
+    // Die Flugmaske vertreten, ohne den Speicher der Person anzufassen
+    if (echt.flugLesen) Flug.lesen = function () { return flugStand ? { ...flugStand } : echt.flugLesen.call(this); };
     let abweichungen = 0, schlimmste = null, gezaehlt = 0;
     try {
       for (const p of this.regelStaende()) {
@@ -306,7 +315,7 @@ const Seitenpruefung = {
           abweichungen++;
           if (!schlimmste || Math.abs(agent - seite) > Math.abs(schlimmste.agent - schlimmste.seite)) {
             schlimmste = { agent, seite, stand: { monat: p.monat, naechte: p.naechte, typ: p.typ,
-              flug: p.flug, verpflegung: p.verpflegung, budgetGesamt: p.budgetGesamt,
+              flug: p.flug, flugAb: p.flugAb, flugKlasse: p.flugKlasse, anreise: p.anreise, verpflegung: p.verpflegung, budgetGesamt: p.budgetGesamt,
               erwachsene: p.erwachsene, kinder: p.kinder } };
           }
         }
@@ -314,6 +323,7 @@ const Seitenpruefung = {
     } finally {
       Belegung.get = echt.belegung; Reisedaten.roh = echt.roh;
       Reisedaten.naechte = echt.naechte; Reisedaten.monat = echt.monat;
+      if (echt.flugLesen) Flug.lesen = echt.flugLesen;
       Object.assign(state, sicherung);
       state.ziele = new Set(sicherung.ziele); state.amenities = new Set(sicherung.amenities);
       state.boards = new Set(sicherung.boards); state.stars = new Set(sicherung.stars);

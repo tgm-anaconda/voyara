@@ -6380,6 +6380,21 @@ FLIGHTS.push(
   }
 })();
 
+/* Preisniveau der Fernfluege (09.12.2026, Ben, sechster Lauf).
+   ------------------------------------------------------------------
+   Ben: "Fluege zu teuer." Hin und zurueck kosteten Krabi, Kapstadt und
+   Kyoto bis ~2.100 EUR pro Person, New York bis ~1.150 EUR - mit einem
+   Startkapital von 5.000 EUR fuer Unterkunft und Flug zusammen
+   (Budget A) war eine Fernreise fuer zwei kaum moeglich. Jetzt: Fernziele
+   in Asien und Afrika 60 %, New York 80 % des bisherigen Preises.
+   Ein Faktor je Ziel, angewandt auf alle Fluege dieses Ziels - die
+   Reihenfolge der Fluege (und damit der guenstigste und der
+   Partnerflug) bleibt dieselbe. */
+(function fernflugPreise() {
+  const FAKTOR = { kapstadt: 0.6, krabi: 0.6, kyoto: 0.6, newyork: 0.8 };
+  for (const f of FLIGHTS) if (FAKTOR[f.ziel]) f.price = Math.round(f.price * FAKTOR[f.ziel]);
+})();
+
 
 /* Mietwagen: je Ziel und Klasse drei aehnliche Wagen (03.10.2026).
    ------------------------------------------------------------------
@@ -6648,3 +6663,29 @@ function itemPrice(item) {
 function itemTitle(item) {
   return item.name || item.model || `${item.airline} ${item.fromCode}–${item.toCode}`;
 }
+
+/* Mehr Spitzenhaeuser (09.12.2026, Ben, sechster Lauf).
+   ------------------------------------------------------------------
+   Ben: "Keine Haeuser mit 4,9" - und dann: "viele mit 4,8 bis 4,9 ...
+   klug aufteilen, nicht stark einschraenken, aber realistisch." Vorher
+   hatten 74 von 921 Haeusern 4,8 oder mehr, nur 14 eine 4,9, in manchen
+   Regionen keine einzige.
+   Jetzt hat jede Region mindestens vier Hotels ab 4,8 (davon zwei mit
+   4,9) und drei Ferienwohnungen ab 4,8 (davon eine mit 4,9): 132 Haeuser
+   ab 4,8, davon 54 mit 4,9. Angehoben wurden Haeuser, die schon 4,6 bis
+   4,8 hatten, in der Reihenfolge ihrer Teilnoten - kein schwaches Haus
+   springt nach oben. Die Teilnoten (ratingBreakdown) steigen um denselben
+   Betrag (hoechstens 5,0), damit Gesamtnote und Bewertungen zusammenpassen.
+   Liste erzeugt mit einer festen Regel (Skript im Sitzungsordner), hier
+   als feste Liste, damit jeder Aufruf dieselben Noten sieht. */
+(function spitzenhaeuser() {
+  const NEU = {"h100":4.9,"a208":4.9,"h108":4.9,"a107":4.9,"a98":4.8,"a214":4.8,"h171":4.9,"h103":4.9,"h31":4.8,"a106":4.9,"a18":4.8,"a104":4.8,"h115":4.9,"h118":4.8,"h36":4.8,"a114":4.9,"a25":4.8,"a232":4.8,"h142":4.9,"h183":4.9,"h360":4.8,"a243":4.9,"a139":4.8,"h46":4.9,"h332":4.9,"h409":4.8,"h335":4.8,"a163":4.9,"a166":4.8,"a249":4.8,"h49":4.9,"h288":4.9,"h416":4.8,"h297":4.8,"a167":4.9,"a40":4.8,"a172":4.8,"h345":4.9,"h426":4.8,"h343":4.8,"a267":4.9,"a175":4.8,"a45":4.8,"h129":4.8,"h61":4.8,"a126":4.9,"a51":4.8,"h132":4.9,"h250":4.8,"a284":4.9,"h150":4.9,"h225":4.9,"h120":4.9,"h124":4.8,"h219":4.8,"a67":4.9,"h77":4.9,"h202":4.9,"h362":4.8,"h366":4.8,"a181":4.9,"a315":4.8,"a319":4.8,"h500":4.9,"a185":4.9,"a188":4.8,"a320":4.8,"h145":4.9,"h144":4.8,"a82":4.9,"a144":4.8,"h157":4.9,"h160":4.8,"h276":4.8,"a341":4.9,"a339":4.8,"a343":4.8,"h94":4.9,"h307":4.9,"h313":4.8,"h310":4.8,"a90":4.9,"a92":4.8,"a352":4.8,"a97":4.9};
+  const alle = [...(typeof HOTELS !== "undefined" ? HOTELS : []), ...(typeof APARTMENTS !== "undefined" ? APARTMENTS : [])];
+  for (const h of alle) {
+    const neu = NEU[h.id];
+    if (neu == null || !(neu > (h.rating || 0))) continue;
+    const plus = Math.round((neu - h.rating) * 10) / 10;
+    h.rating = neu;
+    if (h.ratingBreakdown) for (const k of Object.keys(h.ratingBreakdown)) h.ratingBreakdown[k] = Math.min(5, Math.round((h.ratingBreakdown[k] + plus) * 10) / 10);
+  }
+})();

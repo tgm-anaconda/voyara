@@ -44,6 +44,12 @@ async (page) => {
     { chip: 0, stand: { budgetGesamt: 4550 }, merke: "anheben" },
   ];
   // Ben, 06.12.2026 (zweiter Durchlauf, Protokoll im Chat). Auf der Seite stand schon "900 € gesamt".
+  /* Seit 09.12.2026 gilt das Budget fuer Unterkunft UND Flug (Budget A).
+     Bens Betraege galten damals nur der Unterkunft; mit Business-Flug
+     waeren sie unerreichbar (0612: guenstigste Reise 1.393 €; 0612c: Flug
+     fuer fuenf allein 5.905 €), und die Wiederholung testete nur noch die
+     leere Liste statt seines Verlaufs. Deshalb hier 3.000 € und 9.000 € -
+     beide Grenzen schneiden weiter spuerbar (etwa die Haelfte faellt raus). */
   const BEN_0612 = [
     { du: "hi wie gehts?", roh: true, stand: {} },
     { du: "fliegt ihr auch über feiertage?", roh: true, stand: { nachricht_art: "frage" }, werkzeuge: { faq_nachschlagen: { frage: "fliegt ihr auch über feiertage?" } },
@@ -108,7 +114,7 @@ async (page) => {
     { du: "Frankfurt", roh: true, nurWenn: "Flughafen", stand: { flugAb: "Frankfurt", nachricht_art: "antwort" }, merke: "fra" },
     { du: "Business", roh: true, nurWenn: "Klasse", stand: { flugKlasse: "business", nachricht_art: "antwort" }, merke: "klasse" },
     { du: "Bei beidem bleiben", nurWenn: "nur bei Hotels gibt", stand: { verpflegungEgal: true } },
-    { du: "so 4500 euro denke ich mal", roh: true, nurWenn: "Grenze|Preis", stand: { budgetGesamt: 4500, nachricht_art: "antwort" } },
+    { du: "so 9000 euro denke ich mal", roh: true, nurWenn: "Grenze|Preis", stand: { budgetGesamt: 9000, nachricht_art: "antwort" } },
     { du: "Ab 4,5", nurWenn: "Bewertungen|Mindestnote", stand: { mindestbewertung: 4.5 }, merke: "bewertung" },
     { du: "Sauberkeit", roh: true, nurWenn: "achten|Aspekte", stand: { wuensche: ["sauberkeit"], nachricht_art: "antwort" }, merke: "sauberkeit" },
     { du: "Nein, das war's", roh: true, nurWenn: "noch etwas|neben|weitermachen", stand: { nachricht_art: "antwort", beratung: "auswahl" } },
@@ -172,8 +178,8 @@ async (page) => {
   ];
   const SZENEN = {
     ben0612c: { s: BEN_0612C, ok: BEN0612C_PRUEF },
-    ben0612: { s: BEN_0612, filter: { gesamtMax: 900 }, ok: BEN0612_PRUEF },
-    ben0612_zweitlesung: { s: BEN_0612, filter: { gesamtMax: 900 }, mitZweit: true, ok: BEN0612_PRUEF },
+    ben0612: { s: BEN_0612, filter: { gesamtMax: 3000 }, ok: BEN0612_PRUEF },
+    ben0612_zweitlesung: { s: BEN_0612, filter: { gesamtMax: 3000 }, mitZweit: true, ok: BEN0612_PRUEF },
     ben0412_leer: { s: BEN_0412, ok: (e) => [...BEN_PRUEF(e), !/Strandhotel/.test(e.chat) || "Strandhotel ohne Grund"] },
     ben0412_filter: { s: BEN_0412, filter: { categories: ["strand"] },
       ok: (e) => [...BEN_PRUEF(e), (!/Strandhotel/.test(agentNach(e, "hotels")) || /Bevor ich suche/.test(e.chat)) || "Strandhotel ohne Rueckfrage", !(e.seiteFilter.kat || []).includes("strand") || /Ja, beibehalten/.test(e.chat) || "Strandhotel still auf der Seite"] },

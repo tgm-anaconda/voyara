@@ -277,15 +277,28 @@ function zimmerZahlFuer(item, g) {
   return Math.max(gewuenscht, personen ? Math.ceil(personen / groesstes) : 1);
 }
 
-/* Ferienwohnungen: Grundpreis fuer die Plaetze, die die Wohnung frueher
-   hatte (grundPlaetze), jede weitere Person 15 % des Grundpreises pro
-   Nacht (29.11.2026, Ben: grosse Wohnungen duerfen kleine Gruppen nicht
-   teurer machen). Ohne grundPlaetze bleibt es beim Grundpreis. */
-const ZUSCHLAG_JE_PERSON = 0.15;
+/* Ferienwohnungen: Fixpreis plus Preis je weitere Person (09.12.2026).
+   ------------------------------------------------------------------
+   Ben, sechster Lauf: Die teuerste Wohnung kostete auch fuer 8 Personen
+   hoechstens ~400 EUR pro Nacht - das Budget griff bei grossen Gruppen
+   kaum. Grosse Wohnungen pauschal teurer zu machen haette aber die
+   Auswahl fuer kleine Gruppen eingeschraenkt. Seine Regel: "Es gibt einen
+   Fixpreis, und dann zahlt man noch mal pro Person."
+   - Der Grundpreis (pricePerNight) gilt bis 4 Personen.
+   - Ab der 5. Person kommt je Person und Nacht ein fester Betrag dazu:
+     30 % des Grundpreises dieser Wohnung (auf 5 EUR gerundet).
+   Fuer Paare und Familien bis 4 Personen aendert sich nichts. Vorher
+   (29.11.-09.12.): 15 % je Person ueber den frueheren Plaetzen
+   (grundPlaetze), nur bei vergroesserten Wohnungen. */
+const WOHNUNG_FIX_PERSONEN = 4;
+const ZUSCHLAG_JE_PERSON = 0.3;
+function zuschlagJePerson(basis) {
+  return Math.max(5, Math.round((basis * ZUSCHLAG_JE_PERSON) / 5) * 5);
+}
 function wohnungsZuschlag(item, basis, g) {
-  if (!item || item.type !== "apartment" || !item.grundPlaetze) return 0;
-  const mehr = Math.max(0, personenDerGruppe(g) - item.grundPlaetze);
-  return Math.round(basis * ZUSCHLAG_JE_PERSON) * mehr;
+  if (!item || item.type !== "apartment") return 0;
+  const mehr = Math.max(0, personenDerGruppe(g) - WOHNUNG_FIX_PERSONEN);
+  return mehr ? zuschlagJePerson(basis) * mehr : 0;
 }
 
 function zimmerFuerGruppe(item, g) {

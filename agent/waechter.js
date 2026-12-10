@@ -74,6 +74,8 @@ const Waechter = {
     if (!l || typeof Werkzeugkasten === "undefined") return;
     const t = String(text || "");
     if (!this.KNAPP.test(t)) return;
+    // "Das schliesst keine Haeuser aus" ist keine Aussage ueber Knappheit (10.12.2026)
+    if (!this.KNAPP.test(t.replace(/schlie(ß|ss)t\s+kein\w*\s+(\S+\s+){0,2}aus\b/gi, ""))) return;
     let stand = true;
     try { stand = Werkzeugkasten.seiteZeigtStand(l.profil || {}, l); } catch { stand = true; }
     if (stand) return;
