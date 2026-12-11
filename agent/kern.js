@@ -115,7 +115,7 @@ const STELLSCHRAUBEN = {
   // man dem Zeiger auf der Seite noch folgen kann - und damit die
   // Voraussetzung dafuer, ueberhaupt messen zu koennen, ob jemand
   // zusieht. Als Stellschraube variierbar (?tempo=1.5).
-  tempo: 0.6,                   // Geschwindigkeit des Zeigers (0.75 war zu schnell zum Folgen)
+  tempo: 0.69,                  // Geschwindigkeit des Zeigers; 0.6 -> 0.69 = 15 % schneller (10.12.2026, Ben: "lieber schnell arbeiten sehen")
   fehler: "keine",              // keine | filter | kriterium | behauptung
   // knapp      = nur der Vorschlag, keine Herleitung
   // ausfuehrlich = Vorschlag mit Zahlen und offengelegter Grundlage
@@ -1086,10 +1086,16 @@ const Kern = {
   SCHRITT_VERBOTEN: /provision|partnerhaus/i,
 
   schritteAus(log, von = 0) {
+    /* Jede Zeile nur einmal (10.12.2026, Ben, siebter Lauf: dreimal "Im FAQ
+       nachgeschlagen: service gebühr" untereinander - zwei Aufrufe des
+       Werkzeugs und der Kern als Ersatz). Dieselbe Handlung zweimal im
+       selben Zug ist fuer die Person eine Handlung. */
+    const schon = new Set();
     return (log || []).slice(von)
       .filter((z) => z && z.text
         && this.SCHRITT_ARTEN.includes(z.art)
-        && !this.SCHRITT_VERBOTEN.test(z.text));
+        && !this.SCHRITT_VERBOTEN.test(z.text))
+      .filter((z) => (schon.has(z.text) ? false : (schon.add(z.text), true)));
   },
 
   /* Der Schritte-Block steht in BEIDEN Armen (18.11.2026).
@@ -1644,7 +1650,7 @@ const Kern = {
       if (name) {
         teile.push(vorlaeufig
           ? `Monat ${name} (NUR VORLAEUFIG, damit gesucht werden kann - der Monatsvergleich entscheidet noch. Nenn ihn nicht als gewaehlt; sag hoechstens, dass du vorlaeufig damit rechnest.)`
-          : `Monat ${name}${this.lauf.zeitankerDatum?.name === "Ostern"
+          : `Monat ${name}${this.lauf.zeitankerDatum?.name === "Ostern" && [Number(String(this.lauf.zeitankerDatum.ostersonntag).split(".")[1]), Number(String(this.lauf.zeitankerDatum.karfreitag).split(".")[1])].includes(Number(p.monat))
             ? ` (Ostern ${this.lauf.zeitankerDatum.jahr}: Karfreitag ${this.lauf.zeitankerDatum.karfreitag}, Ostersonntag ${this.lauf.zeitankerDatum.ostersonntag} - die Reise beginnt im ${name}; nenn keinen anderen Monat)` : ""}`);
       }
     }
@@ -2012,6 +2018,8 @@ const Kern = {
       return;
     }
     this.lauf.stumm = false;
+    // "Alles richtig, außer: Ziel" - nachfragen statt loeschen (10.12.2026)
+    if (typeof Absicherung !== "undefined" && Absicherung.korrekturAntwort(this, t, opts)) return;
     if (this.lauf.anhalt?.gesagt && await this.anhaltAntwort(t, opts)) return;
     if (this.lauf.budgetHalt && await this.budgetAntwort(t, opts)) return;
     // Antwort auf eine der vier Flugfragen (22.11.2026) - vor der Kasse,
@@ -2786,7 +2794,10 @@ const Kern = {
            das stille Einspringen, das Ben nicht wollte. */
         const nutzerJetzt = (this.lauf.gespraech || []).filter((n) => n.role === "user").length;
         const faqBelegt = this.lauf.faqBelegtFuer === nutzerJetzt;
-        if (text && !this.lauf.gesuchtMit && !faqBelegt) {
+        // Ein Monatsvergleich in diesem Zug ist auch nachgesehen (10.12.2026,
+        // Bens siebter Lauf: "Dazu muss ich erst nachsehen" direkt nach dem Vergleich)
+        const vergleichBelegt = this.lauf.rechercheBelegtFuer === nutzerJetzt;
+        if (text && !this.lauf.gesuchtMit && !faqBelegt && !vergleichBelegt) {
           const saetze = Werkzeugkasten.saetze(text);
           const rest = saetze.filter((x) => /\?\s*$/.test(x) || !Kern.UEBER_DIE_SEITE.test(x));
           if (rest.length !== saetze.length) {
@@ -3465,7 +3476,11 @@ const Kern = {
                   chips: g.map((x) => `${warm ? "Ab" : "Bis"} ${x} Grad`).join(" | "), naechstes: null, kernFragt: true };
               }
             }
-            if (!datumFrage && !zugBelegt) {
+            /* Nie nach der Vorlage (10.12.2026, Bens siebter Lauf): Unter den
+               gerade gezeigten vier Haeusern stand "Wie kalt darf es hoechstens
+               sein?" - eine Frage, die die eben gezeigte Auswahl in Frage stellt. */
+            const nachVorlage = !!this.lauf.vorlageImZug || !!(this.lauf.letzteVorlage || []).length;
+            if (!datumFrage && !zugBelegt && !nachVorlage) {
               const sp = Werkzeugkasten.spanneRueckfrage(p2, this.lauf);
               if (sp) {
                 this.lauf.spanneFrage = 1;

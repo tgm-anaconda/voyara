@@ -248,7 +248,7 @@ ${showFlightAddon ? `
        der Zusammenfassung, dahinter die Haken. */ ""}
   <div class="field">
     <label for="sbFlightFrom">Abflughafen</label>
-    <button type="button" class="guest-trigger" id="sbFlightFrom">${Flug.abText(flightAb, "Günstigster Flughafen")}</button>
+    <button type="button" class="guest-trigger" id="sbFlightFrom">${Flug.abText(flightAb, "Flughafen wählen")}</button>
     <div class="guest-pop flughafen-pop" id="sbFlightPop" hidden>
       <div class="flughafen-liste">
         ${flughaefen.map((h) => `<label class="check-row"><input type="checkbox" class="js-sb-ab" value="${h.code}" ${Flug.abListe(flightAb).includes(h.code) ? "checked" : ""}/><span>${h.name} (${h.code})</span></label>`).join("")}
@@ -260,6 +260,7 @@ ${showFlightAddon ? `
   <div class="field">
     <label for="sbFlightClass">Klasse</label>
     <select class="select" id="sbFlightClass">
+      ${flightKlasse ? "" : `<option value="" selected disabled>Klasse wählen</option>`}
       ${Object.entries(klassen).map(([k, v]) => `<option value="${k}" ${flightKlasse === k ? "selected" : ""}>${v.label}</option>`).join("")}
     </select>
   </div>
@@ -437,7 +438,7 @@ ${showFlightAddon ? `
     const abPop = mountEl.querySelector("#sbFlightPop");
     if (abTrigger && abPop) {
       const sammeln = () => [...abPop.querySelectorAll(".js-sb-ab:checked")].map((el) => el.value).join(",");
-      const zeigen = () => { abTrigger.textContent = Flug.abText(flightAb, "Günstigster Flughafen"); };
+      const zeigen = () => { abTrigger.textContent = Flug.abText(flightAb, "Flughafen wählen"); };
       abTrigger.addEventListener("click", (e) => { e.stopPropagation(); abPop.hidden = !abPop.hidden; });
       abPop.addEventListener("change", () => { flightAb = sammeln(); zeigen(); merken(); });
       mountEl.querySelector("#sbFlightApply")?.addEventListener("click", () => { abPop.hidden = true; });
@@ -474,8 +475,13 @@ ${showFlightAddon ? `
     activeType = params.get("type") || options.type || "hotel";
     const flug = typeof Flug !== "undefined" ? Flug.get() : { mit: params.get("flight") === "1", ab: "", klasse: "economy" };
     withFlight = flug.mit;
-    flightAb = flug.ab || "";
-    flightKlasse = flug.klasse || "economy";
+    /* Ohne Flug steht in der Flugleiste nichts vorausgewaehlt (10.12.2026,
+       Ben, siebter Lauf): "Es waere besser, wenn standardmaessig nichts
+       ausgewaehlt ist und man dann auch wirklich sieht, wie der Agent das
+       richtig einstellt." Vorher kamen Flughafen und Klasse aus dem
+       gemerkten Flugstand und standen schon da, sobald der Haken kam. */
+    flightAb = withFlight ? (flug.ab || "") : "";
+    flightKlasse = withFlight ? (flug.klasse || "economy") : "";
 
     /* Auf der Startseite ohne vorbelegte Daten (21.11.2026).
        ------------------------------------------------------------------

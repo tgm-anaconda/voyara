@@ -17,8 +17,34 @@ const { chromium } = require(ort);
      Zugdauern ("HINWEIS zug_lang") - Ben: hoechstens 30 Sekunden. */
   const grundsaetze = [], lang = [];
   const hoeren = (pg) => pg.on("console", (m) => { const t = m.text(); if (t.startsWith("GRUNDSATZ ")) grundsaetze.push(t.slice(10)); else if (t.startsWith("HINWEIS zug_lang ")) lang.push(t.slice(17)); });
+  /* FILM=<ordner> (10.12.2026, Abnahme): Bilder vom Bildschirm ueber das
+     Chrome-Protokoll (Screencast), hoechstens alle 120 ms eins. Daraus baut
+     agent/film-bauen.cjs eine Abspielseite - ohne ffmpeg. */
+  let filmNr = 0;
+  const filmen = async (pg) => {
+    try {
+      const dir = process.env.FILM; fs.mkdirSync(dir, { recursive: true });
+      const cdp = await pg.context().newCDPSession(pg);
+      let zuletzt = 0;
+      cdp.on("Page.screencastFrame", async (f) => {
+        try { await cdp.send("Page.screencastFrameAck", { sessionId: f.sessionId }); } catch { /* zu */ }
+        const ts = Math.round((f.metadata.timestamp || Date.now() / 1000) * 1000);
+        if (ts - zuletzt < 120) return;
+        zuletzt = ts;
+        fs.writeFileSync(path.join(dir, `${ts}-${String(++filmNr).padStart(5, "0")}.jpg`), Buffer.from(f.data, "base64"));
+      });
+      await cdp.send("Page.startScreencast", { format: "jpeg", quality: 50, maxWidth: 1200, maxHeight: 750, everyNthFrame: 1 });
+    } catch (e) { console.error("FILM", e.message); }
+  };
   const neuCtx = browser.newContext.bind(browser);
-  browser.newContext = async (...a) => { const c = await neuCtx(...a); c.on("page", hoeren); return c; };
+  /* VIDEO=<ordner> (10.12.2026, Abnahme): jede Seite wird als Video
+     aufgenommen - Ben sieht die Bewegungen des Agenten, ohne selbst zu starten. */
+  browser.newContext = async (...a) => {
+    if (process.env.VIDEO) a[0] = { ...(a[0] || {}), recordVideo: { dir: process.env.VIDEO, size: { width: 1440, height: 900 } } };
+    const c = await neuCtx(...a); c.on("page", hoeren);
+    if (process.env.FILM) c.on("page", filmen);
+    return c;
+  };
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
   const src = fs.readFileSync(datei, "utf8")

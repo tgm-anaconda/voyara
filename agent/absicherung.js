@@ -184,6 +184,52 @@ const Absicherung = {
     }
   },
 
+  /* Nachfragen statt loeschen (10.12.2026, Ben, siebter Lauf).
+     ------------------------------------------------------------------
+     "Wenn man das Ziel zuruecksetzt, vergisst er wirklich alles dazu.
+     Besser waere, wenn er fragt: Du hast die und die Region ausgewaehlt,
+     was soll ich aendern? ... Aktuell sagt er, wenn man eher warm
+     ausgesucht hatte: okay, du moechtest also eher kalt. Er legt den
+     Leuten was in den Mund."
+     Bis hierher nahm `herausnehmen` die nicht markierten Angaben aus dem
+     Stand und liess den Fahrplan das Thema neu fragen. Jetzt bleibt der
+     Stand, wie er ist, und der Kern fragt selbst - ohne Modell, ohne
+     Vermutung -, was sich aendern soll. Die Antwort liest das Modell wie
+     jede andere; vor den Vorschlaegen zeigt die Sammelfrage das Geaenderte
+     noch einmal. */
+  korrekturAntwort(kern, t, opts = {}) {
+    const l = kern.lauf, o = l.sammelOffen;
+    if (!o) return false;
+    const roh = String(t || "").trim();
+    const m = roh.match(/^(alles richtig, außer|das stimmt nicht): (.+)$/i);
+    const nichts = /^nein, nichts stimmt$/i.test(roh);
+    if (!m && !nichts) return false;
+    const namen = m ? m[2].split(",").map((x) => x.trim().toLowerCase()) : null;
+    const falsch = o.punkte.filter((x) => !namen || namen.includes(x.label.toLowerCase()));
+    if (!falsch.length) return false;
+    if (!opts.gezeigt) kern.sagen(roh, "user");
+    kern.gespraechPush({ role: "user", content: roh });
+    // Die richtigen Zeilen gelten als bestaetigt, die Liste ist erledigt
+    const best = (l.sammelBestaetigt ||= {});
+    for (const x of o.punkte) if (!falsch.includes(x)) { best[x.feld] = x.wert; (l.herkunft ||= {})[x.feld] = "bestaetigt"; }
+    const e = [...(l.verlauf || [])].reverse().find((n) => n.rolle === "sammel" && !n.fertig);
+    if (e) { e.fertig = true; e.markiert = o.punkte.filter((x) => !falsch.includes(x)).map((x) => x.feld); }
+    l.sammelOffen = null;
+    if (typeof AgentPanel !== "undefined") AgentPanel.sammelFertig?.(e);
+    kern.notieren("sammel_antwort", { richtig: o.punkte.length - falsch.length, falsch: falsch.map((x) => x.feld), unsicherFalsch: falsch.filter((x) => !x.sicher).map((x) => x.feld) });
+    l.korrekturOffen = { felder: falsch.map((x) => x.feld), zug: l.zugSeit || null };
+    l.vorgehenFuer = null; l.gefragt = null; l.zuletztGefragt = null;
+    const teile = falsch.map((x) => `${x.label}: ${x.wert}`);
+    const satz = falsch.length === 1
+      ? `Was soll ich bei „${falsch[0].label}“ ändern? Im Moment habe ich: ${falsch[0].wert}.`
+      : `Was soll ich ändern? Im Moment habe ich: ${teile.join("; ")}.`;
+    kern.sagenUndMerken(satz);
+    l.chips = []; AgentPanel?.setSuggestions?.([]);
+    kern.notieren("korrektur_gefragt", { felder: falsch.map((x) => x.feld) });
+    kern.sichern();
+    return true;
+  },
+
   /* "Flug: ab Düsseldorf" abgewaehlt heisst meist: falscher Flughafen
      (25.11.2026). Der Agent nahm den ganzen Flug raus und fragte alles neu.
      Jetzt bleibt der Flug, offen ist nur der Flughafen - die Frage bietet

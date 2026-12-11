@@ -1200,6 +1200,11 @@ function baueBewertung(item, index) {
     title: baueTitel(saetze, note),
     text,
     aspekte,
+    // Welcher Satz zu welchem Aspekt gehoert (10.12.2026, Bens siebter Lauf).
+    // Der Marker "+ Sauberkeit" sagt nur, DASS der Aspekt vorkommt; der Agent
+    // zitierte dann einen anderen Satz derselben Bewertung (Preis-Leistung
+    // unter Sauberkeit). Jetzt liest und zitiert er genau diesen Satz.
+    aspektSaetze: saetze.map((s) => ({ id: s.aspekt.id, wertung: s.wertung, text: s.text })),
     laenge: stufeName,
     avatar: avatarNummer(author, textZuZahl(item.id + ":av:" + index)),
   };
@@ -1283,6 +1288,22 @@ function enthaeltWort(text, wort) {
   return !/[a-zäöüß]/.test(davor);
 }
 
+// Die Saetze einer handgeschriebenen Bewertung, die einen Aspekt tragen -
+// dieselbe Erkennung wie aspekteAusText, aber mit dem Satz im Wortlaut
+function aspektSaetzeAusText(review, item) {
+  const erlaubt = item ? new Set(aspekteFuer(item).map((a) => a.id)) : null;
+  const saetze = String(review.text || "").split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
+  const raus = [];
+  for (const [id, woerter] of Object.entries(STICHWORTE)) {
+    if (erlaubt && !erlaubt.has(id)) continue;
+    const satz = saetze.find((s) => woerter.some((w) => enthaeltWort(s.toLowerCase(), w)));
+    if (!satz) continue;
+    const negativ = NEGATIVWOERTER.some((w) => satz.toLowerCase().includes(w));
+    raus.push({ id, wertung: negativ ? -1 : (review.rating >= 4 ? 1 : -1), text: satz });
+  }
+  return raus;
+}
+
 function aspekteAusText(review, item) {
   const text = `${review.title} ${review.text}`.toLowerCase();
   const treffer = {};
@@ -1354,7 +1375,7 @@ function bewertungenFuer(item, von = 0, wie = 10) {
     if (i < echte.length) {
       // Handgeschriebene stehen vorne und bekommen ihre Aspekte nachtraeglich
       const r = echte[i];
-      liste.push({ ...r, aspekte: r.aspekte || aspekteAusText(r, item), avatar: avatarNummer(r.author, textZuZahl(item.id + ":av:" + i)) });
+      liste.push({ ...r, aspekte: r.aspekte || aspekteAusText(r, item), aspektSaetze: r.aspektSaetze || aspektSaetzeAusText(r, item), avatar: avatarNummer(r.author, textZuZahl(item.id + ":av:" + i)) });
       continue;
     }
     liste.push(baueBewertung(item, i));

@@ -6689,3 +6689,40 @@ function itemTitle(item) {
     if (h.ratingBreakdown) for (const k of Object.keys(h.ratingBreakdown)) h.ratingBreakdown[k] = Math.min(5, Math.round((h.ratingBreakdown[k] + plus) * 10) / 10);
   }
 })();
+
+/* Noch mehr Spitzenhaeuser (10.12.2026, Ben, siebter Lauf).
+   ------------------------------------------------------------------
+   Ben: "Wenn man 4,9 eingibt, filtert es sehr stark. Da wesentlich mehr
+   Hotels mit so einer guten Bewertung aufnehmen - viele Leute geben
+   natuerlich eine gute Bewertung an, wenn sie die Moeglichkeit haben."
+   Vorher hatten je Region etwa 15 Prozent der Haeuser 4,8 oder mehr und
+   etwa 6 Prozent eine 4,9.
+   Jetzt, je Region und je Art (Hotel, Ferienwohnung) getrennt: die besten
+   12 Prozent haben 4,9, die naechsten 16 Prozent mindestens 4,8 - also
+   gut 30 Prozent ab 4,8 -, die naechsten 12 Prozent mindestens 4,7, damit
+   die Stufen unter der Spitze nicht leerlaufen. Die Reihenfolge machen Gesamtnote und Teilnoten;
+   angehoben wird nur, nie gesenkt, und nur Haeuser, die schon 4,6 (fuer
+   4,9) bzw. 4,5 (fuer 4,8) hatten - kein schwaches Haus springt nach
+   oben (4,7 nur aus 4,5 und 4,6). Die Teilnoten steigen um denselben Betrag (hoechstens 5,0). Feste
+   Regel ohne Zufall: jeder Aufruf sieht dieselben Noten. */
+(function nochMehrSpitzenhaeuser() {
+  const alle = [...(typeof HOTELS !== "undefined" ? HOTELS : []), ...(typeof APARTMENTS !== "undefined" ? APARTMENTS : [])];
+  const gruppen = {};
+  for (const h of alle) (gruppen[`${h.ziel}|${h.type}`] ||= []).push(h);
+  const summe = (h) => Object.values(h.ratingBreakdown || {}).reduce((s, x) => s + x, 0);
+  const heben = (h, neu) => {
+    if (!(neu > (h.rating || 0))) return;
+    const plus = Math.round((neu - h.rating) * 10) / 10;
+    h.rating = neu;
+    if (h.ratingBreakdown) for (const k of Object.keys(h.ratingBreakdown)) h.ratingBreakdown[k] = Math.min(5, Math.round((h.ratingBreakdown[k] + plus) * 10) / 10);
+  };
+  for (const liste of Object.values(gruppen)) {
+    const reihe = liste.slice().sort((a, b) => (b.rating - a.rating) || (summe(b) - summe(a)) || String(a.id).localeCompare(String(b.id)));
+    const n49 = Math.ceil(reihe.length * 0.12), n48 = Math.ceil(reihe.length * 0.28), n47 = Math.ceil(reihe.length * 0.40);
+    reihe.forEach((h, i) => {
+      if (i < n49 && h.rating >= 4.6) heben(h, 4.9);
+      else if (i < n48 && h.rating >= 4.5) heben(h, 4.8);
+      else if (i < n47 && h.rating >= 4.5) heben(h, 4.7);
+    });
+  }
+})();

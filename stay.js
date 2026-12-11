@@ -202,7 +202,7 @@ function renderRooms() {
           <div class="room-info">
             <h4>${room.name}</h4>
             <div class="room-meta"><span>${room.size} m²</span><span>bis ${room.maxGuests} ${room.maxGuests === 1 ? "Person" : "Personen"}</span></div>
-            <div class="room-feats">${room.features.map((f) => `<span class="tag">${f}</span>`).join("")}</div>
+            <div class="room-feats">${(room.features || []).map((f) => `<span class="tag">${f}</span>`).join("")}</div>
             ${passt ? "" : `<p class="room-hinweis">Reicht nicht für ${personenProZimmer()} Personen pro Zimmer</p>`}
           </div>
           <div class="room-pick">
@@ -296,6 +296,19 @@ function aspektMarker(r) {
   ).join("")}</div>`;
 }
 
+/* Die Saetze, die einen Aspekt tragen, bekommen eine unsichtbare Klammer
+   (10.12.2026). Fuer die Person sieht der Text aus wie vorher; der Agent
+   findet darueber genau den Satz zu "Sauberkeit" und liest und zitiert nur
+   ihn - statt eines anderen Satzes derselben Bewertung. */
+function textMitAspektSaetzen(r) {
+  let text = String(r.text || "");
+  for (const s of r.aspektSaetze || []) {
+    if (!s.text || !text.includes(s.text) || text.includes(`>${s.text}<`)) continue;
+    text = text.replace(s.text, `<span class="aspekt-satz" data-aspekt="${s.id}" data-wertung="${s.wertung}">${s.text}</span>`);
+  }
+  return text;
+}
+
 function renderReviews() {
   const gesamt = item.reviewCount;
   const verteilung = notenverteilung(item);
@@ -358,7 +371,7 @@ function renderReviews() {
             <span class="review-rating">${r.rating.toFixed(1)}</span>
           </div>
           <h4>${r.title}</h4>
-          <p>${r.text}</p>
+          <p>${textMitAspektSaetzen(r)}</p>
           ${aspektMarker(r)}
         </article>`).join("")
         : `<p style="color:var(--ink-500)">Für diesen Filter liegen keine Bewertungen vor.</p>`}

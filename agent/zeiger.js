@@ -443,6 +443,12 @@ const Zeiger = {
     this.aktiv = true;
 
     await this.insBlickfeld(el);
+    /* Regler werden am Knopf gegriffen und gezogen (10.12.2026, Ben,
+       siebter Lauf): "Er ist ueber das Feld gehovert, aber hat den Cursor
+       nicht richtig an die Position gepackt - und dann ist der Regler so
+       magisch auf die richtige Stelle." Jetzt faehrt der Zeiger zum Knopf,
+       drueckt, zieht in kleinen Schritten zum Zielwert und laesst los. */
+    if (el.type === "range") return this.zieheRegler(el, wert, { hinweis });
     const ziel = this.zielpunkt(el);
     await this.bewegeZu(ziel.x, ziel.y);
     if (this.abbruch) return false;
@@ -463,6 +469,50 @@ const Zeiger = {
     return true;
   },
 
+  // Wo der Knopf eines Reglers bei einem Wert steht (Bildschirmpunkt)
+  reglerPunkt(el, wert) {
+    const k = el.getBoundingClientRect();
+    const min = Number(el.min || 0), max = Number(el.max || 100);
+    const anteil = max > min ? Math.min(1, Math.max(0, (Number(wert) - min) / (max - min))) : 0;
+    const knopf = Math.min(18, k.height || 18);   // Knopfbreite: der Weg endet eine halbe Breite vor dem Rand
+    return { x: k.left + knopf / 2 + anteil * Math.max(0, k.width - knopf), y: k.top + k.height / 2 };
+  },
+
+  async zieheRegler(el, wert, { hinweis = "" } = {}) {
+    const von = Number(el.value), nach = Number(wert);
+    const start = this.reglerPunkt(el, von);
+    await this.bewegeZu(start.x, start.y);
+    if (this.abbruch) { this.aktiv = false; return false; }
+    if (hinweis) this.beschrifte(hinweis);
+    el.classList.add("agent-hover");
+    await this.warte(this.streu(150, 40));
+    this.klickringZeigen();
+    const schritt = Number(el.step) > 0 ? Number(el.step) : 1;
+    const ziel = this.reglerPunkt(el, nach);
+    const strecke = Math.abs(ziel.x - start.x);
+    const n = Math.max(4, Math.min(18, Math.round(strecke / 14)));
+    const dauer = Math.min(700, 180 + strecke * 1.1);
+    for (let i = 1; i <= n && !this.abbruch; i++) {
+      const t = i / n, e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      const v = i === n ? nach : Math.round((von + (nach - von) * e) / schritt) * schritt;
+      el.value = String(v);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      const p = this.reglerPunkt(el, v);
+      this.setzePosition?.(p.x, p.y);
+      await this.warte(dauer / n);
+    }
+    el.value = String(wert);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+    // Fuer die Abnahme (A2): Start am Knopf, Zahl der Zwischenschritte
+    try { if (typeof Kern !== "undefined") Kern.notieren?.("regler_gezogen", { regler: el.id || null, von, nach, schritte: n, startX: Math.round(start.x), zielX: Math.round(ziel.x) }); } catch { /* ohne Kern */ }
+    await this.warte(120);
+    el.classList.remove("agent-hover");
+    this.beschrifte("");
+    this.aktiv = false;
+    return !this.abbruch;
+  },
+
   /* ==================================================================
      Lesen
      ================================================================== */
@@ -470,13 +520,14 @@ const Zeiger = {
   // Der Agent "liest" einen Bereich: hinfahren, kurz verweilen, den Bereich
   // hervorheben. Ohne diese Geste wirken Aussagen ueber Bewertungen, als
   // kaemen sie aus dem Nichts.
-  async lies(el, { dauer = 900, hinweis = "" } = {}) {
+  async lies(el, { dauer = 900, hinweis = "", zeile = false } = {}) {
     if (!el || this.abbruch) return false;
     this.aktiv = true;
 
     await this.insBlickfeld(el);
     const k = el.getBoundingClientRect();
-    await this.bewegeZu(k.left + Math.min(k.width * 0.3, 120), k.top + 26);
+    // zeile: ein einzelner Satz im Fliesstext - auf seine Mitte zeigen, nicht darunter
+    await this.bewegeZu(k.left + Math.min(k.width * 0.3, 120), zeile ? k.top + Math.min(k.height / 2, 12) : k.top + 26);
     if (this.abbruch) return false;
 
     el.classList.add("agent-liest");
