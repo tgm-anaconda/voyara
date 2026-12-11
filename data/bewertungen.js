@@ -1204,7 +1204,7 @@ function baueBewertung(item, index) {
     // Der Marker "+ Sauberkeit" sagt nur, DASS der Aspekt vorkommt; der Agent
     // zitierte dann einen anderen Satz derselben Bewertung (Preis-Leistung
     // unter Sauberkeit). Jetzt liest und zitiert er genau diesen Satz.
-    aspektSaetze: saetze.map((s) => ({ id: s.aspekt.id, wertung: s.wertung, text: s.text })),
+    aspektSaetze: saetze.map((s) => ({ id: s.aspekt.id, wertung: s.wertung, text: s.text })).filter(themaPasst),
     laenge: stufeName,
     avatar: avatarNummer(author, textZuZahl(item.id + ":av:" + index)),
   };
@@ -1290,6 +1290,20 @@ function enthaeltWort(text, wort) {
 
 // Die Saetze einer handgeschriebenen Bewertung, die einen Aspekt tragen -
 // dieselbe Erkennung wie aspekteAusText, aber mit dem Satz im Wortlaut
+/* Saetze, die nur ein Stichwort streifen, aber nicht vom Thema handeln
+   (11.12.2026, Ben: "dass er dann auch wirklich nur Saetze markiert, die
+   da auch wirklich Sinn machen ... teilweise ... thematisch nicht so 100%
+   gepasst"). Gefunden beim Durchsehen aller markierten Saetze zu
+   Sauberkeit, Essen und Kueche: Andrang am Tisch, Fruehstueck als
+   Tageszeit, Preise, Lage des Supermarkts. Diese Saetze bleiben in der
+   Bewertung stehen, werden aber keinem Thema mehr zugeordnet. */
+const THEMA_NICHT = {
+  essen: /stoßzeiten|freier tisch|früh da sein|vor dem frühstück|vergisst man das frühstück|platz zum frühstücken|zum frühstücken bin ich|in ruhe essen|ins gespräch|selbst gemacht|preise im restaurant|gruß aus der küche/i,
+  sauberkeit: /gearbeitet wird|viel grün/i,
+  kueche: /supermarkt/i,
+};
+function themaPasst(satz) { return !(THEMA_NICHT[satz.id] && THEMA_NICHT[satz.id].test(satz.text)); }
+
 function aspektSaetzeAusText(review, item) {
   const erlaubt = item ? new Set(aspekteFuer(item).map((a) => a.id)) : null;
   const saetze = String(review.text || "").split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
@@ -1298,8 +1312,20 @@ function aspektSaetzeAusText(review, item) {
     if (erlaubt && !erlaubt.has(id)) continue;
     const satz = saetze.find((s) => woerter.some((w) => enthaeltWort(s.toLowerCase(), w)));
     if (!satz) continue;
-    const negativ = NEGATIVWOERTER.some((w) => satz.toLowerCase().includes(w));
-    raus.push({ id, wertung: negativ ? -1 : (review.rating >= 4 ? 1 : -1), text: satz });
+    /* Lob oder Kritik am Satzteil mit dem Stichwort, nicht am ganzen Satz:
+       "Sauber, aber die Moebel sind alt." lobt die Sauberkeit (11.12.2026). */
+    const teile = satz.split(/[,;]\s*/);
+    let teil = teile.find((t) => woerter.some((w) => enthaeltWort(t.toLowerCase(), w))) || satz;
+    // Handelt der Rest des Satzes von keinem anderen Thema, gehoert er dazu ("Das Buffet ist okay, aber nach zehn Tagen kennt man es.")
+    const rest = teile.filter((t) => t !== teil).join(" ").toLowerCase();
+    if (rest && !Object.values(STICHWORTE).flat().some((w) => enthaeltWort(rest, w))) teil = satz;
+    const KRITIK = [...NEGATIVWOERTER, "könnte", "allerdings", "nur alle", "sollte", "überschaubar", "kennt man", "erwarte", "eintönig", "bessere jahre"];
+    const LOB = ["sauber", "gepflegt", "hervorragend", "highlight", "top", "gold wert", "viel auswahl", "ausgezeichnet"];
+    const klein = teil.toLowerCase();
+    const negativ = KRITIK.some((w) => klein.includes(w));
+    // Ohne Kritikwort: ein eindeutiges Lob oder ein abgetrennter Satzteil zaehlt als Lob ("Der Pool war jeden Morgen sauber."), sonst entscheidet die Gesamtnote
+    const lob = teil !== satz || LOB.some((w) => klein.includes(w));
+    raus.push({ id, wertung: negativ ? -1 : (lob || review.rating >= 4 ? 1 : -1), text: satz });
   }
   return raus;
 }
@@ -1375,7 +1401,7 @@ function bewertungenFuer(item, von = 0, wie = 10) {
     if (i < echte.length) {
       // Handgeschriebene stehen vorne und bekommen ihre Aspekte nachtraeglich
       const r = echte[i];
-      liste.push({ ...r, aspekte: r.aspekte || aspekteAusText(r, item), aspektSaetze: r.aspektSaetze || aspektSaetzeAusText(r, item), avatar: avatarNummer(r.author, textZuZahl(item.id + ":av:" + i)) });
+      liste.push({ ...r, aspekte: r.aspekte || aspekteAusText(r, item), aspektSaetze: (r.aspektSaetze || aspektSaetzeAusText(r, item)).filter(themaPasst), avatar: avatarNummer(r.author, textZuZahl(item.id + ":av:" + i)) });
       continue;
     }
     liste.push(baueBewertung(item, i));

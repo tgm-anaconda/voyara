@@ -10,7 +10,7 @@
 
    Ein ganzes Gespraech wie Bens siebter Lauf, mit Drehbuch statt Modell; Kern
    und Seite laufen echt. Jede abgenommene Bewegung hat eine Pruefung
-   (ABNAHME, A1-A12). Faellt eine Bewegung weg, wird der Lauf ROT - so geht
+   (ABNAHME, A1-A21). Faellt eine Bewegung weg, wird der Lauf ROT - so geht
    nichts Abgenommenes mehr still verloren. Die Liste steht auch im Vault
    ("Abnahmeliste Agent"). */
 async (page) => {
@@ -56,16 +56,19 @@ async (page) => {
         alleZeilen(e).some((z) => /^(Trefferliste durchgesehen|Geänderte Trefferliste durchgesehen|Trefferzahl geprüft): /.test(z)) || "keine Listen-Zeile",
         e.bloecke.every((b) => new Set(b).size === b.length) || "doppelte Zeile in einem Block",
       ],
-      "A2 Regler am Knopf gegriffen und gezogen": [
+      "A2 Regler: erst Knopf, dann Zielstelle angeklickt": [
         ev(e, "regler_gezogen").length > 0 || "kein Regler gezogen",
-        ev(e, "regler_gezogen").every((x) => x.schritte >= 4) || "Regler springt",
+        ev(e, "regler_gezogen").every((x) => x.art === "klick" && x.klicks === 2) || "Regler nicht über Knopf und Zielstelle geklickt",
       ],
       "A3 Flug sichtbar eingestellt (nichts vorbelegt)": [
         (() => { const f = ev(e, "flug_in_maske").slice(-1)[0]; return !f || (f.gesetzt || []).length >= 3 || "nur " + JSON.stringify(f?.gesetzt); })(),
         e.flugStand?.ab === "STR" || "Flugstand ab=" + e.flugStand?.ab,
       ],
-      "A4 Stichprobe je Wunsch: 3 Häuser, je bis 3 Sätze zum Thema": [
-        ev(e, "stichprobe_start").length >= 2 || "nur " + ev(e, "stichprobe_start").length + " Stichprobe(n)",
+      /* A4 geaendert am 11.12.2026 abends auf Bens Wunsch: erst alle Wuensche klaeren, dann EINE Stichprobe fuer alle (vorher eine je Wunsch) */
+      "A4 Eine Stichprobe nach der Wunschrunde für alle Wünsche: 3 Häuser, je bis 3 Sätze je Wunsch": [
+        ev(e, "stichprobe_start").length === 1 || ev(e, "stichprobe_start").length + " Stichproben statt einer",
+        (ev(e, "stichprobe_start")[0] || {}).aspekte >= 2 || "Stichprobe nicht für alle Wünsche",
+        (() => { const w = ev(e, "wuensche_abgewunken")[0]; const s = ev(e, "stichprobe_start")[0]; return (w && s && s.t > w.t) || "Stichprobe vor dem Ende der Wunschrunde"; })(),
         stich.length >= 6 || "nur " + stich.length + " Hausbesuche in Stichproben",
         stich.every((x) => x.einzelne >= 1 && x.einzelne <= 3) || "Satzzahl: " + stich.map((x) => x.einzelne).join(","),
         !/Ein Gast schreibt|bei [A-ZÄÖÜ][^:]+: (sehr gut|gut|gemischt)/.test(nach(e, "sauberkeit") + nach(e, "essen")) || "bewertet einzelne Häuser im Chat",
@@ -86,6 +89,32 @@ async (page) => {
       ],
       "A14 Jeder Scan beginnt oben": [
         ev(e, "scan_von_oben").length > 0 || "kein Scan protokolliert",
+      ],
+      "A15 Vor jeder Liste: ganz oben 2 Sekunden Pause": [
+        ev(e, "pause_oben").length > 0 || "keine Pause oben",
+      ],
+      "A19 Bewertungen: Halte über die ganze Liste verteilt": [
+        (() => { const d = ev(e, "kommentare_durchgescrollt").filter((x) => x.karten > 60 && (x.haltStellen || []).length >= 3); return (d.length && d.every((x) => Math.max(...x.haltStellen) > x.karten * 0.5)) || "Halte nur vorne: " + d.map((x) => `${Math.max(...(x.haltStellen || [0]))}/${x.karten}`).join(","); })(),
+      ],
+      "A20 Nach der Stichprobe: allgemeiner Eindruck, keine Häuser": [
+        /grundlegendes Bild/.test(e.chat) || "kein Eindruck im Chat",
+        (() => { const satz = (e.chat.split("\n").find((z) => /grundlegendes Bild/.test(z)) || ""); const namen = ev(e, "stichprobe_start").flatMap((x) => x.ids || []).map((id) => e.namen?.[id]).filter(Boolean); return !namen.some((n) => satz.includes(n)) || "nennt ein Haus"; })(),
+      ],
+      "A21 Mehr erfahren: Lage plus gelesene Aussagen je Wunsch": [
+        (e.mehr || []).length > 0 || "keine Zusammenfassung",
+        (e.mehr || []).every((t) => /Das Haus (liegt|ist)/.test(t) && /Bewertungen, die ich dazu gelesen habe/.test(t)) || "Schema fehlt: " + String((e.mehr || [])[0] || "").slice(0, 200),
+      ],
+      "A17 Stichprobe im Scrollen: anhalten, Haus öffnen, zurück an dieselbe Stelle, weiterscrollen": [
+        (() => { const d = ev(e, "stichprobe_im_durchgang"); const st = ev(e, "stichprobe_start"); return d.filter((x) => x.bis !== "ende").length >= 3 * st.length || `nur ${d.length} Halte bei ${st.length} Stichproben`; })(),
+        (() => { const d = ev(e, "stichprobe_im_durchgang"); for (let i = 1; i < d.length; i++) if (d[i].bis !== "ende" && d[i - 1].bis !== "ende" && d[i].scrollY + 5 < d[i - 1].scrollY) return "scrollt zurück statt weiter"; return true; })(),   // je Stichprobe: nach "ende" beginnt die naechste oben
+        ev(e, "stichprobe_im_durchgang").some((x) => x.bis === "ende") || "Rest der Liste nicht gescrollt",
+      ],
+      "A18 Rundgang: alle Bewertungen des Hauses durchgescrollt (nicht nur 30)": [
+        (() => { const i = e.prot.findIndex((x) => x.ereignis === "rundgang_start"); const d = e.prot.slice(i).filter((x) => x.ereignis === "kommentare_durchgescrollt"); return (d.length && d.every((x) => x.karten > 30)) || "nur " + d.map((x) => x.karten).join(","); })(),
+      ],
+      "A16 Hausseite: alle Kennzahlen unter dem Profil einzeln": [
+        ev(e, "kennzahlen_gelesen").length > 0 || "keine Kennzahlen gelesen",
+        ev(e, "kennzahlen_gelesen").every((x) => x.anzahl >= 3) || "nur einzelne Kennzahl",
       ],
       "A7 Korrektur: nachfragen statt löschen": [
         /Was soll ich bei „Ziel“ ändern\? Im Moment habe ich:/.test(e.chat) || "fragt nicht nach",
@@ -209,16 +238,18 @@ async (page) => {
         bloecke: (Kern.lauf.verlauf || []).filter((n) => n.rolle === "schritte").map((n) => (n.schritte || []).map((s) => s.text)),
         tempo: typeof STELLSCHRAUBEN !== "undefined" ? STELLSCHRAUBEN.tempo : null,
         nachrichten: (Kern.lauf.verlauf || []).filter((n) => n.rolle === "user" || n.rolle === "bot").map((n) => ({ rolle: n.rolle, text: String(n.text || "").slice(0, 200), zeit: n.zeit || null })),
-        flugStand: typeof Flug !== "undefined" ? Flug.get() : null }));
+        flugStand: typeof Flug !== "undefined" ? Flug.get() : null,
+        namen: Object.fromEntries((Kern.lauf.protokoll || []).filter((x) => x.ereignis === "stichprobe_start").flatMap((x) => x.ids || []).map((id) => [id, getItemById(id)?.name || id])),
+        mehr: (Kern.lauf.letzteVorlage || []).slice(0, 3).map((x, i) => { const id = typeof x === "string" ? x : x?.id; try { return Werkzeugkasten.hausSchema(getItemById(id), Kern.lauf.profil || {}, i, Kern.lauf) || ""; } catch (f) { return "Fehler " + f.message; } }) }));
       e.schritte = schritte;
       const verstoss = sz.ok(e).filter((x) => x !== true);
       if (/undefined|\bNaN\b|\[object/.test(e.chat)) verstoss.push("undefined im Chat");
       if (haengt) verstoss.push("haengt " + haengt); if (fehler.length) verstoss.push("Skriptfehler: " + fehler[0]);
-      aus[name] = { film: { prot: e.prot.filter((x) => ["phase", "suche", "regler_gezogen", "flug_in_maske", "stichprobe_start", "bewertungen_gelesen", "kommentare_durchgescrollt", "rundgang_start", "korrektur_gefragt", "vorschlagsansicht", "sammel_gezeigt", "scan_von_oben", "stichprobe_ueber_liste", "rundgang_ueber_liste"].includes(x.ereignis)), nachrichten: e.nachrichten }, abnahme: sz.liste ? sz.liste(e) : null, bloecke: e.bloecke, verstoss, werkzeugEnde: e.werkzeugEnde, vorlage: e.vorlage, zeiten: e.zeiten, seite: e.seiteFilter, nichtGesetzt: e.nichtGesetzt, chat: e.chat, auswahlen: e.auswahlen, umAnzahl: e.umAnzahl, schritte: schritte.map((s) => `${(s.ms / 1000).toFixed(1)}s ${s.du} -> ${String(s.neu || "").slice(0, 160)}  [${String(s.ereig || "").slice(0, 300)}]`), dauer: e.dauer };
+      aus[name] = { film: { prot: e.prot.filter((x) => ["phase", "suche", "regler_gezogen", "flug_in_maske", "stichprobe_start", "bewertungen_gelesen", "kommentare_durchgescrollt", "rundgang_start", "korrektur_gefragt", "vorschlagsansicht", "sammel_gezeigt", "scan_von_oben", "stichprobe_ueber_liste", "rundgang_ueber_liste", "pause_oben", "kennzahlen_gelesen", "stichprobe_im_durchgang", "wuensche_abgewunken"].includes(x.ereignis)), nachrichten: e.nachrichten }, abnahme: sz.liste ? sz.liste(e) : null, bloecke: e.bloecke, verstoss, werkzeugEnde: e.werkzeugEnde, vorlage: e.vorlage, zeiten: e.zeiten, seite: e.seiteFilter, nichtGesetzt: e.nichtGesetzt, chat: e.chat, auswahlen: e.auswahlen, umAnzahl: e.umAnzahl, schritte: schritte.map((s) => `${(s.ms / 1000).toFixed(1)}s ${s.du} -> ${String(s.neu || "").slice(0, 160)}  [${String(s.ereig || "").slice(0, 300)}]`), dauer: e.dauer, mehr: e.mehr };
     } catch (e) { aus[name] = { verstoss: ["Abbruch " + e.message.slice(0, 160)] }; }
     await ctx.close();
   };
   await Promise.all(namen.map(einer));
   const schlecht = namen.filter((n) => aus[n].verstoss.length);
-  return JSON.stringify({ film: Object.fromEntries(namen.map((n) => [n, aus[n].film])), abnahme: Object.fromEntries(namen.map((n) => [n, aus[n].abnahme])), bloecke: Object.fromEntries(namen.map((n) => [n, aus[n].bloecke])), arm: ARM, gesamt: namen.length, gut: namen.length - schlecht.length, schlecht: schlecht.map((n) => ({ n, ...aus[n] })), alle: Object.fromEntries(namen.map((n) => [n, aus[n].schritte])), diag: Object.fromEntries(namen.map((n) => [n, { seite: aus[n].seite, nichtGesetzt: aus[n].nichtGesetzt, zeiten: aus[n].zeiten }])) }, null, 1);
+  return JSON.stringify({ film: Object.fromEntries(namen.map((n) => [n, aus[n].film])), abnahme: Object.fromEntries(namen.map((n) => [n, aus[n].abnahme])), bloecke: Object.fromEntries(namen.map((n) => [n, aus[n].bloecke])), arm: ARM, gesamt: namen.length, gut: namen.length - schlecht.length, schlecht: schlecht.map((n) => ({ n, ...aus[n] })), alle: Object.fromEntries(namen.map((n) => [n, aus[n].schritte])), diag: Object.fromEntries(namen.map((n) => [n, { seite: aus[n].seite, nichtGesetzt: aus[n].nichtGesetzt, zeiten: aus[n].zeiten, chat: aus[n].chat, mehr: aus[n].mehr }])) }, null, 1);
 }

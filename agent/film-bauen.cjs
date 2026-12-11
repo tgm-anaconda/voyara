@@ -13,10 +13,10 @@ const t0 = bilder[0]?.t || 0;
 const WORT = { suche: "Suche", regler_gezogen: "Regler gezogen", flug_in_maske: "Flug in der Maske", stichprobe_start: "Stichprobe startet",
   bewertungen_gelesen: "Bewertungen gelesen", kommentare_durchgescrollt: "Kommentare durchgescrollt", rundgang_start: "Rundgang startet",
   korrektur_gefragt: "Korrektur: fragt nach", vorschlagsansicht: "Vorschläge vorgelegt", sammel_gezeigt: "Abgleich gezeigt",
-  scan_von_oben: "Scan beginnt oben", stichprobe_ueber_liste: "Über die Liste zum nächsten Haus", rundgang_ueber_liste: "Über die Liste zum nächsten Haus" };
+  scan_von_oben: "Scan beginnt oben", stichprobe_ueber_liste: "Über die Liste zum nächsten Haus", rundgang_ueber_liste: "Über die Liste zum nächsten Haus", pause_oben: "Ganz oben: 2 s Pause", kennzahlen_gelesen: "Alle Kennzahlen unter dem Profil gelesen", stichprobe_im_durchgang: "Stichprobe im Scrollen", wuensche_abgewunken: "Wunschrunde abgeschlossen" };
 const kapitel = [
   ...film.nachrichten.filter((n) => n.zeit).map((n) => ({ t: n.zeit, art: n.rolle === "user" ? "du" : "agent", text: (n.rolle === "user" ? "DU: " : "AGENT: ") + n.text })),
-  ...film.prot.map((x) => ({ t: x.t, art: x.ereignis === "phase" ? "phase" : "aktion", text: x.ereignis === "phase" ? x.text : `${WORT[x.ereignis] || x.ereignis}${x.regler ? ` (${x.regler}: ${x.von} → ${x.nach})` : ""}${x.aspekt ? ` (${x.aspekt}, ${x.einzelne ?? ""})` : ""}${x.themen ? ` (${x.themen.join(", ")}, ${x.karten} Kommentare)` : ""}${x.gesetzt ? `: ${x.gesetzt.join(", ")}` : ""}` })),
+  ...film.prot.map((x) => ({ t: x.t, art: x.ereignis === "phase" ? "phase" : "aktion", text: x.ereignis === "phase" ? x.text : `${WORT[x.ereignis] || x.ereignis}${x.regler ? ` (${x.regler}: ${x.von} → ${x.nach})` : ""}${x.aspekt ? ` (${x.aspekt}, ${x.einzelne ?? ""})` : ""}${x.themen ? ` (${x.themen.join(", ")}, ${x.karten} Kommentare)` : ""}${x.gesetzt ? `: ${x.gesetzt.join(", ")}` : ""}${x.bis ? ` (bis ${x.bis}, Stelle ${x.scrollY})` : ""}${x.haltStellen ? ` - Halte bei ${x.haltStellen.map((h) => h + 1).join(", ")}` : ""}${x.art === "klick" ? " (Knopf, dann Zielstelle geklickt)" : ""}` })),
 ].filter((k) => k.t >= t0).sort((a, b) => a.t - b.t);
 const rel = path.relative(path.dirname(ziel), dir);
 // Direkt zu den neu umgebauten Stellen (11.12.2026)
@@ -27,7 +27,7 @@ img{max-width:100%;max-height:82vh;background:#222}#bar{width:96%;display:flex;g
 #r{width:420px;overflow:auto;background:#1b1b1b;border-left:1px solid #333}h3{margin:12px}.k{padding:4px 12px;cursor:pointer;border-bottom:1px solid #262626}.k:hover{background:#2a2a2a}.k.an{background:#33415c}
 .du{color:#8fd3ff}.agent{color:#ddd}.phase{color:#aaa;font-style:italic}.aktion{color:#ffd479}.ok{color:#7ddc7d}.rot{color:#ff7b7b}button{font:inherit}</style></head><body>
 <div id="l"><img id="b"><div id="bar"><button id="p">▶</button><select id="s"><option>0.5</option><option selected>1</option><option>2</option><option>4</option></select><input id="z" type="range" min="0" max="${bilder.length - 1}" value="0"><span id="u"></span></div></div>
-<div id="r"><h3>Abnahmeliste</h3>${Object.entries(abnahme).map(([k, v]) => `<div class="k ${v.every((x) => x === true) ? "ok" : "rot"}">${v.every((x) => x === true) ? "✓" : "✗"} ${k}${v.filter((x) => x !== true).map((x) => `<br><small>${x}</small>`).join("")}</div>`).join("")}
+<div id="r">${process.env.STAND ? `<h3 style="color:#7ddc7d">${process.env.STAND}</h3>` : ""}<h3>Abnahmeliste</h3>${Object.entries(abnahme).map(([k, v]) => `<div class="k ${v.every((x) => x === true) ? "ok" : "rot"}">${v.every((x) => x === true) ? "✓" : "✗"} ${k}${v.filter((x) => x !== true).map((x) => `<br><small>${x}</small>`).join("")}</div>`).join("")}
 ${HIGHLIGHTS.length ? `<h3>Neu umgebaut - direkt hinspringen</h3>${HIGHLIGHTS.map((h) => `<div class="k aktion" onclick="zeige(B.findIndex(b=>b[1]>=${h.t - t0}));lauf=false;document.getElementById('p').click()">▶ ${h.titel}</div>`).join("")}` : ""}<h3>Kapitel (anklicken zum Springen)</h3><div id="ks"></div></div>
 <script>const B=${JSON.stringify(bilder.map((b) => [b.f, b.t - t0]))},K=${JSON.stringify(kapitel.map((k) => [k.t - t0, k.art, k.text]))},D=${JSON.stringify(rel)};
 const img=document.getElementById("b"),z=document.getElementById("z"),u=document.getElementById("u");let i=0,lauf=false,tm=null;

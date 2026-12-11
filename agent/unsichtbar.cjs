@@ -42,6 +42,15 @@ const { chromium } = require(ort);
   browser.newContext = async (...a) => {
     if (process.env.VIDEO) a[0] = { ...(a[0] || {}), recordVideo: { dir: process.env.VIDEO, size: { width: 1440, height: 900 } } };
     const c = await neuCtx(...a); c.on("page", hoeren);
+    /* AUFKLAPPEN=1 (11.12.2026, Tom): Im Film jede Schrittliste
+       ("N Schritte gearbeitet") aufklappen, sobald sie erscheint - damit man
+       beim Ansehen nachlesen kann, was der Agent getan hat. Nur fuer Filme;
+       zaehlt in diesem Lauf als schritte_geoeffnet, die Messung echter
+       Teilnehmender beruehrt es nicht. */
+    if (process.env.AUFKLAPPEN) await c.addInitScript(() => {
+      const auf = () => document.querySelectorAll(".msg.schritte:not(.offen) .schritte-kopf").forEach((k) => { if (!k.dataset.filmAuf) { k.dataset.filmAuf = "1"; setTimeout(() => k.click(), 400); } });
+      new MutationObserver(auf).observe(document, { childList: true, subtree: true });
+    });
     if (process.env.FILM) c.on("page", filmen);
     return c;
   };

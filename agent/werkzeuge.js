@@ -12,6 +12,20 @@
 //   daten - was der Agent dabei erfahren hat, geht spaeter ans Modell
 
 const Werkzeuge = {
+  /* Einstellen schneller (11.12.2026, Tom nach dem Bericht-Film: "wenn er
+     die Region einstellt und das Alter von den Leuten und die Anzahl der
+     Leute, dann dauert das schon echt lange ... kann man schon echt noch um
+     einiges reduzieren"). Gemessen: Reisende samt Alter 7,8 s, vier Regionen
+     4,9 s. Fuer diese Handlungen faehrt der Zeiger 1,8-mal so schnell, danach
+     wieder wie vorher - auch bei einem Abbruch (Muster wie beim Flugvergleich
+     in werkzeugkasten.js). */
+  EINSTELLEN_SCHNELLER: 1.8,
+  async schneller(fn) {
+    const vorher = Zeiger.tempo;
+    Zeiger.tempo = (vorher || 1) * this.EINSTELLEN_SCHNELLER;
+    try { return await fn(); } finally { Zeiger.tempo = vorher; }
+  },
+
   /* ==================================================================
      Wo bin ich gerade?
      ================================================================== */
@@ -107,18 +121,19 @@ const Werkzeuge = {
        unterschiedlichen Regionen anklickt, das geht auch viel, viel
        schneller"). Liegt die Zeile nah am Zeiger, ein kurzer Weg ohne
        Ueberschwingen und kaum Pause - sonst wie bisher. */
-    const nah = Math.hypot(ziel.x - Zeiger.x, ziel.y - Zeiger.y) < 140;
-    await Zeiger.bewegeZu(ziel.x, ziel.y, { ueberschwingen: !nah });
+    // Nochmals schneller (11.12.2026 abends, Ben: "das geht auch noch ein bisschen schneller")
+    const nah = Math.hypot(ziel.x - Zeiger.x, ziel.y - Zeiger.y) < 200;
+    await Zeiger.bewegeZu(ziel.x, ziel.y, { ueberschwingen: !nah, faktor: nah ? 0.5 : 1 });
     if (Zeiger.abbruch) return false;
     ziel = await Zeiger.nachzielen(zeile, ziel);
     if (Zeiger.abbruch) return false;
 
     zeile.classList.add("agent-hover");
     Zeiger.beschrifte(hinweis);
-    await Zeiger.warte(nah ? 60 : Zeiger.streu(150, 40));
+    await Zeiger.warte(nah ? 30 : Zeiger.streu(150, 40));
     Zeiger.klickringZeigen();
     Zeiger.echterKlick(input, ziel.x, ziel.y);
-    await Zeiger.warte(nah ? 50 : 110);
+    await Zeiger.warte(nah ? 25 : 110);
     zeile.classList.remove("agent-hover");
     Zeiger.beschrifte("");
     return true;
@@ -213,7 +228,7 @@ const Werkzeuge = {
     }
 
     if (erwachsene !== null || kinder !== null) {
-      await this.belegungSetzen(erwachsene, kinder, kinderAlter);
+      await this.schneller(() => this.belegungSetzen(erwachsene, kinder, kinderAlter));
       getan.push(`${erwachsene ?? "?"} Erwachsene${kinder ? `, ${kinder} Kinder${kinderAlter?.length ? ` (${kinderAlter.join(", ")} J.)` : ""}` : ""}`);
     }
 
@@ -466,7 +481,7 @@ const Werkzeuge = {
        Ueberzaehlige Haken werden abgewaehlt. Ohne das bliebe nach einem
        Wechsel von "warm" zu "kalt" beides stehen, und die Liste zeigte
        Lappland neben Mallorca. */
-    if (wunsch.ziele !== undefined) {
+    if (wunsch.ziele !== undefined) await this.schneller(async () => {
       const soll = new Set(wunsch.ziele || []);
       const namen = [];
       for (const el of [...panel.querySelectorAll(".js-ziel")]) {
@@ -484,7 +499,7 @@ const Werkzeuge = {
         if (await this.klickeFilterZeile(el, name) && gewollt) namen.push(name);
       }
       if (namen.length) gesetzt.push(namen.length > 3 ? `${namen.length} Regionen` : namen.join(", "));
-    }
+    });
 
     for (const b of wunsch.verpflegung || []) {
       const el = this.finde(`.js-board[value="${b}"]`, panel);
@@ -732,7 +747,8 @@ const Werkzeuge = {
       await Zeiger.lies(karte, { dauer: 320, hinweis: item ? `${item.name}${note ? ` · ${note} von 5` : ""}` : "vergleiche" });
     };
     const r = await this.scrollDurch({
-      elemente: alle, halte, beiHalt, zaehlwort: Werkzeugkasten.artWortJetzt(true), tempoMs: 22, zielSek: 3.5,
+      elemente: alle, halte, beiHalt, zaehlwort: Werkzeugkasten.artWortJetzt(true), tempoMs: 22, zielSek: 2.5, ganzOben: true,   // 3,5 -> 2,5 s (11.12.2026, Tom)
+     
     });
     // Dieselbe Selbstpruefung wie bei den Bewertungen: Steht die Seite still,
     // waehrend der Agent "vergleicht", steht das im Protokoll. Bei wenigen
@@ -768,7 +784,7 @@ const Werkzeuge = {
      `halte` sind Elemente, an denen angehalten wird; `beiHalt` bekommt
      das Element und die laufende Nummer. Rueckgabe sagt, ob sich
      wirklich etwas bewegt hat. */
-  async scrollDurch({ elemente, halte = [], beiHalt = null, zaehlwort = "", tempoMs = 24, zielSek = 7, zurueck = true }) {
+  async scrollDurch({ elemente, halte = [], beiHalt = null, zaehlwort = "", tempoMs = 24, zielSek = 7, zurueck = true, ganzOben = false, ab = null, bisHalt = false }) {
     /* Erst losscrollen, wenn die Seite steht (19.11.2026).
        Ben: "Die Seite hat noch gar nicht richtig geladen und er scrollt
        schon so ganz verrueckt runter." Gewartet wird auf das Ende des
@@ -907,7 +923,12 @@ const Werkzeuge = {
        zwei Haeusern 66 s fuer den ganzen Zug. Jetzt hat jede Strecke eine
        Zielzeit (Liste 7 s, Bewertungen 3 s), egal wie lang sie ist -
        weiter Bild fuer Bild, ohne Spruenge. */
-    const geschwindigkeit = Math.min(24000, Math.max(2500, (bis - von) / zielSek));
+    /* Reine Durchgaenge schneller (11.12.2026, Tom: "das Runterscrollen auf
+       der Seite, das kann er schon noch ein bisschen schneller machen. Vor
+       allem bei diesen Durchgaengen, wo er halt wirklich nur runterscrollt").
+       Obergrenze 24000 -> 32000 Pixel pro Sekunde; bei langen Listen griff
+       die alte Grenze und die Zielzeit wurde nie erreicht. */
+    const geschwindigkeit = Math.min(32000, Math.max(2500, (bis - von) / zielSek));
     const naechstesBild = () => new Promise((f) => (document.hidden
       ? setTimeout(() => f(performance.now()), 16)
       : requestAnimationFrame(f)));
@@ -947,15 +968,38 @@ const Werkzeuge = {
        Seite ohne Bewegung an den Anfang, und der Zeiger blieb unten bei den
        Filtern stehen. Jetzt rollt die Seite sichtbar nach oben, der Zeiger
        faehrt auf das erste Element, dann geht es nach unten. */
-    try { if (typeof Kern !== "undefined") Kern.notieren?.("scan_von_oben", { vorher: Math.round(window.scrollY), von: Math.round(von), elemente: elemente.length }); } catch { /* ohne Kern */ }
-    if (Math.abs(window.scrollY - von) > 40) {
-      window.scrollTo({ top: von, behavior: "smooth" });
-      await Zeiger.warteAufScrollende?.();
+    try { if (typeof Kern !== "undefined") Kern.notieren?.("scan_von_oben", { vorher: Math.round(window.scrollY), von: Math.round(ab != null ? ab : von), elemente: elemente.length }); } catch { /* ohne Kern */ }
+    /* Bei Listen ganz an den Seitenanfang, dort 2 Sekunden stehen, dann
+       erst los (11.12.2026, Ben: "ganz nach oben auf die Seite scrollen
+       und dann kurz 2 Sekunden warten und dann erst mit der Recherche
+       beginnen ... so ist es jetzt 'n bisschen zu schnell"). Die 2 s
+       sind echte Sekunden, unabhaengig vom Tempo-Regler. */
+    if (ganzOben) {
+      if (window.scrollY > 4) {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        await Zeiger.warteAufScrollende?.();
+      }
+      try { if (typeof Kern !== "undefined") Kern.notieren?.("pause_oben", { ms: 2000 }); } catch { /* ohne Kern */ }
+      await Zeiger.warte(2000 * (Zeiger.tempo || 1));
     }
-    window.scrollTo({ top: von, behavior: "instant" });
-    const erstes = elemente[0]?.getBoundingClientRect();
-    if (erstes && !Zeiger.armB?.()) await Zeiger.bewegeZu(erstes.left + Math.min(erstes.width * 0.3, 120), Math.max(40, erstes.top + 26), { ueberschwingen: false });
-    await Zeiger.warte(80);
+    /* Ein Zug von oben nach unten, ohne Zwischenhalt (11.12.2026 abends,
+       Ben: "dieses Scrollen vom Anfang an der Seite aktuell ein bisschen
+       unnatuerlich ... ganz am Anfang sehr gut"). Ursache: Seit dem
+       11.12. lief der Anfang in drei Stuecken - weich nach oben, weich
+       zum Listenanfang, dort halten, Zeiger auf die erste Karte, Zeiger
+       zur Ruhestelle, dann erst der gleichmaessige Zug. Jetzt beginnt
+       der gleichmaessige Zug dort, wo die Seite steht (oben bzw. bei
+       `ab`), und der Zeiger gleitet einmal zur Ruhestelle. */
+    if (ganzOben || ab != null) {
+      if (ab != null && Math.abs(window.scrollY - ab) > 4) window.scrollTo({ top: ab, behavior: "instant" });
+      y = ab != null ? window.scrollY : Math.min(window.scrollY, von);
+    } else {
+      if (Math.abs(window.scrollY - von) > 40) {
+        window.scrollTo({ top: von, behavior: "smooth" });
+        await Zeiger.warteAufScrollende?.();
+      }
+      window.scrollTo({ top: von, behavior: "instant" });
+    }
     beschriften();
     /* Die Zahl folgt jeder Bewegung, nicht nur den Schritten.
        ----------------------------------------------------------------
@@ -997,6 +1041,8 @@ const Werkzeuge = {
         beschriften();
         zuletzt = await naechstesBild();   // die Haltezeit zaehlt nicht als Strecke
       }
+      // Stichprobe im Durchgang: nach dem letzten Halt stehen bleiben, dort geht es ins Haus (11.12.2026)
+      if (bisHalt && naechstes >= halte.length) break;
       const jetzt = await naechstesBild();
       const dt = Math.min(50, Math.max(0, jetzt - zuletzt));
       zuletzt = jetzt;
@@ -1012,7 +1058,7 @@ const Werkzeuge = {
       naechstes += 1;
     }
     } finally { if (ticker) clearInterval(ticker); }
-    if (zaehlwort && !Zeiger.abbruch) {
+    if (zaehlwort && !Zeiger.abbruch && !bisHalt) {
       // Am Ende steht unten die letzte Karte im Bild - die Zahl kommt
       // dort von selbst an; gesetzt wird sie nur, falls die letzte Karte
       // niedriger ist als der Rand
@@ -1144,7 +1190,7 @@ const Werkzeuge = {
     return { ok: true, text: gesetzt.length ? `In der Suchmaske eingestellt und gesucht: ${gesetzt.join(", ")}.` : "Der Flug stand schon so in der Suchmaske.", daten: { gesetzt, gesucht } };
   },
 
-  async listeUeberfliegen({ zielSek = 3.5, halteAnteile = [], halteHinweis = null } = {}) {
+  async listeUeberfliegen({ zielSek = 2.5, halteAnteile = [], halteHinweis = null } = {}) {
     const liste = this.finde("#resultList");
     if (!liste) return this.fehlt("Die Trefferliste");
     /* Nur, was wirklich buchbar in der Liste steht.
@@ -1214,7 +1260,7 @@ const Werkzeuge = {
       if (typeof Kern !== "undefined") Kern.notieren?.("haus_ueberflogen", { name, nr });
     };
 
-    const r = await this.scrollDurch({ elemente: karten, halte, beiHalt, zaehlwort: Werkzeugkasten.artWortJetzt(true), tempoMs: 22, zielSek });
+    const r = await this.scrollDurch({ elemente: karten, halte, beiHalt, zaehlwort: Werkzeugkasten.artWortJetzt(true), tempoMs: 22, zielSek, ganzOben: true });
     // Dieselbe Selbstpruefung wie bei den Bewertungen
     if (!r.gescrollt && karten.length > 6 && typeof Kern !== "undefined") {
       Kern.notieren?.("scroll_ohne_wirkung", { wo: "trefferliste_ueberflogen", karten: karten.length });
@@ -1325,7 +1371,8 @@ const Werkzeuge = {
     // Schneller als ein Mensch, aber lesbar: kurzer Satz kurz, langer laenger
     // 45 Zeichen: gut 1,3 s auf der Uhr (geteilt durch das Tempo), 120 Zeichen: gut 2,3 s
     // 11.12.2026 (Ben: "kurz stehen bleibt und die scannt"): kuerzer, 45 Zeichen knapp 0,9 s auf der Uhr
-    return Math.max(400, Math.min(1000, 250 + String(text || "").length * 8));
+    // 11.12.2026 abends: drei Saetze je Wunsch, also bis zu neun Halte je Haus - je Halt kuerzer (Ben: "muss halt nicht so Ewigkeiten brauchen")
+    return Math.max(350, Math.min(750, 200 + String(text || "").length * 5));
   },
   /* Mehrere Wuensche in einem Durchgang (11.12.2026, Ben: "dass er sich
      merkt, er soll Essen und Sauberkeit auf allen Seiten kontrollieren, und
@@ -1350,13 +1397,37 @@ const Werkzeuge = {
       const gut = alle.filter((s) => s.dataset.wertung === "1"), schlecht = alle.filter((s) => s.dataset.wertung !== "1");
       const nP = Math.min(plus, gut.length), nM = Math.min(minus, schlecht.length);
       const rest = anzahl - nP - nM;
-      const wahl = [...gut.slice(0, nP + Math.max(0, rest)), ...schlecht.slice(0, nM)];
-      if (wahl.length < anzahl) wahl.push(...schlecht.slice(nM, nM + anzahl - wahl.length));
+      /* Ueber die ganze Liste verteilt statt die ersten (11.12.2026 abends,
+         Ben: "als wuerde er nur bei den ersten 30 ... dass er dann mal bei
+         230 noch einen findet und bei 400 noch mal einen"). Die Liste wird
+         in gleich grosse Abschnitte geteilt, aus jedem ein Satz. */
+      const verteilt = (liste, n) => {
+        if (n <= 0) return [];
+        if (liste.length <= n) return [...liste];
+        const raus = [];
+        for (let i = 0; i < n; i++) {
+          const lo = Math.floor((i * liste.length) / n), hi = Math.max(lo + 1, Math.floor(((i + 1) * liste.length) / n));
+          raus.push(liste[lo + Math.floor(Math.random() * (hi - lo))]);
+        }
+        return raus;
+      };
+      const lob = verteilt(gut, nP + Math.max(0, rest)), krit = verteilt(schlecht, nM);
+      const wahl = [...lob, ...krit];
+      if (wahl.length < anzahl) wahl.push(...schlecht.filter((x) => !krit.includes(x)).slice(0, anzahl - wahl.length));
       return wahl.slice(0, anzahl);
     };
+    /* Die Mischung bleibt (11.12.2026 abends): Waren die lobenden Saetze
+       schon in anderen Haeusern gelesen, fuellte er bisher mit Kritik auf -
+       das dritte Haus las sich dann nur kritisch, obwohl seine Teilnote gut
+       ist. Jetzt lieber ein schon gelesener Lob-Satz als ein verzerrtes Bild. */
+    const zaehle = (w) => ({ p: w.filter((s) => s.dataset.wertung === "1").length, m: w.filter((s) => s.dataset.wertung !== "1").length });
     const alleWahl = () => themen.map((x) => {
       let w = waehle(x.aid, false);
-      if (w.length < anzahl) { const w2 = waehle(x.aid, true); if (w2.length > w.length) w = w2; }   // lieber einmal doppelt als ein leerer Hausbesuch
+      const z = zaehle(w);
+      if (w.length < anzahl || z.p < plus) {
+        const w2 = waehle(x.aid, true), z2 = zaehle(w2);
+        if (w2.length > w.length || (z2.p > z.p && w2.length >= w.length)) w = w2;   // lieber einmal doppelt als ein leerer oder schiefer Hausbesuch
+      }
       return w;
     });
     let jeThema = alleWahl();
@@ -1392,7 +1463,7 @@ const Werkzeuge = {
       const halte = [...new Set(wahl.map((s) => s.closest(".review-item")))];
       await this.scrollDurch({ elemente: karten, halte, zaehlwort: "Bewertungen", tempoMs: 16, zielSek: karten.length > 15 ? 2.4 : 1.6, zurueck: false,
         beiHalt: async (karte) => { for (const s of wahl.filter((x) => x.closest(".review-item") === karte)) await lesen(s); } });
-      if (typeof Kern !== "undefined") Kern.notieren?.("kommentare_durchgescrollt", { id, karten: karten.length, halte: halte.length, themen: themen.map(labelVon) });
+      if (typeof Kern !== "undefined") Kern.notieren?.("kommentare_durchgescrollt", { id, karten: karten.length, halte: halte.length, themen: themen.map(labelVon), haltStellen: halte.map((h) => karten.indexOf(h)) });
     } else {
       for (const s of wahl) await lesen(s);
     }
@@ -1677,23 +1748,32 @@ const Werkzeuge = {
     const bild = document.querySelector("#gallery img, #gallery .scene, #gallery > *");
     if (bild && !Zeiger.abbruch) { phase("Sieht sich die Bilder an"); await Zeiger.lies(bild, { dauer: 350, hinweis: "Bilder" }); gesehen.push("Bilder"); }
 
-    // 1. Lage bzw. Groesse
+    /* Die ganze Seite von oben nach unten (11.12.2026, Ben: "er geht immer
+       nur auf Naehe zum Strand ... immer nur auf den ersten von diesen 4,
+       die direkt unterm Profil sind. Da sollte er alle durchgehen ... dass
+       es wirklich so aussieht, als wuerde er die gesamte Seite scannen.")
+       Jetzt: Beschreibung, jede der Kennzahlen unter dem Profil einzeln,
+       mehrere Ausstattungsmerkmale, alle Zimmerzeilen - je kurz. */
+    const kurzText = (el) => [...el.querySelectorAll("strong, span")].map((x) => x.textContent.trim()).filter(Boolean).join(" ");
+
+    // 1. Beschreibung und alle Kennzahlen (Lage bzw. Groesse)
     if (!Zeiger.abbruch) {
-      if (item.type === "apartment") {
-        phase("Prüft Größe und Belegung");
-        const f1 = fakt(/schlafzimmer/i), f2 = fakt(/belegung|personen/i);
-        if (f1) await Zeiger.lies(f1, { dauer: 300, hinweis: "Schlafzimmer" });
-        if (f2 && !Zeiger.abbruch) await Zeiger.lies(f2, { dauer: 250, hinweis: "Belegung" });
-        if (f1 || f2) gesehen.push("Größe");
-      } else {
-        phase("Prüft die Lage");
-        const f = fakt(/strand/i) || fakt(/zentrum/i);
-        if (f) { await Zeiger.lies(f, { dauer: 350, hinweis: /strand/i.test(f.textContent) ? "Entfernung zum Strand" : "Entfernung zum Zentrum" }); gesehen.push("Lage"); }
+      const text = document.querySelector("#aboutPanel > p");
+      if (text) { phase("Liest die Beschreibung"); await Zeiger.lies(text, { dauer: 300, hinweis: "Beschreibung" }); }
+      phase(item.type === "apartment" ? "Prüft Größe und Belegung" : "Prüft die Lage");
+      const fakten = [...document.querySelectorAll("#aboutPanel .fact")];
+      for (const f of fakten) {
+        if (Zeiger.abbruch) break;
+        await Zeiger.lies(f, { dauer: 220, hinweis: kurzText(f) });
+      }
+      if (fakten.length) {
+        gesehen.push(item.type === "apartment" ? "Größe" : "Lage");
+        try { if (typeof Kern !== "undefined") Kern.notieren?.("kennzahlen_gelesen", { id, anzahl: fakten.length }); } catch { /* ohne Kern */ }
       }
       if (item.distanceToBeach != null) schritte.push(item.distanceToBeach === 0 ? "direkt am Strand" : `${String(item.distanceToBeach).replace(".", ",")} km zum Strand`);
     }
 
-    // 2. Ausstattung
+    // 2. Ausstattung als ganzer Block (11.12.2026 abends, Ben: "den kann er auch als Ganzes einmal kurz scannen ... die einzelnen Aspekte ... wirkt ein bisschen komisch")
     const ausst = document.querySelector(".amenity-grid");
     if (ausst && !Zeiger.abbruch) { phase("Prüft die Ausstattung"); await Zeiger.lies(ausst, { dauer: 450, hinweis: "Ausstattung" }); gesehen.push("Ausstattung"); }
 
@@ -1706,7 +1786,15 @@ const Werkzeuge = {
       const proZimmer = personenProZimmer || 1;
       const i = item.rooms.findIndex((r) => (r.maxGuests || 0) >= proZimmer);
       const passend = i > -1 ? zeilen[i] : null;
-      if (passend) { await Zeiger.lies(passend, { dauer: 300, hinweis: "Zimmer prüfen" }); gesehen.push("Zimmer"); }
+      // Alle Zimmerzeilen kurz ueberfliegen, am passenden Zimmer bleibt er laenger
+      const ueberflug = zeilen.slice(0, 4);
+      if (passend && !ueberflug.includes(passend)) ueberflug.push(passend);
+      for (const z of ueberflug) {
+        if (Zeiger.abbruch) break;
+        if (z === passend) await Zeiger.lies(z, { dauer: 300, hinweis: "Zimmer prüfen" });
+        else await Zeiger.lies(z, { dauer: 140, hinweis: "Zimmer" });
+      }
+      if (passend) gesehen.push("Zimmer");
       const groesser = item.rooms.filter((r) => (r.maxGuests || 0) >= proZimmer).length;
       schritte.push(groesser
         ? `${groesser} ${groesser === 1 ? "Zimmer ist" : "Zimmer sind"} groß genug für ${proZimmer} ${proZimmer === 1 ? "Person" : "Personen"}`
@@ -1751,8 +1839,10 @@ const Werkzeuge = {
          (11.12.2026: zwei je Wunsch machten bei zwei Wuenschen 25 s je Haus;
          Ben: "kurz stehen bleibt und die scannt"). Bei nur einem Wunsch zwei
          Saetze, ein lobender und ein kritischer. */
-      const proWunsch = wuensche.length > 1 ? 1 : 2;
-      let g = await this.bewertungenGezielt(id, { aspekt: wuensche, anzahl: proWunsch, plus: 1, minus: 1, vorrat: 30 });
+      // (vorher: proWunsch 1 bei mehreren Wuenschen - seit 11.12.2026 abends drei je Wunsch, siehe unten)
+      // Alle Bewertungen des Hauses laden, nicht nur 30 (11.12.2026 abends, Ben: "geht er jetzt ja immer nur 30 Bewertungen durch")
+      // Drei Aussagen je Wunsch, zwei lobende und eine kritische (11.12.2026 abends, Ben: "pro Suchkriterium ... 3 Aussagen")
+      let g = await this.bewertungenGezielt(id, { aspekt: wuensche, anzahl: 3, plus: 2, minus: 1, vorrat: item.reviewCount || 30 });
       // Steht zu keinem Wunsch etwas in den Bewertungen, liest er zur Staerke des Hauses - nie ein leerer Hausbesuch (Abnahme A6)
       const ersatz = kf.staerken?.find((x) => !wuensche.includes(x)) || bilanz.find((b) => !wuensche.includes(b.aspekt))?.aspekt;
       if (!(g.daten?.gelesen || []).length && ersatz && !Zeiger.abbruch) { wuensche = [ersatz]; g = await this.bewertungenGezielt(id, { aspekt: ersatz, anzahl: 2, plus: 1, minus: 1 }); }

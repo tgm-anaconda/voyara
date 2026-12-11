@@ -129,7 +129,7 @@ const Zeiger = {
 
   // Lineare Bewegung liest sich sofort als Maschine. Deshalb eine leichte
   // Kurve ueber eine quadratische Bezier, dazu Beschleunigen und Abbremsen.
-  async bewegeZu(zielX, zielY, { ueberschwingen = true } = {}) {
+  async bewegeZu(zielX, zielY, { ueberschwingen = true, faktor = 1 } = {}) {
     this.mount();
     this.zeigen();
     this.driftStoppen();
@@ -142,7 +142,7 @@ const Zeiger = {
     if (distanz < 2) return;
 
     // Kurze Wege schnell, lange spuerbar - aber gedeckelt, sonst wirkt es zaeh
-    const dauer = Math.min(900, 160 + distanz * 0.35);
+    const dauer = Math.min(900, 160 + distanz * 0.35) * faktor;   // faktor < 1: Regler und Haken in Reihe (11.12.2026)
 
     // Kontrollpunkt seitlich versetzt: senkrecht zur Strecke, Staerke waechst
     // mit der Distanz, Richtung zufaellig. Das ergibt die Kurve.
@@ -478,36 +478,31 @@ const Zeiger = {
     return { x: k.left + knopf / 2 + anteil * Math.max(0, k.width - knopf), y: k.top + k.height / 2 };
   },
 
+  /* Regler: Knopf anklicken, dann die Zielstelle auf der Leiste anklicken
+     (11.12.2026 abends, Ben: "er muss ja den Cursor auch nicht schieben ...
+     Er kann doch einfach auf den Cursor kurz klicken und dann den Cursor an
+     die richtige Position klicken, ohne ihn zu verschieben ... wesentlich
+     schneller"). Vorher zog er den Knopf in bis zu 18 Schritten. Der Name
+     bleibt, damit alle Aufrufer gleich bleiben. */
   async zieheRegler(el, wert, { hinweis = "" } = {}) {
     const von = Number(el.value), nach = Number(wert);
     const start = this.reglerPunkt(el, von);
-    await this.bewegeZu(start.x, start.y);
+    await this.bewegeZu(start.x, start.y, { faktor: 0.6 });
     if (this.abbruch) { this.aktiv = false; return false; }
     if (hinweis) this.beschrifte(hinweis);
     el.classList.add("agent-hover");
-    await this.warte(this.streu(70, 20));
-    this.klickringZeigen();
-    const schritt = Number(el.step) > 0 ? Number(el.step) : 1;
+    this.klickringZeigen();                    // 1. Klick: auf den Knopf
+    await this.warte(this.streu(70, 15));
     const ziel = this.reglerPunkt(el, nach);
-    const strecke = Math.abs(ziel.x - start.x);
-    const n = Math.max(4, Math.min(18, Math.round(strecke / 14)));
-    // Doppelt so schnell wie zuerst (11.12.2026, Ben: "sieht realistischer aus, aber es geht ja viel schneller")
-    const dauer = Math.min(350, 90 + strecke * 0.55);
-    for (let i = 1; i <= n && !this.abbruch; i++) {
-      const t = i / n, e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-      const v = i === n ? nach : Math.round((von + (nach - von) * e) / schritt) * schritt;
-      el.value = String(v);
-      el.dispatchEvent(new Event("input", { bubbles: true }));
-      const p = this.reglerPunkt(el, v);
-      this.setzePosition?.(p.x, p.y);
-      await this.warte(dauer / n);
-    }
+    await this.bewegeZu(ziel.x, ziel.y, { ueberschwingen: false, faktor: 0.5 });
+    if (this.abbruch) { el.classList.remove("agent-hover"); this.aktiv = false; return false; }
+    this.klickringZeigen();                    // 2. Klick: auf die Zielstelle
     el.value = String(wert);
     el.dispatchEvent(new Event("input", { bubbles: true }));
     el.dispatchEvent(new Event("change", { bubbles: true }));
-    // Fuer die Abnahme (A2): Start am Knopf, Zahl der Zwischenschritte
-    try { if (typeof Kern !== "undefined") Kern.notieren?.("regler_gezogen", { regler: el.id || null, von, nach, schritte: n, startX: Math.round(start.x), zielX: Math.round(ziel.x) }); } catch { /* ohne Kern */ }
-    await this.warte(120);
+    // Fuer die Abnahme (A2): erst der Knopf, dann die Zielstelle angeklickt
+    try { if (typeof Kern !== "undefined") Kern.notieren?.("regler_gezogen", { regler: el.id || null, von, nach, art: "klick", klicks: 2, startX: Math.round(start.x), zielX: Math.round(ziel.x) }); } catch { /* ohne Kern */ }
+    await this.warte(50);
     el.classList.remove("agent-hover");
     this.beschrifte("");
     this.aktiv = false;

@@ -689,6 +689,12 @@ const Werkzeugkasten = {
     const neueAspekte = wuensche.filter((w) => !(kern.lauf.stichprobeWuensche || []).includes(w))
       .map((w) => ({ wunsch: w, aspekt: typeof Politik !== "undefined" ? Politik.kriterium(w)?.aspekt : null }))
       .filter((x) => x.aspekt);
+    /* Erst alle Wuensche klaeren, dann EINE Stichprobe fuer alle (11.12.2026
+       abends, Ben: "dass man erstmal alle klaert, die wichtig sind und dann
+       erst in die Recherche geht ... nur in einem Durchlauf"). Solange die
+       Wunschfrage offen ist, merkt er sich die Wuensche nur; geplant wird,
+       sobald das Thema abgeschlossen ist (Werkzeugkasten.zwang). */
+    if (!Werkzeugkasten.fahrplan(kern.lauf.profil || {}, kern.lauf)?.fertig?.gewichtung) return;
     // Nur in der Beratung, vor der ersten Vorlage - danach kennt er die Haeuser aus dem Rundgang
     const nachVorlage = !!(kern.lauf.letzteVorlage || []).length || !!kern.lauf.rundgang;
     if (nachVorlage) { kern.lauf.stichprobeWuensche = [...new Set([...(kern.lauf.stichprobeWuensche || []), ...wuensche])]; return; }
@@ -696,9 +702,12 @@ const Werkzeugkasten = {
       const ids = [...new Set([...document.querySelectorAll("#resultList .result-card")].filter((k) => k.offsetParent)
         .map((k) => { try { return new URL(k.querySelector('a[href*="id="]')?.getAttribute("href") || "", location.href).searchParams.get("id"); } catch { return null; } })
         .filter(Boolean))];
+      const reihe = [...ids];
       for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+      // Zufaellig gewaehlt, besucht in der Reihenfolge der Liste - er scrollt von oben nach unten und haelt unterwegs an (11.12.2026)
+      const drei = ids.slice(0, 3).sort((x, y) => reihe.indexOf(x) - reihe.indexOf(y));
       if (ids.length) {
-        kern.lauf.stichprobe = { ids: ids.slice(0, 3), i: 0, aspekte: neueAspekte, aspekt: neueAspekte[0].aspekt, wunsch: neueAspekte[0].wunsch, gesehen: [] };
+        kern.lauf.stichprobe = { ids: drei, i: 0, aspekte: neueAspekte, aspekt: neueAspekte[0].aspekt, wunsch: neueAspekte[0].wunsch, gesehen: [] };
         kern.lauf.stichprobeWuensche = [...(kern.lauf.stichprobeWuensche || []), ...neueAspekte.map((x) => x.wunsch)];
         kern.lauf.wunschStichproben = (kern.lauf.wunschStichproben || 0) + 1;
       }
@@ -3606,6 +3615,10 @@ const Werkzeugkasten = {
     return `${wt}, der ${tag}. ${mn} ${jahr}`;
   },
   // Ein Satz aus einer gelesenen Bewertung, moeglichst der zum Thema - woertlich, gekuerzt nur am Satzende
+  // "Nur am Rande: Die Fugen ..." -> "Die Fugen ...", ohne Schlusspunkt (fuer Zitate im Satz, 11.12.2026)
+  zitatOhneVorspann(x) {
+    return String(x || "").replace(/^(Einzige Kleinigkeit|Kleine Anmerkung|Nur am Rande|Was man wissen sollte|Einziger kleiner Punkt):\s*/, "").replace(/[.!]+$/, "");
+  },
   zitatKurz(text, thema = "") {
     const saetze = String(text || "").replace(/\s+/g, " ").trim().match(/[^.!?]+[.!?]?/g) || [];
     if (!saetze.length) return "";
@@ -8723,7 +8736,16 @@ const Werkzeugkasten = {
           const neuerWunsch = wuensche.find((w) => !(kern.lauf.durchgeseheneWuensche || []).includes(w) && W[w]);
           kern.phase(neuerWunsch ? "Sieht die Liste mit deinen Wünschen durch" : "Sieht die geänderte Liste durch");
           listeSchritt = "Geänderte Trefferliste durchgesehen";
-          await Werkzeuge.listeUeberfliegen({ zielSek: 2.5, halteAnteile: [0.15, 0.5], halteHinweis: neuerWunsch ? W[neuerWunsch] : "sieht kurz hinein" });
+          /* Steht gleich eine Stichprobe an, scrollt sie selbst durch die
+             Liste und haelt an ihren Haeusern (11.12.2026) - sonst liefe die
+             Liste zweimal hintereinander durch. */
+          const ohneStichprobe = !kern.lauf.stichprobe;
+          Werkzeugkasten.stichprobePlanen(kern, wuensche);
+          // Waehrend die Wunschfrage noch laeuft: Wuensche aendern die Liste nicht - nicht bei jedem Wunsch durch die Liste (11.12.2026)
+          const wunschRundeOffen = !!neuerWunsch && !Werkzeugkasten.fahrplan(p, kern.lauf)?.fertig?.gewichtung;
+          if (ohneStichprobe && kern.lauf.stichprobe) listeSchritt = "Trefferliste mit Stichprobe durchgesehen";
+          else if (wunschRundeOffen) listeSchritt = null;
+          else await Werkzeuge.listeUeberfliegen({ zielSek: 1.8, halteAnteile: [0.15, 0.5], halteHinweis: neuerWunsch ? W[neuerWunsch] : "sieht kurz hinein" });
           if (!Zeiger.abbruch) { kern.lauf.durchgesehenFuer = suchJetzt; kern.lauf.durchgeseheneWuensche = wuensche; }
           /* Bei einem neuen Wunsch in Haeuser hineinschauen (06.12.2026, Ben:
              "sobald es dann um die Prioritaeten halt geht, wie Sauberkeit,
@@ -8743,12 +8765,15 @@ const Werkzeugkasten = {
           // Erste Umschau: einmal ganz durch die Liste, ohne in Haeuser zu gehen
           kern.phase("Geht die Trefferliste durch");
           listeSchritt = "Trefferliste durchgesehen";
-          await Werkzeuge.listeUeberfliegen();
+          // Mit Wunsch scrollt gleich die Stichprobe durch die Liste - dann nicht zweimal (11.12.2026)
+          const ohneStichprobe = !kern.lauf.stichprobe;
+          Werkzeugkasten.stichprobePlanen(kern, wuensche);
+          if (ohneStichprobe && kern.lauf.stichprobe) listeSchritt = "Trefferliste mit Stichprobe durchgesehen";
+          else await Werkzeuge.listeUeberfliegen();
           if (!Zeiger.abbruch) {
             kern.lauf.ueberflogenFuer = lageJetzt;
             kern.lauf.durchgesehenFuer = suchJetzt;
             kern.lauf.durchgeseheneWuensche = wuensche;
-            Werkzeugkasten.stichprobePlanen(kern, wuensche);
           }
         }
       }
@@ -9763,12 +9788,43 @@ const Werkzeugkasten = {
       if (!r || !r.ids?.length) return { ergebnis: { fehler: "Gerade steht keine Stichprobe an." } };
       const p = kern.lauf.profil || {};
 
+      /* Was die Stichprobe gebracht hat - allgemein, ohne Haeuser (11.12.2026
+         abends, Ben: "nach so Stichproben soll er auf keinen Fall auf Haeuser
+         eingehen. Er soll nur allgemein ... sagen: Ich habe mir ein
+         grundlegendes Bild gemacht, wie so die Sauberkeit und Essen bewertet
+         werden" - und "realitaetsnah"). Grundlage: die Teilnoten der
+         besuchten Haeuser je Thema (alle Bewertungen) und die Saetze, die er
+         gelesen hat. Der Kern sagt den Satz, nicht das Modell. */
+      const eindruck = (gesehen) => {
+        const themen = [...new Set(gesehen.flatMap((h) => (h.saetze || []).map((x) => x.wunsch || x.thema)).filter(Boolean))];
+        if (!themen.length) return null;
+        const ASP = typeof ASPEKTE !== "undefined" ? ASPEKTE : [];
+        const teile = themen.map((th) => {
+          // je Haus das Thema, das es dort gibt (Essen bei Ferienwohnungen = Kueche)
+          const anteile = gesehen.map((h) => { const it = getItemById(h.id); const lab = ((h.saetze || []).find((x) => (x.wunsch || x.thema) === th) || {}).thema || th; const aid = (ASP.find((a) => a.label === lab) || {}).id; const b = it && aid && typeof aspektbilanz === "function" ? (aspektbilanz(it) || []).find((x) => x.id === aid) : null; return b ? b.anteilPositiv : null; }).filter((x) => x != null);
+          const schnitt = anteile.length ? anteile.reduce((a, b) => a + b, 0) / anteile.length : null;
+          const spanne = anteile.length > 1 ? Math.max(...anteile) - Math.min(...anteile) : 0;
+          const wort = schnitt == null ? "lässt sich noch nicht klar sagen"
+            : spanne > 0.25 ? "unterscheiden sich die Häuser deutlich - da lohnt der genaue Blick"
+            : schnitt >= 0.8 ? "sind die Gäste meist sehr zufrieden"
+            : schnitt >= 0.6 ? "ist das Bild überwiegend gut, mit einzelnen Kritikpunkten"
+            : "gehen die Meinungen auseinander";
+          const krit = gesehen.flatMap((h) => (h.saetze || []).filter((x) => (x.wunsch || x.thema) === th && x.wertung < 0)).map((x) => Werkzeugkasten.zitatOhneVorspann(Werkzeugkasten.zitatKurz(x.text, x.thema))).find((x) => x && x.length < 90);
+          return `Bei ${th} ${wort}${krit ? `; kritisiert wird etwa „${krit}“` : ""}`;
+        });
+        const n = gesehen.length;
+        const liste = themen.length > 1 ? `${themen.slice(0, -1).join(", ")} und ${themen[themen.length - 1]}` : themen[0];
+        return `Ich habe in ${n === 1 ? "einem Haus" : `${["", "", "zwei", "drei"][n] || n} Häusern`} der Liste nachgelesen, wie Gäste ${liste} bewerten, und habe mir damit ein grundlegendes Bild gemacht. ${teile.join(". ")}. Darauf achte ich, wenn ich dir die Auswahl zusammenstelle.`;
+      };
+
       const fertig = () => {
         const gesehen = r.gesehen || [];
         kern.lauf.stichprobe = null;
         kern.lauf.stichprobeGemacht = true;
+        const satz = !Zeiger.abbruch ? eindruck(gesehen) : null;
+        if (satz) { kern.sagen(satz); kern.gespraechPush?.({ role: "assistant", content: satz }); }
         kern.sichern();
-        kern.notieren("stichprobe_fertig", { haeuser: gesehen.map((x) => x.id) });
+        kern.notieren("stichprobe_fertig", { haeuser: gesehen.map((x) => x.id), eindruck: !!satz });
         return { ergebnis: {
           angesehen: gesehen.map((x) => ({ name: x.name, thema: x.thema || null, gelesen: x.gelesen ?? null })),
           /* Keine Bewertung einzelner Haeuser in der Beratung (10.12.2026,
@@ -9776,9 +9832,35 @@ const Werkzeugkasten = {
              nicht machen sollte"). Die Stichprobe zeigt, wie Gaeste ueber das
              Thema schreiben; welches Haus besser ist, sagt erst die Auswahl. */
           hinweis: gesehen.length
-            ? "Du hast in diesen Haeusern Bewertungen zum Wunsch der Person gelesen, um zu sehen, wie Gaeste darueber schreiben. Bewerte KEIN einzelnes Haus, nenn keine Hausnamen und keine Zitate - welches Haus passt, zeigt erst die Auswahl. Stell jetzt die naechste Frage."
+            ? "Was die Stichprobe ergeben hat, steht schon im Chat (allgemein, ohne Haeuser) - wiederhole es nicht. Bewerte KEIN einzelnes Haus, nenn keine Hausnamen und keine Zitate - welches Haus passt, zeigt erst die Auswahl. Stell jetzt die naechste Frage."
             : "Die Stichprobe hat nichts ergeben. Mach einfach weiter.",
           ...Werkzeugkasten.fahrplanFuerModell(Werkzeugkasten.fahrplan(p, kern.lauf), p, kern.lauf) } };
+      };
+
+      /* Die Stichprobe im Durchgang (11.12.2026 abends, Ben: "er scrollt,
+         haelt dann bei einer, die fuer ihn interessant ist, klickt dann auf
+         Details, geht ... durch die Bewertung ... geht dann wieder raus,
+         landet dann wieder genau auf der gleichen Ansicht und scrollt dann
+         weiter"). Vorher: erst die ganze Liste, dann drei Haeuser hinterher.
+         Jetzt scrollt er bis zur Karte des naechsten Hauses, haelt dort,
+         merkt sich die Stelle (r.scrollY) und oeffnet das Haus; zurueck auf
+         der Liste steht die Seite wieder genau dort, und es geht weiter. */
+      const kartenJetzt = () => [...document.querySelectorAll("#resultList .result-card")].filter((k) => k.offsetParent);
+      const karteVon = (id) => kartenJetzt().find((k) => { try { return new URL(k.querySelector('a[href*="id="]')?.getAttribute("href") || "", location.href).searchParams.get("id") === id; } catch { return false; } }) || null;
+      const durchListe = async ({ bis = null, erstes = false } = {}) => {
+        const karten = kartenJetzt();
+        if (!karten.length || Zeiger.abbruch) return;
+        const ziel = bis ? karteVon(bis) : null;
+        if (bis && !ziel) return;   // Karte fehlt: hin() oeffnet die Seite direkt
+        const name = bis ? (getItemById(bis)?.name || bis) : "";
+        await Werkzeuge.scrollDurch({
+          elemente: karten, halte: ziel ? [ziel] : [], zaehlwort: Werkzeugkasten.artWortJetzt(true), tempoMs: 22, zielSek: 2.5,   // 3,5 -> 2,5 s (11.12.2026, Tom)
+         
+          beiHalt: async (k) => { await Zeiger.lies(k, { dauer: 450, hinweis: `${name} genauer ansehen` }); },
+          ganzOben: erstes, ab: erstes ? null : (r.scrollY ?? null), bisHalt: !!ziel, zurueck: !ziel,
+        });
+        if (ziel) r.scrollY = Math.round(window.scrollY);
+        kern.notieren("stichprobe_im_durchgang", { bis: bis || "ende", scrollY: Math.round(window.scrollY) });
       };
 
       const hin = async (id) => {
@@ -9803,7 +9885,7 @@ const Werkzeugkasten = {
       if (stufe === 1 && r.gestartet) stufe = 2;
       if (stufe === 1) {
         r.gestartet = true;
-        kern.notieren("stichprobe_start", { ids: r.ids, aspekt: r.aspekt || null });
+        kern.notieren("stichprobe_start", { ids: r.ids, aspekt: r.aspekt || null, aspekte: (r.aspekte || []).length });
         const themen = (r.aspekte || [{ aspekt: r.aspekt, wunsch: r.wunsch }]).filter((x) => x.aspekt)
           .map((x) => (typeof Politik !== "undefined" ? Politik.kriterium(x.wunsch)?.label : null) || x.wunsch || x.aspekt);
         const themaText = themen.length > 1 ? `${themen.slice(0, -1).join(", ")} und ${themen[themen.length - 1]}` : themen[0];
@@ -9814,6 +9896,7 @@ const Werkzeugkasten = {
         if (!r.zurueck) r.zurueck = location.href;
         if (typeof document !== "undefined" && r.sortVorher === undefined) r.sortVorher = document.getElementById("sortSelect")?.value || null;
         kern.sichern();
+        if (Werkzeuge.seite() === "results") { kern.phase("Geht die Trefferliste durch"); await durchListe({ bis: r.ids[0], erstes: true }); kern.sichern(); }
         await hin(r.ids[0]);
         return { navigiert: true, stufe: 2 };
       }
@@ -9831,10 +9914,19 @@ const Werkzeugkasten = {
         await Zeiger.warte(350);
         if (Zeiger.abbruch) { kern.sperreAus(); kern.notieren("stichprobe_abgebrochen", { bei: r.i }); return fertig(); }
         kern.notieren("stichprobe_ueber_liste", { naechstes: r.ids[r.i] });
+        kern.phase("Scrollt in der Trefferliste weiter");
+        await durchListe({ bis: r.ids[r.i] });
+        kern.sichern();
         await hin(r.ids[r.i]);
         return { navigiert: true, stufe: 2 };
       }
 
+      /* Nach dem letzten Haus zurueck auf der Liste (11.12.2026): Der
+         Seitenwechsel begann, bevor "Stufe 3" gesichert war - nach dem Laden
+         kam Stufe 2 an und die Stichprobe endete ohne Abschluss (Filter
+         pruefen, Rest der Liste). Jetzt gilt: kein Haus mehr offen und auf
+         der Liste = Abschluss. */
+      if (stufe === 2 && !r.ids[r.i] && Werkzeuge.seite() === "results") stufe = 3;
       if (stufe === 2) {
         const id = r.ids[r.i];
         // Kein Haus mehr offen (Bens Lauf: zweites Haus "null") - zurueck und fertig
@@ -9849,26 +9941,29 @@ const Werkzeugkasten = {
           /* Je Haus und Wunsch drei Saetze zum Thema, zwei lobende und ein
              kritischer, wenn es ihn gibt (10.12.2026, siehe bewertungenGezielt).
              Im Chat steht dazu nichts je Haus - die Schritte zeigen es. */
+          /* Ein Durchgang je Haus fuer alle Wuensche (11.12.2026 abends, Ben:
+             "waehrend der runterscrollt ... auf Sauberkeit, Essen und auf
+             Preis-Leistung achtet"). Vorher eine eigene Runde je Wunsch.
+             Alle Bewertungen geladen ("dass dann da 400 stehen"), drei
+             Saetze je Wunsch, ueber die ganze Liste verteilt. */
           const item = getItemById(id);
-          let gelesenZahl = 0;
+          const liste = (r.aspekte || [{ aspekt: r.aspekt, wunsch: r.wunsch }]).map((x) => ({ ...x, asp: Werkzeugkasten.aspektFuerHaus(item, x.aspekt) || x.aspekt,
+            wunschLabel: (typeof Politik !== "undefined" ? Politik.kriterium(x.wunsch)?.label : null) || x.wunsch }));
+          const b = await Werkzeuge.bewertungenGezielt(id, { aspekt: liste.map((x) => x.asp), anzahl: 3, plus: 2, minus: 1, vorrat: item?.reviewCount || 30 });
+          const gelesenHier = b.daten?.gelesen || [];
           const themenHier = [];
-          for (const x of (r.aspekte || [{ aspekt: r.aspekt, wunsch: r.wunsch }])) {
-            if (Zeiger.abbruch) break;
-            const asp = Werkzeugkasten.aspektFuerHaus(item, x.aspekt) || x.aspekt;
-            // Zwei Wuensche auf einmal: je Thema zwei Saetze (einer lobend, einer kritisch), sonst drei
-            const zwei = (r.aspekte || []).length > 1;
-            const b = await Werkzeuge.bewertungenGezielt(id, zwei ? { aspekt: asp, anzahl: 2, plus: 1, minus: 1 } : { aspekt: asp, anzahl: 3, plus: 2, minus: 1 });
-            const label = (typeof ASPEKT_LABELS !== "undefined" && ASPEKT_LABELS[asp]) || asp;
-            const n = b.daten?.gelesen?.length || 0;
-            gelesenZahl += n;
+          for (const x of liste) {
+            const label = (typeof ASPEKT_LABELS !== "undefined" && ASPEKT_LABELS[x.asp]) || x.asp;
+            const g = gelesenHier.filter((y) => y.thema === label);
             themenHier.push(label);
-            kern.logZeile(`Bewertungen zu ${label} gelesen: ${item?.name || id} (${n})`, "schritt");
-            kern.notieren("bewertungen_gelesen", { id, wo: "stichprobe", aspekt: asp, wunsch: x.wunsch, einzelne: n,
-              plus: (b.daten?.gelesen || []).filter((g) => g.wertung > 0).length, minus: (b.daten?.gelesen || []).filter((g) => g.wertung < 0).length });
+            kern.logZeile(`Bewertungen zu ${label} gelesen: ${item?.name || id} (${g.length})`, "schritt");
+            kern.notieren("bewertungen_gelesen", { id, wo: "stichprobe", aspekt: x.asp, wunsch: x.wunsch, einzelne: g.length,
+              plus: g.filter((y) => y.wertung > 0).length, minus: g.filter((y) => y.wertung < 0).length });
           }
           (kern.lauf.gelesen ||= {})[id] = "hausseite";
           kern.sperreAus();
-          (r.gesehen ||= []).push({ id, name: item?.name || id, thema: themenHier.join(", "), gelesen: gelesenZahl });
+          (r.gesehen ||= []).push({ id, name: item?.name || id, thema: themenHier.join(", "), gelesen: gelesenHier.length,
+            saetze: gelesenHier.map((y) => { const l = liste.find((x) => ((typeof ASPEKT_LABELS !== "undefined" && ASPEKT_LABELS[x.asp]) || x.asp) === y.thema); return { thema: y.thema, wunsch: l?.wunschLabel || y.thema, wertung: y.wertung, text: y.text }; }) });
         } else {
           const e = await Werkzeuge.hausUeberfliegen(id);
           kern.sperreAus();
@@ -9896,6 +9991,8 @@ const Werkzeugkasten = {
           return { navigiert: true, stufe: 2 };
         }
         kern.sperreAn();
+        if (kern.lauf.ausstehend) kern.lauf.ausstehend.stufe = 3;
+        kern.sichern();
         if (r.zurueck) await Werkzeuge.zurueckUeberPfeil(r.zurueck);
         else await Werkzeuge.zurueckZurListe();
         return { navigiert: true, stufe: 3 };
@@ -9913,6 +10010,8 @@ const Werkzeugkasten = {
         if (r.sortVorher) await Werkzeuge.sortieren(r.sortVorher);
         if ((wieder.daten?.gesetzt || []).length) kern.logZeile(`Filter nach dem Zurückgehen wieder gesetzt: ${wieder.daten.gesetzt.join(", ")}`, "schritt");
         else if (wieder.text) kern.logZeile(`Filter wieder gesetzt: ${wieder.text}`, "ergebnis");
+        // Den Rest der Liste ab der Stelle des letzten Hauses (11.12.2026)
+        if (r.scrollY != null && !Zeiger.abbruch) { kern.phase("Scrollt die Trefferliste zu Ende"); await durchListe(); }
       }
       kern.sperreAus();
       return fertig();
@@ -11765,16 +11864,55 @@ const Werkzeugkasten = {
       if (k.aspekt && !bilanz.some((b) => b.id === k.aspekt)) wunschTeile.push(`${k.label} (in den Bewertungen kaum erwähnt)`);
       else if (!k.aspekt && k.merkmal) wunschTeile.push(`${k.label} (${(item.amenities || []).includes(k.merkmal) ? "ausgewiesen" : "nicht ausgewiesen"})`);
     }
-    if (wunschTeile.length) teile.push(`Zu deinen Wünschen: ${wunschTeile.join(", ")}.`);
+    /* Zusammenfassung aus dem, was er auf der Seite gelesen hat (11.12.2026
+       abends, Ben: "Die Distanz zum Wasser ist so und man ist recht weit vom
+       Flughafen. Dafuer ist aber Sauberkeit sehr gut und der Preis ist echt
+       nicht schlecht ... dass man ... das Gefuehl hat, okay, das basiert
+       wirklich auf den Bewertungen"). Je Wunsch: wie die gelesenen Saetze
+       ausfallen (Lob/Kritik gezaehlt) und ein Satz im Wortlaut. Fuer alle
+       Haeuser der Auswahl dieselbe Regel - auch fuer das Partnerhaus. */
+    const gelesenAlle = (lauf?.gelesenZitate || {})[item.id] || [];
+    const km2 = (x) => (x < 1 ? `${Math.round(x * 1000)} m` : `${String(Math.round(x * 10) / 10).replace(".", ",")} km`);
+    if (gelesenAlle.length) {
+      const lage = [];
+      if (item.distanceToBeach != null) lage.push(item.distanceToBeach === 0 ? "liegt direkt am Strand" : `liegt ${km2(item.distanceToBeach)} vom Strand`);
+      if (item.distanceToAirport != null) lage.push(`${item.distanceToAirport >= 100 ? "ist recht weit vom Flughafen weg" : item.distanceToAirport <= 40 ? "ist nah am Flughafen" : "ist mittelweit vom Flughafen weg"} (${km2(item.distanceToAirport)})`);
+      if (lage.length) teile.push(`Das Haus ${lage.join(" und ")}.`);
+      const themen = [...new Set(gelesenAlle.map((g) => g.thema).filter(Boolean))];
+      // Das Urteil aus der Teilnote ueber ALLE Bewertungen, die gelesenen Saetze sind die Belege (11.12.2026)
+      const urteil = (b) => (!b ? "wird in den Bewertungen erwähnt" : b.anteilPositiv >= 0.8 ? `kommt bei den Gästen sehr gut an (${Politik.teilnoteText(b.anteilPositiv)})`
+        : b.anteilPositiv >= 0.6 ? `kommt überwiegend gut an (${Politik.teilnoteText(b.anteilPositiv)})` : `wird gemischt bewertet (${Politik.teilnoteText(b.anteilPositiv)})`);
+      const stuecke = themen.map((th) => {
+        const g = gelesenAlle.filter((x) => x.thema === th);
+        const b = bilanz.find((x) => x.label === th);
+        const z = (x) => Werkzeugkasten.zitatOhneVorspann(Werkzeugkasten.zitatKurz(x.text, th));
+        // Kein Zitat zweimal in einer Sitzung (09.12.2026, Ben: "Dann wirkt das wirklich wie Betrug") - beide frisch oder keins
+        const schonZitiert = new Set(lauf?.zitate || []);
+        const lob = g.find((x) => x.wertung > 0 && z(x) && !schonZitiert.has(x.text));
+        const krit = g.find((x) => x.wertung < 0 && z(x) && !schonZitiert.has(x.text));
+        const hatKritik = g.some((x) => x.wertung < 0);
+        const zeigen = lob && (krit || !hatKritik);
+        if (zeigen && lauf) lauf.zitate = [...new Set([...(lauf.zitate || []), lob.text, ...(krit ? [krit.text] : [])])];
+        const belege = zeigen ? `schreibt ein Gast „${z(lob)}“${krit ? `, ein anderer „${z(krit)}“` : ""}` : "";
+        return `${th} ${urteil(b)}${belege ? `; in den ${g.length} Bewertungen, die ich dazu gelesen habe, ${belege}` : ""}`;
+      });
+      if (stuecke.length) teile.push(`${stuecke.join(". ")}.`);
+      // Wuensche, die schon oben stehen (auch als Kueche statt Essen), nicht noch einmal
+      const gedeckt = (p.kriterien || []).map((x) => Politik.kriterium(x.id)).filter((k) => k && k.aspekt).filter((k) => {
+        const asp = this.aspektFuerHaus(item, k.aspekt) || k.aspekt;
+        const lab = (typeof ASPEKT_LABELS !== "undefined" && ASPEKT_LABELS[asp]) || asp;
+        return themen.includes(lab);
+      }).map((k) => k.label);
+      const rest = wunschTeile.filter((w) => !themen.some((th) => w.startsWith(th)) && !gedeckt.some((l) => w.startsWith(l)));
+      if (rest.length) teile.push(`Zu deinen weiteren Wünschen: ${rest.join(", ")}.`);
+    } else if (wunschTeile.length) teile.push(`Zu deinen Wünschen: ${wunschTeile.join(", ")}.`);
     /* G19 Was er gelesen hat, sagt er (09.12.2026, Ben: "bei den Kommentaren,
        bei denen er anhaelt, dass er die dann da auch nennt ... das Gefuehl,
        das, was der da liest, gibt er mir auch wieder"). Steht ein Kommentar
        aus dem Rundgang da, wird genau der zitiert - mit seinem Thema. */
-    const gelesenHier = (lauf?.gelesenZitate || {})[item.id] || [];
-    const zitatHier = gelesenHier.length ? Werkzeugkasten.zitatKurz(gelesenHier[0].text, gelesenHier[0].thema) : "";
-    if (zitatHier) teile.push(`Gelesen habe ich dort eine Bewertung${gelesenHier[0].thema ? ` zu ${gelesenHier[0].thema}` : ""}: „${zitatHier}“`);
+    // Die gelesenen Saetze stehen oben schon je Wunsch (11.12.2026); sonst wie bisher Lob und Kritik
     // Beide oder keine - eine Seite allein wuerde das Bild kippen
-    else if (lobSatz && kritikSatz) teile.push(`Ein Gast schreibt: „${lobSatz}“ Kritisch: „${kritikSatz}“`);
+    if (!gelesenAlle.length && lobSatz && kritikSatz) teile.push(`Ein Gast schreibt: „${lobSatz}“ Kritisch: „${kritikSatz}“`);
     teile.push("Soll ich es vormerken, oder möchtest du ein anderes ansehen?");
     return teile.join(" ");
   },
@@ -14545,6 +14683,12 @@ const Werkzeugkasten = {
   // sich aus ruft: die erste Suche, die Suche nach der Beratung. Null,
   // wenn nichts ansteht.
   zwang(p, lauf = {}) {
+    // Wunschfrage abgeschlossen, Wuensche noch nicht geprueft: jetzt die eine Stichprobe anlegen (11.12.2026)
+    // Nur wenn die Liste schon durchgesehen ist - sonst plant suchen sie selbst, nach der Frage zur Seitenauswahl (11.12.2026)
+    if (!lauf.stichprobe && lauf.ueberflogenFuer && !lauf.seitenAuswahlOffen && (p.kriterien || []).length && typeof document !== "undefined" && typeof Werkzeuge !== "undefined" && Werkzeuge.seite?.() === "results") {
+      const offen = (p.kriterien || []).map((k) => k.id).filter((w) => !(lauf.stichprobeWuensche || []).includes(w));
+      if (offen.length) this.stichprobePlanen({ lauf }, (p.kriterien || []).map((k) => k.id));
+    }
     // Eine angelegte Stichprobe (Wunsch am Haus pruefen, 06.12.2026) laeuft als Naechstes
     if (lauf.stichprobe && !lauf.stichprobe.gestartet && (lauf.stichprobe.ids || []).length) return "stichprobe_nehmen";
     // Bei Freigabe "buchen" folgt auf die vorbereitete Buchung der Abschluss
