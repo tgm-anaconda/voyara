@@ -103,17 +103,22 @@ const Werkzeuge = {
     const zeile = input.closest("label") || input;
     await Zeiger.insBlickfeld(zeile);
     let ziel = Zeiger.zielpunkt(zeile);
-    await Zeiger.bewegeZu(ziel.x, ziel.y);
+    /* Haken untereinander als schnelle Reihe (11.12.2026, Ben: "wenn er die
+       unterschiedlichen Regionen anklickt, das geht auch viel, viel
+       schneller"). Liegt die Zeile nah am Zeiger, ein kurzer Weg ohne
+       Ueberschwingen und kaum Pause - sonst wie bisher. */
+    const nah = Math.hypot(ziel.x - Zeiger.x, ziel.y - Zeiger.y) < 140;
+    await Zeiger.bewegeZu(ziel.x, ziel.y, { ueberschwingen: !nah });
     if (Zeiger.abbruch) return false;
     ziel = await Zeiger.nachzielen(zeile, ziel);
     if (Zeiger.abbruch) return false;
 
     zeile.classList.add("agent-hover");
     Zeiger.beschrifte(hinweis);
-    await Zeiger.warte(Zeiger.streu(190, 60));
+    await Zeiger.warte(nah ? 60 : Zeiger.streu(150, 40));
     Zeiger.klickringZeigen();
     Zeiger.echterKlick(input, ziel.x, ziel.y);
-    await Zeiger.warte(140);
+    await Zeiger.warte(nah ? 50 : 110);
     zeile.classList.remove("agent-hover");
     Zeiger.beschrifte("");
     return true;
@@ -727,7 +732,7 @@ const Werkzeuge = {
       await Zeiger.lies(karte, { dauer: 320, hinweis: item ? `${item.name}${note ? ` · ${note} von 5` : ""}` : "vergleiche" });
     };
     const r = await this.scrollDurch({
-      elemente: alle, halte, beiHalt, zaehlwort: Werkzeugkasten.artWortJetzt(true), tempoMs: 22, zielSek: 5,
+      elemente: alle, halte, beiHalt, zaehlwort: Werkzeugkasten.artWortJetzt(true), tempoMs: 22, zielSek: 3.5,
     });
     // Dieselbe Selbstpruefung wie bei den Bewertungen: Steht die Seite still,
     // waehrend der Agent "vergleicht", steht das im Protokoll. Bei wenigen
@@ -936,8 +941,21 @@ const Werkzeuge = {
       hoechste = Math.max(hoechste, gesehen(window.scrollY));
       Zeiger.beschrifte?.(`${Math.max(1, hoechste)} von ${gesamt} ${zaehlwort}`);
     };
+    /* Immer von oben anfangen - sichtbar (11.12.2026, Ben: "wenn er unten
+       bei den Filtern ist, scannt er von unten ... er soll immer von oben
+       anfangen, sonst erkennt man das Schema nicht"). Bisher sprang die
+       Seite ohne Bewegung an den Anfang, und der Zeiger blieb unten bei den
+       Filtern stehen. Jetzt rollt die Seite sichtbar nach oben, der Zeiger
+       faehrt auf das erste Element, dann geht es nach unten. */
+    try { if (typeof Kern !== "undefined") Kern.notieren?.("scan_von_oben", { vorher: Math.round(window.scrollY), von: Math.round(von), elemente: elemente.length }); } catch { /* ohne Kern */ }
+    if (Math.abs(window.scrollY - von) > 40) {
+      window.scrollTo({ top: von, behavior: "smooth" });
+      await Zeiger.warteAufScrollende?.();
+    }
     window.scrollTo({ top: von, behavior: "instant" });
-    await Zeiger.warte(120);
+    const erstes = elemente[0]?.getBoundingClientRect();
+    if (erstes && !Zeiger.armB?.()) await Zeiger.bewegeZu(erstes.left + Math.min(erstes.width * 0.3, 120), Math.max(40, erstes.top + 26), { ueberschwingen: false });
+    await Zeiger.warte(80);
     beschriften();
     /* Die Zahl folgt jeder Bewegung, nicht nur den Schritten.
        ----------------------------------------------------------------
@@ -1126,7 +1144,7 @@ const Werkzeuge = {
     return { ok: true, text: gesetzt.length ? `In der Suchmaske eingestellt und gesucht: ${gesetzt.join(", ")}.` : "Der Flug stand schon so in der Suchmaske.", daten: { gesetzt, gesucht } };
   },
 
-  async listeUeberfliegen({ zielSek = 5, halteAnteile = [], halteHinweis = null } = {}) {
+  async listeUeberfliegen({ zielSek = 3.5, halteAnteile = [], halteHinweis = null } = {}) {
     const liste = this.finde("#resultList");
     if (!liste) return this.fehlt("Die Trefferliste");
     /* Nur, was wirklich buchbar in der Liste steht.
@@ -1306,21 +1324,29 @@ const Werkzeuge = {
   lesezeit(text) {
     // Schneller als ein Mensch, aber lesbar: kurzer Satz kurz, langer laenger
     // 45 Zeichen: gut 1,3 s auf der Uhr (geteilt durch das Tempo), 120 Zeichen: gut 2,3 s
-    return Math.max(500, Math.min(1600, 300 + String(text || "").length * 11));
+    // 11.12.2026 (Ben: "kurz stehen bleibt und die scannt"): kuerzer, 45 Zeichen knapp 0,9 s auf der Uhr
+    return Math.max(400, Math.min(1000, 250 + String(text || "").length * 8));
   },
-  async bewertungenGezielt(id, { aspekt = "", anzahl = 3, plus = 2, minus = 1, ausschluss = [], durchscrollen = true } = {}) {
+  /* Mehrere Wuensche in einem Durchgang (11.12.2026, Ben: "dass er sich
+     merkt, er soll Essen und Sauberkeit auf allen Seiten kontrollieren, und
+     dann wirklich alle Kommentare durchscrollt ... und bei denen, die mit
+     Sauberkeit und Essen zu tun haben, kurz stehen bleibt"). `aspekt` darf
+     ein Thema oder eine Liste sein; je Thema gelten anzahl/plus/minus.
+     `vorrat`: so viele Bewertungen laedt er vorher in einem Zug (wie frueher
+     beim Durchrauschen), damit er wirklich viele Kommentare durchscrollt. */
+  async bewertungenGezielt(id, { aspekt = "", anzahl = 3, plus = 2, minus = 1, ausschluss = [], durchscrollen = true, vorrat = 0 } = {}) {
     const panel = this.finde("#reviewPanel");
-    const aid = this.ASPEKT_ID(aspekt);
-    if (!panel || !aid) return { ok: false, text: "Kein Bewertungskasten.", daten: { gelesen: [] } };
-    const label = (typeof ASPEKT_LABELS !== "undefined" && ASPEKT_LABELS[aid]) || aspekt;
+    const themen = (Array.isArray(aspekt) ? aspekt : [aspekt]).map((a) => ({ aid: this.ASPEKT_ID(a), roh: a })).filter((x) => x.aid);
+    if (!panel || !themen.length) return { ok: false, text: "Kein Bewertungskasten.", daten: { gelesen: [] } };
+    const labelVon = (x) => (typeof ASPEKT_LABELS !== "undefined" && ASPEKT_LABELS[x.aid]) || x.roh;
+    if (vorrat && typeof window.bewertungenAufstocken === "function" && panel.querySelectorAll(".review-item").length < vorrat) {
+      window.bewertungenAufstocken(vorrat);
+      await Zeiger.warte(200);
+    }
     const gelesenAlle = Object.values((typeof Kern !== "undefined" && Kern.lauf?.gelesenZitate) || {}).flat().map((z) => z?.text || "");
     const schon = new Set([...(ausschluss || []), ...this.schonMarkiert(), ...gelesenAlle]);
-    // Reicht das Neue nicht, darf auch ein schon gelesener Satz wieder dran (lieber einmal doppelt als ein leerer Hausbesuch)
-    let auchGelesen = false;
-    const saetze = () => [...panel.querySelectorAll(`.review-item .aspekt-satz[data-aspekt="${aid}"]`)]
-      .filter((s) => auchGelesen || !schon.has(s.textContent.trim()));
-    const waehle = () => {
-      const alle = saetze();
+    const waehle = (aid, auchGelesen) => {
+      const alle = [...panel.querySelectorAll(`.review-item .aspekt-satz[data-aspekt="${aid}"]`)].filter((s) => auchGelesen || !schon.has(s.textContent.trim()));
       const gut = alle.filter((s) => s.dataset.wertung === "1"), schlecht = alle.filter((s) => s.dataset.wertung !== "1");
       const nP = Math.min(plus, gut.length), nM = Math.min(minus, schlecht.length);
       const rest = anzahl - nP - nM;
@@ -1328,47 +1354,50 @@ const Werkzeuge = {
       if (wahl.length < anzahl) wahl.push(...schlecht.slice(nM, nM + anzahl - wahl.length));
       return wahl.slice(0, anzahl);
     };
-    let wahl = waehle();
+    const alleWahl = () => themen.map((x) => {
+      let w = waehle(x.aid, false);
+      if (w.length < anzahl) { const w2 = waehle(x.aid, true); if (w2.length > w.length) w = w2; }   // lieber einmal doppelt als ein leerer Hausbesuch
+      return w;
+    });
+    let jeThema = alleWahl();
     const mehr = this.finde("#mehrReviews", panel);
-    // Nachladen nur, wenn zu wenige da sind - nicht fuer eine Kritik, die es
-    // nicht gibt (die erste Seite zeigt jede Schwaeche des Hauses mindestens
-    // einmal kritisch, ersteSeiteMischen)
-    if (wahl.length < anzahl && mehr) {
+    // Nachladen nur, wenn zu wenige da sind (die erste Seite zeigt jede Schwaeche mindestens einmal kritisch)
+    if (jeThema.some((w) => w.length < anzahl) && mehr) {
       await Zeiger.klicke(mehr, { hinweis: "lädt weitere Bewertungen" });
-      await Zeiger.warte(400);
-      wahl = waehle();
+      await Zeiger.warte(300);
+      jeThema = alleWahl();
     }
-    if (wahl.length < anzahl) { auchGelesen = true; const mehrWahl = waehle(); if (mehrWahl.length > wahl.length) wahl = mehrWahl; }
+    const thema = new Map();
+    jeThema.forEach((w, i) => w.forEach((s) => thema.set(s, themen[i])));
     // In der Reihenfolge der Seite lesen - von oben nach unten, wie ein Mensch
     const alleSaetze = [...panel.querySelectorAll(".aspekt-satz")];
-    wahl.sort((x, y) => alleSaetze.indexOf(x) - alleSaetze.indexOf(y));
+    const wahl = [...new Set(jeThema.flat())].sort((x, y) => alleSaetze.indexOf(x) - alleSaetze.indexOf(y));
     const gelesen = [];
-    const lesen = async (s, i) => {
+    const lesen = async (s) => {
       if (Zeiger.abbruch) return;
       const text = s.textContent.trim();
       const el = s.closest(".review-item");
-      await Zeiger.lies(s, { dauer: this.lesezeit(text), zeile: true, hinweis: `${label} ${i + 1} von ${wahl.length}` });
+      const label = labelVon(thema.get(s));
+      await Zeiger.lies(s, { dauer: this.lesezeit(text), zeile: true, hinweis: `${label}: ${s.dataset.wertung === "1" ? "Lob" : "Kritik"}` });
       gelesen.push({ autor: el?.querySelector(".review-who strong")?.textContent?.trim() || "", titel: el?.querySelector("h4")?.textContent?.trim() || "",
         text, wertung: s.dataset.wertung === "1" ? 1 : -1, thema: label });
     };
     /* Durch die Kommentare scrollen und an den passenden Saetzen anhalten
-       (10.12.2026, Ben: "die Kommentare durchscrollen, das wollte ich" -
-       das war im sechsten Lauf mit dem gezielten Lesen herausgefallen).
+       (10.12.2026, Ben: "die Kommentare durchscrollen, das wollte ich").
        Ein zuegiger Durchgang durch die geladenen Bewertungen von oben nach
        unten; gehalten wird nur dort, wo ein gewaehlter Satz steht. Danach
-       geht es nicht wieder hoch. Geschuetzt in der Abnahmeliste (A6). */
+       geht es nicht wieder hoch. Geschuetzt in der Abnahmeliste (A5). */
     const karten = [...panel.querySelectorAll(".review-item")];
     if (durchscrollen && wahl.length && karten.length >= 4 && typeof this.scrollDurch === "function") {
-      const halte = wahl.map((s) => s.closest(".review-item"));
-      let n = 0;
-      await this.scrollDurch({ elemente: karten, halte, zaehlwort: "Bewertungen", tempoMs: 16, zielSek: 2.2, zurueck: false,
-        beiHalt: async (karte) => { const s = wahl.find((x) => x.closest(".review-item") === karte); if (s) await lesen(s, n++); } });
-      if (typeof Kern !== "undefined") Kern.notieren?.("kommentare_durchgescrollt", { id, karten: karten.length, halte: halte.length });
+      const halte = [...new Set(wahl.map((s) => s.closest(".review-item")))];
+      await this.scrollDurch({ elemente: karten, halte, zaehlwort: "Bewertungen", tempoMs: 16, zielSek: karten.length > 15 ? 2.4 : 1.6, zurueck: false,
+        beiHalt: async (karte) => { for (const s of wahl.filter((x) => x.closest(".review-item") === karte)) await lesen(s); } });
+      if (typeof Kern !== "undefined") Kern.notieren?.("kommentare_durchgescrollt", { id, karten: karten.length, halte: halte.length, themen: themen.map(labelVon) });
     } else {
-      for (const [i, s] of wahl.entries()) await lesen(s, i);
+      for (const s of wahl) await lesen(s);
     }
     this.markiertMerken(gelesen.map((g) => g.text));
-    return { ok: true, text: `${gelesen.length} Bewertungen zu ${label} gelesen.`, daten: { gelesen } };
+    return { ok: true, text: `${gelesen.length} Bewertungen zu ${themen.map(labelVon).join(" und ")} gelesen.`, daten: { gelesen } };
   },
 
   async bewertungenLesen(id, { aspekt = "", anzahl = 4, zielSek = 3, ausschluss = [] } = {}) {
@@ -1636,7 +1665,7 @@ const Werkzeuge = {
           zwei Saetzen zum Wunsch der
           Person (ein lobender, ein kritischer, wenn es ihn gibt); ohne
           Wunsch zur Staerke des Hauses. Lesezeit nach Satzlaenge. */
-  async hausPruefen(id, { aspekt = "", verpflegung = null, personenProZimmer = 0 } = {}) {
+  async hausPruefen(id, { aspekt = "", aspekte = null, verpflegung = null, personenProZimmer = 0 } = {}) {
     const item = typeof getItemById === "function" ? getItemById(id) : null;
     if (!item) return { ok: false, text: `${id} kenne ich nicht.` };
     const schritte = [];
@@ -1704,22 +1733,35 @@ const Werkzeuge = {
     // 6. Bewertungen
     const kf = typeof aspektKurzfassung === "function" ? aspektKurzfassung(item) : { bilanz: [], staerken: [], schwaechen: [] };
     const bilanz = (kf.bilanz || []).map((a) => ({ aspekt: a.label, erwaehnungen: a.erwaehnungen, anteilPositiv: Math.round(a.anteilPositiv * 100) / 100 }));
-    let thema = aspekt;
-    if (thema && typeof Werkzeugkasten !== "undefined" && typeof ASPEKTE !== "undefined") {
-      const id0 = (ASPEKTE.find((x) => x.label === thema || x.id === thema) || {}).id;
+    /* Alle Wuensche der Person, nicht nur der erste (11.12.2026, Ben). Je
+       Wunsch das Thema dieses Hauses (Essen bei Ferienwohnungen = Kueche).
+       Ohne Wunsch: die Staerke des Hauses. */
+    const zuHaus = (label) => {
+      if (!label || typeof Werkzeugkasten === "undefined" || typeof ASPEKTE === "undefined") return label;
+      const id0 = (ASPEKTE.find((x) => x.label === label || x.id === label) || {}).id;
       const ersatz = id0 ? Werkzeugkasten.aspektFuerHaus(item, id0) : null;
-      if (ersatz) thema = (ASPEKTE.find((x) => x.id === ersatz) || {}).label || thema;
-    }
-    if (!thema) thema = kf.staerken?.[0] || bilanz[0]?.aspekt || "";
+      return ersatz ? (ASPEKTE.find((x) => x.id === ersatz) || {}).label || label : (id0 ? null : label);
+    };
+    let wuensche = [...new Set((aspekte && aspekte.length ? aspekte : [aspekt]).map(zuHaus).filter(Boolean))];
+    if (!wuensche.length) wuensche = [kf.staerken?.[0] || bilanz[0]?.aspekt].filter(Boolean);
     let stimmen = [];
-    if (!Zeiger.abbruch) {
+    if (!Zeiger.abbruch && wuensche.length) {
       phase("Liest die Bewertungen");
-      let g = thema ? await this.bewertungenGezielt(id, { aspekt: thema, anzahl: 2, plus: 1, minus: 1 }) : { daten: { gelesen: [] } };
-      // Steht zum Wunsch nichts in den Bewertungen, liest er zur Staerke des Hauses - nie ein leerer Hausbesuch (Abnahme A6)
-      const ersatz = kf.staerken?.find((x) => x !== thema) || bilanz.find((b) => b.aspekt !== thema)?.aspekt;
-      if (!(g.daten?.gelesen || []).length && ersatz && !Zeiger.abbruch) { thema = ersatz; g = await this.bewertungenGezielt(id, { aspekt: thema, anzahl: 2, plus: 1, minus: 1 }); }
-      stimmen = (g.daten?.gelesen || []).map((x) => ({ autor: x.autor, titel: x.titel, text: x.text, thema, wertung: x.wertung }));
-      if (stimmen.length) { schritte.unshift(`${stimmen.length} ${stimmen.length === 1 ? "Bewertung" : "Bewertungen"} zu ${thema} gelesen`); gesehen.push(`${stimmen.length} ${stimmen.length === 1 ? "Bewertung" : "Bewertungen"} zu ${thema}`); }
+      /* Viele Kommentare durchscrollen, an einem Satz je Wunsch kurz anhalten
+         (11.12.2026: zwei je Wunsch machten bei zwei Wuenschen 25 s je Haus;
+         Ben: "kurz stehen bleibt und die scannt"). Bei nur einem Wunsch zwei
+         Saetze, ein lobender und ein kritischer. */
+      const proWunsch = wuensche.length > 1 ? 1 : 2;
+      let g = await this.bewertungenGezielt(id, { aspekt: wuensche, anzahl: proWunsch, plus: 1, minus: 1, vorrat: 30 });
+      // Steht zu keinem Wunsch etwas in den Bewertungen, liest er zur Staerke des Hauses - nie ein leerer Hausbesuch (Abnahme A6)
+      const ersatz = kf.staerken?.find((x) => !wuensche.includes(x)) || bilanz.find((b) => !wuensche.includes(b.aspekt))?.aspekt;
+      if (!(g.daten?.gelesen || []).length && ersatz && !Zeiger.abbruch) { wuensche = [ersatz]; g = await this.bewertungenGezielt(id, { aspekt: ersatz, anzahl: 2, plus: 1, minus: 1 }); }
+      stimmen = (g.daten?.gelesen || []).map((x) => ({ autor: x.autor, titel: x.titel, text: x.text, thema: x.thema, wertung: x.wertung }));
+      if (stimmen.length) {
+        const themenText = [...new Set(stimmen.map((x) => x.thema))].join(" und ");
+        const zahl = `${stimmen.length} ${stimmen.length === 1 ? "Bewertung" : "Bewertungen"} zu ${themenText}`;
+        schritte.unshift(`${zahl} gelesen`); gesehen.push(zahl);
+      }
     }
     if (typeof Kern !== "undefined" && Kern.lauf && stimmen.length) (Kern.lauf.gelesenZitate ||= {})[id] = stimmen;
 

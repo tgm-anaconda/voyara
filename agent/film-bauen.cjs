@@ -12,12 +12,15 @@ const name = Object.keys(d.film)[0], film = d.film[name], abnahme = d.abnahme[na
 const t0 = bilder[0]?.t || 0;
 const WORT = { suche: "Suche", regler_gezogen: "Regler gezogen", flug_in_maske: "Flug in der Maske", stichprobe_start: "Stichprobe startet",
   bewertungen_gelesen: "Bewertungen gelesen", kommentare_durchgescrollt: "Kommentare durchgescrollt", rundgang_start: "Rundgang startet",
-  korrektur_gefragt: "Korrektur: fragt nach", vorschlagsansicht: "Vorschläge vorgelegt", sammel_gezeigt: "Abgleich gezeigt" };
+  korrektur_gefragt: "Korrektur: fragt nach", vorschlagsansicht: "Vorschläge vorgelegt", sammel_gezeigt: "Abgleich gezeigt",
+  scan_von_oben: "Scan beginnt oben", stichprobe_ueber_liste: "Über die Liste zum nächsten Haus", rundgang_ueber_liste: "Über die Liste zum nächsten Haus" };
 const kapitel = [
   ...film.nachrichten.filter((n) => n.zeit).map((n) => ({ t: n.zeit, art: n.rolle === "user" ? "du" : "agent", text: (n.rolle === "user" ? "DU: " : "AGENT: ") + n.text })),
-  ...film.prot.map((x) => ({ t: x.t, art: x.ereignis === "phase" ? "phase" : "aktion", text: x.ereignis === "phase" ? x.text : `${WORT[x.ereignis] || x.ereignis}${x.regler ? ` (${x.regler}: ${x.von} → ${x.nach})` : ""}${x.aspekt ? ` (${x.aspekt}, ${x.einzelne ?? ""})` : ""}${x.gesetzt ? `: ${x.gesetzt.join(", ")}` : ""}` })),
+  ...film.prot.map((x) => ({ t: x.t, art: x.ereignis === "phase" ? "phase" : "aktion", text: x.ereignis === "phase" ? x.text : `${WORT[x.ereignis] || x.ereignis}${x.regler ? ` (${x.regler}: ${x.von} → ${x.nach})` : ""}${x.aspekt ? ` (${x.aspekt}, ${x.einzelne ?? ""})` : ""}${x.themen ? ` (${x.themen.join(", ")}, ${x.karten} Kommentare)` : ""}${x.gesetzt ? `: ${x.gesetzt.join(", ")}` : ""}` })),
 ].filter((k) => k.t >= t0).sort((a, b) => a.t - b.t);
 const rel = path.relative(path.dirname(ziel), dir);
+// Direkt zu den neu umgebauten Stellen (11.12.2026)
+const HIGHLIGHTS = (process.env.STELLEN || "").split(";;").filter(Boolean).map((s) => { const [titel, muster] = s.split("=>"); const k = kapitel.find((x) => new RegExp(muster, "i").test(x.text)); return k ? { titel, t: k.t } : null; }).filter(Boolean);
 const html = `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Abnahme Agent - Film</title>
 <style>body{margin:0;font:14px system-ui;background:#111;color:#eee;display:flex;height:100vh}#l{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center}
 img{max-width:100%;max-height:82vh;background:#222}#bar{width:96%;display:flex;gap:10px;align-items:center;margin-top:8px}#bar input[type=range]{flex:1}
@@ -25,7 +28,7 @@ img{max-width:100%;max-height:82vh;background:#222}#bar{width:96%;display:flex;g
 .du{color:#8fd3ff}.agent{color:#ddd}.phase{color:#aaa;font-style:italic}.aktion{color:#ffd479}.ok{color:#7ddc7d}.rot{color:#ff7b7b}button{font:inherit}</style></head><body>
 <div id="l"><img id="b"><div id="bar"><button id="p">▶</button><select id="s"><option>0.5</option><option selected>1</option><option>2</option><option>4</option></select><input id="z" type="range" min="0" max="${bilder.length - 1}" value="0"><span id="u"></span></div></div>
 <div id="r"><h3>Abnahmeliste</h3>${Object.entries(abnahme).map(([k, v]) => `<div class="k ${v.every((x) => x === true) ? "ok" : "rot"}">${v.every((x) => x === true) ? "✓" : "✗"} ${k}${v.filter((x) => x !== true).map((x) => `<br><small>${x}</small>`).join("")}</div>`).join("")}
-<h3>Kapitel (anklicken zum Springen)</h3><div id="ks"></div></div>
+${HIGHLIGHTS.length ? `<h3>Neu umgebaut - direkt hinspringen</h3>${HIGHLIGHTS.map((h) => `<div class="k aktion" onclick="zeige(B.findIndex(b=>b[1]>=${h.t - t0}));lauf=false;document.getElementById('p').click()">▶ ${h.titel}</div>`).join("")}` : ""}<h3>Kapitel (anklicken zum Springen)</h3><div id="ks"></div></div>
 <script>const B=${JSON.stringify(bilder.map((b) => [b.f, b.t - t0]))},K=${JSON.stringify(kapitel.map((k) => [k.t - t0, k.art, k.text]))},D=${JSON.stringify(rel)};
 const img=document.getElementById("b"),z=document.getElementById("z"),u=document.getElementById("u");let i=0,lauf=false,tm=null;
 const ks=document.getElementById("ks");K.forEach((k,j)=>{const e=document.createElement("div");e.className="k "+k[1];e.textContent=(k[0]/1000).toFixed(1)+" s  "+k[2];e.onclick=()=>{zeige(B.findIndex(b=>b[1]>=k[0]));};ks.appendChild(e)});

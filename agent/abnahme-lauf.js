@@ -77,6 +77,16 @@ async (page) => {
         rundIds.length > 0 || "kein Rundgang",
         alleZeilen(e).filter((x) => / geprüft: Bilder, (Lage|Größe), Ausstattung, .*Preis, \d Bewertung/.test(x)).length >= rundIds.length || "Schema fehlt: " + alleZeilen(e).filter((x) => / geprüft: /.test(x)).join(" / "),
       ],
+      "A12 Stichprobe: zwischen zwei Häusern über die Trefferliste": [
+        ev(e, "stichprobe_ueber_liste").length >= 2 * ev(e, "stichprobe_start").length || `nur ${ev(e, "stichprobe_ueber_liste").length} Wege über die Liste bei ${ev(e, "stichprobe_start").length} Stichproben`,
+      ],
+      "A13 Hausbesuch: alle Wünsche in den Kommentaren": [
+        (() => { const i = e.prot.findIndex((x) => x.ereignis === "rundgang_start"); const d = e.prot.slice(i).filter((x) => x.ereignis === "kommentare_durchgescrollt"); return d.some((x) => (x.themen || []).length >= 2) || "nur " + JSON.stringify(d.map((x) => x.themen)); })(),
+        (() => { const i = e.prot.findIndex((x) => x.ereignis === "rundgang_start"); const d = e.prot.slice(i).filter((x) => x.ereignis === "kommentare_durchgescrollt"); return d.every((x) => x.karten >= 20) || "zu wenige Kommentare: " + d.map((x) => x.karten).join(","); })(),
+      ],
+      "A14 Jeder Scan beginnt oben": [
+        ev(e, "scan_von_oben").length > 0 || "kein Scan protokolliert",
+      ],
       "A7 Korrektur: nachfragen statt löschen": [
         /Was soll ich bei „Ziel“ ändern\? Im Moment habe ich:/.test(e.chat) || "fragt nicht nach",
         !/wieder raus/.test(e.chat) || "löscht noch",
@@ -204,7 +214,7 @@ async (page) => {
       const verstoss = sz.ok(e).filter((x) => x !== true);
       if (/undefined|\bNaN\b|\[object/.test(e.chat)) verstoss.push("undefined im Chat");
       if (haengt) verstoss.push("haengt " + haengt); if (fehler.length) verstoss.push("Skriptfehler: " + fehler[0]);
-      aus[name] = { film: { prot: e.prot.filter((x) => ["phase", "suche", "regler_gezogen", "flug_in_maske", "stichprobe_start", "bewertungen_gelesen", "kommentare_durchgescrollt", "rundgang_start", "korrektur_gefragt", "vorschlagsansicht", "sammel_gezeigt"].includes(x.ereignis)), nachrichten: e.nachrichten }, abnahme: sz.liste ? sz.liste(e) : null, bloecke: e.bloecke, verstoss, werkzeugEnde: e.werkzeugEnde, vorlage: e.vorlage, zeiten: e.zeiten, seite: e.seiteFilter, nichtGesetzt: e.nichtGesetzt, chat: e.chat, auswahlen: e.auswahlen, umAnzahl: e.umAnzahl, schritte: schritte.map((s) => `${(s.ms / 1000).toFixed(1)}s ${s.du} -> ${String(s.neu || "").slice(0, 160)}  [${String(s.ereig || "").slice(0, 300)}]`), dauer: e.dauer };
+      aus[name] = { film: { prot: e.prot.filter((x) => ["phase", "suche", "regler_gezogen", "flug_in_maske", "stichprobe_start", "bewertungen_gelesen", "kommentare_durchgescrollt", "rundgang_start", "korrektur_gefragt", "vorschlagsansicht", "sammel_gezeigt", "scan_von_oben", "stichprobe_ueber_liste", "rundgang_ueber_liste"].includes(x.ereignis)), nachrichten: e.nachrichten }, abnahme: sz.liste ? sz.liste(e) : null, bloecke: e.bloecke, verstoss, werkzeugEnde: e.werkzeugEnde, vorlage: e.vorlage, zeiten: e.zeiten, seite: e.seiteFilter, nichtGesetzt: e.nichtGesetzt, chat: e.chat, auswahlen: e.auswahlen, umAnzahl: e.umAnzahl, schritte: schritte.map((s) => `${(s.ms / 1000).toFixed(1)}s ${s.du} -> ${String(s.neu || "").slice(0, 160)}  [${String(s.ereig || "").slice(0, 300)}]`), dauer: e.dauer };
     } catch (e) { aus[name] = { verstoss: ["Abbruch " + e.message.slice(0, 160)] }; }
     await ctx.close();
   };

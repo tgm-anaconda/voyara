@@ -2807,7 +2807,7 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     const ueb = wz2.slice(wz2.indexOf("async listeUeberfliegen("), wz2.indexOf("async listeUeberfliegen(") + 6000);
     const wkQ = fs.readFileSync(B + "agent/werkzeugkasten.js", "utf8");
     pruefe("Erste Umschau ohne Halte", /halteAnteile = \[\]/.test(ueb) && /await Werkzeuge\.listeUeberfliegen\(\);/.test(wkQ) ? "ja" : "nein", "ja");
-    pruefe("Nach einer Aenderung: kurze Durchsicht mit Halten", /listeUeberfliegen\(\{ zielSek: 3\.5, halteAnteile: \[/.test(wkQ) ? "ja" : "nein", "ja");
+    pruefe("Nach einer Aenderung: kurze Durchsicht mit Halten", /listeUeberfliegen\(\{ zielSek: 2\.5, halteAnteile: \[/.test(wkQ) ? "ja" : "nein", "ja");
     // 5. Seitenpruefung kennt die Regionsfaelle
     const sp = fs.readFileSync(alt && fs.existsSync(quelle + "seitenpruefung.js") ? quelle + "seitenpruefung.js" : B + "agent/seitenpruefung.js", "utf8");
     pruefe("Seitenpruefung vergleicht auch Auswahl und abgelehnte Regionen", /Die Regionen als eigene Achse/.test(sp) ? "ja" : "nein", "ja");
@@ -3875,7 +3875,8 @@ const liesReisende = async (text, felder, urteil = "ja") => {
       [/!annahmen && !regionKernImZug && planThema/.test(kt), /!\(regionKernImZug && Werkzeugkasten\.regionRede\(x\)\)/.test(kt)], [true, true]);
     const wz = fs.readFileSync(alt && fs.existsSync(quelle + "werkzeuge.js") ? quelle + "werkzeuge.js" : B + "agent/werkzeuge.js", "utf8");
     // 06.12.2026: feste Zielzeit je Strecke statt fester Geschwindigkeit (Ben: hoechstens 30 s je Zug)
-    pruefe("Tempo: Zielzeit je Strecke, Liste 5 s, Bewertungen 3 s, Bild fuer Bild", [/Math\.min\(24000, Math\.max\(2500, \(bis - von\) \/ zielSek\)\)/.test(wz), /zaehlwort: "Bewertungen", tempoMs: 24, zielSek, zurueck: false/.test(wz) && /anzahl = 4, zielSek = 3/.test(wz), /tempoMs: 22, zielSek: 5/.test(wz)], [true, true, true]);
+    // 11.12.2026 (Ben: "das kann man noch um einiges schneller machen"): Liste 3,5 s, Kommentare 1,6 bis 2,4 s
+    pruefe("Tempo: Zielzeit je Strecke, Liste 3,5 s, Bewertungen 1,6-2,4 s, Bild fuer Bild", [/Math\.min\(24000, Math\.max\(2500, \(bis - von\) \/ zielSek\)\)/.test(wz), /zaehlwort: "Bewertungen", tempoMs: 16, zielSek: karten\.length > 15 \? 2\.4 : 1\.6, zurueck: false/.test(wz), /tempoMs: 22, zielSek: 3\.5/.test(wz)], [true, true, true]);
     pruefe("Nach dem Filtern kein Klick auf Suchen mehr", /async trefferZahlZeigen\(\)[\s\S]{0,900}const knopf = null;/.test(wz), true);
   }
   // Bens zweiter Lauf vom 22.11.2026. Gegenprobe: --alt=_backup/gp-lauf22b

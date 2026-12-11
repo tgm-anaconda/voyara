@@ -8723,7 +8723,7 @@ const Werkzeugkasten = {
           const neuerWunsch = wuensche.find((w) => !(kern.lauf.durchgeseheneWuensche || []).includes(w) && W[w]);
           kern.phase(neuerWunsch ? "Sieht die Liste mit deinen Wünschen durch" : "Sieht die geänderte Liste durch");
           listeSchritt = "Geänderte Trefferliste durchgesehen";
-          await Werkzeuge.listeUeberfliegen({ zielSek: 3.5, halteAnteile: [0.15, 0.5], halteHinweis: neuerWunsch ? W[neuerWunsch] : "sieht kurz hinein" });
+          await Werkzeuge.listeUeberfliegen({ zielSek: 2.5, halteAnteile: [0.15, 0.5], halteHinweis: neuerWunsch ? W[neuerWunsch] : "sieht kurz hinein" });
           if (!Zeiger.abbruch) { kern.lauf.durchgesehenFuer = suchJetzt; kern.lauf.durchgeseheneWuensche = wuensche; }
           /* Bei einem neuen Wunsch in Haeuser hineinschauen (06.12.2026, Ben:
              "sobald es dann um die Prioritaeten halt geht, wie Sauberkeit,
@@ -9881,7 +9881,20 @@ const Werkzeugkasten = {
         r.i += 1;
         kern.sichern();
         if (Zeiger.abbruch) { kern.notieren("stichprobe_abgebrochen", { bei: r.i }); kern.lauf.stichprobe = null; kern.lauf.stichprobeGemacht = true; return fertig(); }
-        if (r.i < r.ids.length) { await hin(r.ids[r.i]); return { navigiert: true, stufe: 2 }; }
+        /* Zwischen zwei Haeusern immer ueber die Trefferliste (11.12.2026, Ben:
+           "er springt von Product Detail Page zu Product Detail Page"). Hier
+           stand hin(naechstes) direkt von der Hausseite aus. Jetzt wie im
+           Rundgang: Zurueck-Pfeil, auf der Liste faehrt der Zweig oben zur
+           Karte des naechsten Hauses und klickt "Details ansehen". */
+        if (r.i < r.ids.length) {
+          kern.sperreAn();
+          if (kern.lauf.ausstehend) kern.lauf.ausstehend.stufe = 2;
+          kern.sichern();
+          kern.phase("Geht zurück zur Trefferliste");
+          if (r.zurueck) await Werkzeuge.zurueckUeberPfeil(r.zurueck);
+          else await Werkzeuge.zurueckZurListe();
+          return { navigiert: true, stufe: 2 };
+        }
         kern.sperreAn();
         if (r.zurueck) await Werkzeuge.zurueckUeberPfeil(r.zurueck);
         else await Werkzeuge.zurueckZurListe();
@@ -10074,6 +10087,8 @@ const Werkzeugkasten = {
         kern.phase(`Sieht sich ${getItemById(id)?.name || "ein Haus"} an`);
         const e = await Werkzeuge.hausPruefen(id, {
           aspekt: wunsch?.label || "",
+          // Alle Wuensche, nicht nur der erste (11.12.2026, Ben: "Essen und Sauberkeit auf allen Seiten")
+          aspekte: (p.kriterien || []).map((k) => Politik.kriterium(k.id)).filter((k) => k?.aspekt).map((k) => k.label),
           verpflegung: p.verpflegung || null,
           personenProZimmer: Math.ceil(((p.erwachsene || 0) + (p.kinder || 0)) / Math.max(1, p.zimmer || 1)),
           /* Ab dem zweiten Haus kompakter (06.12.2026, gemessen). Ben: "wenn

@@ -485,13 +485,14 @@ const Zeiger = {
     if (this.abbruch) { this.aktiv = false; return false; }
     if (hinweis) this.beschrifte(hinweis);
     el.classList.add("agent-hover");
-    await this.warte(this.streu(150, 40));
+    await this.warte(this.streu(70, 20));
     this.klickringZeigen();
     const schritt = Number(el.step) > 0 ? Number(el.step) : 1;
     const ziel = this.reglerPunkt(el, nach);
     const strecke = Math.abs(ziel.x - start.x);
     const n = Math.max(4, Math.min(18, Math.round(strecke / 14)));
-    const dauer = Math.min(700, 180 + strecke * 1.1);
+    // Doppelt so schnell wie zuerst (11.12.2026, Ben: "sieht realistischer aus, aber es geht ja viel schneller")
+    const dauer = Math.min(350, 90 + strecke * 0.55);
     for (let i = 1; i <= n && !this.abbruch; i++) {
       const t = i / n, e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
       const v = i === n ? nach : Math.round((von + (nach - von) * e) / schritt) * schritt;
