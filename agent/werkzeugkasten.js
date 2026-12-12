@@ -8717,64 +8717,103 @@ const Werkzeugkasten = {
         // Halte bei den Haeusern, die fuer die Vorlage in Frage kommen (C12)
         let halteIds = null;
         try { halteIds = sortiere(Werkzeugkasten.budgetMitFlugPuffer(imKatalog.slice(), p)).slice(0, 20).map((h) => h.id); } catch { halteIds = null; }
-        gelesen = await Werkzeuge.ergebnisseLesen(8, { halteIds });
-      } else if (Werkzeuge.seite() === "results") {
-        /* Nach jeder Aenderung, die das Ergebnis betrifft, sieht er die
-           Liste durch (06.12.2026). Bis hierher nur, wenn sich die Lage
-           (Ziel, Zeitraum, Reisende) aenderte - sonst "Prueft die
-           Trefferzahl" fuer zwei Sekunden. In Bens Durchlauf aenderten
-           sich Budget, Verpflegung und Wuensche, und der Agent schaute nur
-           auf die Zahl. Ben: "Er soll dann ja die Tabelle durchgehen, 'n
-           paar Haeuser kurz scannen und dann weitergehen." Nur eine Suche
-           mit genau denselben Vorgaben bleibt bei der Zahl. */
-        if (kern.lauf.ueberflogenFuer === lageJetzt && kern.lauf.durchgesehenFuer === suchJetzt) {
-          kern.phase("Prüft die Trefferzahl");
+        /* Vor der Vorlage einmal ganz durch, mit Halten bei den Kandidaten
+           (12.12.2026). Stand die Liste schon so (weniger als ein Viertel
+           anders seit dem letzten Vorlage-Durchgang), nur die Zahl - vorher
+           lief sie vor dem Rundgang ein zweites Mal ganz durch. Hat sich
+           seit der letzten Zahl etwas geaendert ("nur ohne Tirol"), sagt der
+           Kern, was das fuer die Liste heisst. */
+        const idsV = Werkzeuge.seite() === "results" ? Werkzeuge.listenIds() : [];
+        const wechselV = Array.isArray(kern.lauf.durchgangIds) ? Werkzeugkasten.listenWechsel(kern.lauf.durchgangIds, idsV) : 1;
+        const zahlV = Werkzeuge.zustand().trefferGesamt ?? idsV.length;
+        let satzV = null;
+        // Geaendert seit der letzten Zahl: Filter oder ein Ausschluss, der in der Spalte nichts aendert ("ohne Tirol" bei kalten Zielen)
+        const ausGeaendert = JSON.stringify([...(kern.lauf.listeAus || [])].sort()) !== JSON.stringify([...(p.zieleAus || [])].sort());
+        if (kern.lauf.durchgesehenFuer && (kern.lauf.durchgesehenFuer !== suchJetzt || ausGeaendert) && Number.isFinite(kern.lauf.listeZahl)) {
+          satzV = Werkzeugkasten.zahlSatz(kern.lauf.listeZahl, zahlV, p, kern.lauf.listeAus);
+        }
+        if (satzV && !Zeiger.abbruch) kern.sagen(satzV);
+        const nurZahlV = !!kern.lauf.vorlageDurchgang && wechselV < Werkzeugkasten.DURCHGANG_AB;
+        if (nurZahlV) {
           listeSchritt = "Trefferzahl geprüft";
+          kern.phase("Prüft die Trefferzahl");
           await Werkzeuge.trefferZahlZeigen();
-        } else if (kern.lauf.ueberflogenFuer === lageJetzt) {
-          const W = { essen: "achtet aufs Essen", getraenke: "achtet auf die Getränke", lage: "prüft die Lage", ruhe: "achtet auf Ruhe", sauberkeit: "achtet auf Sauberkeit", service: "achtet auf den Service" };
-          const neuerWunsch = wuensche.find((w) => !(kern.lauf.durchgeseheneWuensche || []).includes(w) && W[w]);
-          kern.phase(neuerWunsch ? "Sieht die Liste mit deinen Wünschen durch" : "Sieht die geänderte Liste durch");
-          listeSchritt = "Geänderte Trefferliste durchgesehen";
-          /* Steht gleich eine Stichprobe an, scrollt sie selbst durch die
-             Liste und haelt an ihren Haeusern (11.12.2026) - sonst liefe die
-             Liste zweimal hintereinander durch. */
-          const ohneStichprobe = !kern.lauf.stichprobe;
-          Werkzeugkasten.stichprobePlanen(kern, wuensche);
-          // Waehrend die Wunschfrage noch laeuft: Wuensche aendern die Liste nicht - nicht bei jedem Wunsch durch die Liste (11.12.2026)
-          const wunschRundeOffen = !!neuerWunsch && !Werkzeugkasten.fahrplan(p, kern.lauf)?.fertig?.gewichtung;
-          if (ohneStichprobe && kern.lauf.stichprobe) listeSchritt = "Trefferliste mit Stichprobe durchgesehen";
-          else if (wunschRundeOffen) listeSchritt = null;
-          else await Werkzeuge.listeUeberfliegen({ zielSek: 2.5, halteAnteile: [0.15, 0.5], halteHinweis: neuerWunsch ? W[neuerWunsch] : "sieht kurz hinein" });
-          if (!Zeiger.abbruch) { kern.lauf.durchgesehenFuer = suchJetzt; kern.lauf.durchgeseheneWuensche = wuensche; }
-          /* Bei einem neuen Wunsch in Haeuser hineinschauen (06.12.2026, Ben:
-             "sobald es dann um die Prioritaeten halt geht, wie Sauberkeit,
-             Lage, da muss er auch schon mal auf einzelne Product Detail Pages
-             gehen"). Die ersten Haeuser der Liste, beim ersten Wunsch zwei,
-             danach eins - der Kern startet die Stichprobe im naechsten Schritt. */
-          /* Stichprobe zu JEDEM neuen Wunsch, nach festem Schema (10.12.2026,
-             Ben, siebter Lauf): "auf 3 zufaellige Hotels gehen und dann 3
-             Sauberkeitsbewertungen durchlesen, vielleicht 2 gute, eine
-             negative" - und "bei Essen ist er gar nicht mehr auf die
-             Recherche gegangen". Vorher gab es nur EINE Stichprobe je
-             Beratung, mit einem Kommentar je Haus. Jetzt: je neuem Wunsch
-             drei zufaellige Haeuser der sichtbaren Liste, dort je drei Saetze
-             zum Wunsch (stichprobe_nehmen, Werkzeuge.bewertungenGezielt). */
-          Werkzeugkasten.stichprobePlanen(kern, wuensche);
+          gelesen = { ok: true, daten: { treffer: [...document.querySelectorAll(".result-card")].slice(0, 8).map((k) => Werkzeuge.kartenDaten(k)).filter(Boolean) } };
         } else {
+          gelesen = await Werkzeuge.ergebnisseLesen(8, { halteIds });
+        }
+        kern.notieren("liste_regel", { ganz: !nurZahlV, vorlage: true, wechsel: Math.round(wechselV * 100) / 100, vorher: kern.lauf.durchgangIds ? kern.lauf.durchgangIds.length : null, jetzt: idsV.length, satz: !!satzV });
+        if (!Zeiger.abbruch && Werkzeuge.seite() === "results") {
+          if (!nurZahlV) { kern.lauf.durchgangIds = idsV; kern.lauf.durchgangZug = kern.lauf.zugSeit || 0; kern.lauf.vorlageDurchgang = true; }
+          kern.lauf.listeZahl = zahlV;
+          kern.lauf.listeAus = [...(p.zieleAus || [])];
+          kern.lauf.durchgesehenFuer = suchJetzt;
+        }
+      } else if (Werkzeuge.seite() === "results") {
+        /* Wann er die Liste ganz durchgeht (12.12.2026, Tom: "er geht
+           bestimmt 10 Mal in einem Lauf die komplette Seite durch ... vor
+           allem bei so kleinen Aenderungen muss er dann ja nur die neue Zahl
+           einmal wiedergeben" - aber "ich bin schon 'n Freund davon, wenn er
+           ein paar Mal schon durchgeht"). Bis hierher: neue Lage = ganze
+           Umschau, jede andere Aenderung = kuerzerer Durchgang (06.12.).
+           Jetzt eine Regel nach dem Inhalt der Liste, egal welcher Filter:
+           - ganz durch bei der ersten Suche und wenn sich seit dem letzten
+             Durchgang mindestens ein Viertel der Haeuser geaendert hat
+             (neu dazu + weggefallen, gemessen an der Liste von damals);
+           - hoechstens ein ganzer Durchgang je Arbeitszug;
+           - sonst nur die Zahl oben lesen und sagen, was sich geaendert hat.
+           Kleine Aenderungen summieren sich bis zum naechsten Durchgang. */
+        const W = { essen: "achtet aufs Essen", getraenke: "achtet auf die Getränke", lage: "prüft die Lage", ruhe: "achtet auf Ruhe", sauberkeit: "achtet auf Sauberkeit", service: "achtet auf den Service" };
+        const neuerWunsch = wuensche.find((w) => !(kern.lauf.durchgeseheneWuensche || []).includes(w) && W[w]);
+        const idsJetzt = Werkzeuge.listenIds();
+        const vorher = Array.isArray(kern.lauf.durchgangIds) ? kern.lauf.durchgangIds : null;
+        const wechsel = vorher ? Werkzeugkasten.listenWechsel(vorher, idsJetzt) : 1;
+        const zugJetzt = kern.lauf.zugSeit || 0;
+        const schonImZug = !!vorher && zugJetzt && kern.lauf.durchgangZug === zugJetzt;
+        /* Steht gleich eine Stichprobe an, scrollt sie selbst durch die
+           Liste und haelt an ihren Haeusern (11.12.2026) - das zaehlt als
+           ganzer Durchgang. */
+        const ohneStichprobe = !kern.lauf.stichprobe;
+        Werkzeugkasten.stichprobePlanen(kern, wuensche);
+        const mitStichprobe = ohneStichprobe && !!kern.lauf.stichprobe;
+        // Waehrend die Wunschfrage noch laeuft: Wuensche aendern die Liste nicht (11.12.2026)
+        const wunschRundeOffen = !!neuerWunsch && !Werkzeugkasten.fahrplan(p, kern.lauf)?.fertig?.gewichtung;
+        let ganz = false, satzL = null;
+        if (mitStichprobe) {
+          listeSchritt = "Trefferliste mit Stichprobe durchgesehen";
+          ganz = true;
+        } else if (!vorher) {
           // Erste Umschau: einmal ganz durch die Liste, ohne in Haeuser zu gehen
           kern.phase("Geht die Trefferliste durch");
           listeSchritt = "Trefferliste durchgesehen";
-          // Mit Wunsch scrollt gleich die Stichprobe durch die Liste - dann nicht zweimal (11.12.2026)
-          const ohneStichprobe = !kern.lauf.stichprobe;
-          Werkzeugkasten.stichprobePlanen(kern, wuensche);
-          if (ohneStichprobe && kern.lauf.stichprobe) listeSchritt = "Trefferliste mit Stichprobe durchgesehen";
-          else await Werkzeuge.listeUeberfliegen();
-          if (!Zeiger.abbruch) {
-            kern.lauf.ueberflogenFuer = lageJetzt;
-            kern.lauf.durchgesehenFuer = suchJetzt;
-            kern.lauf.durchgeseheneWuensche = wuensche;
+          await Werkzeuge.listeUeberfliegen();
+          ganz = true;
+        } else if (wechsel >= Werkzeugkasten.DURCHGANG_AB && !schonImZug) {
+          kern.phase(neuerWunsch ? "Sieht die Liste mit deinen Wünschen durch" : "Sieht die geänderte Liste durch");
+          listeSchritt = "Geänderte Trefferliste durchgesehen";
+          await Werkzeuge.listeUeberfliegen({ zielSek: 2.5, halteAnteile: [0.15, 0.5], halteHinweis: neuerWunsch ? W[neuerWunsch] : "sieht kurz hinein" });
+          ganz = true;
+        } else if (wunschRundeOffen && wechsel === 0) {
+          listeSchritt = null;
+        } else {
+          kern.phase("Prüft die Trefferzahl");
+          listeSchritt = "Trefferzahl geprüft";
+          await Werkzeuge.trefferZahlZeigen();
+          satzL = Werkzeugkasten.zahlSatz(kern.lauf.listeZahl, Werkzeuge.zustand().trefferGesamt ?? idsJetzt.length, p, kern.lauf.listeAus);
+          if (satzL && !Zeiger.abbruch) kern.sagen(satzL);
+        }
+        kern.notieren("liste_regel", { ganz, wechsel: Math.round(wechsel * 100) / 100, vorher: vorher ? vorher.length : null, jetzt: idsJetzt.length, schonImZug: !!schonImZug, stichprobe: mitStichprobe, wunschRunde: listeSchritt === null, satz: !!satzL });
+        if (!Zeiger.abbruch) {
+          if (ganz) {
+            kern.lauf.durchgangIds = idsJetzt;
+            kern.lauf.durchgangZug = zugJetzt;
+            if (wechsel >= Werkzeugkasten.DURCHGANG_AB) kern.lauf.vorlageDurchgang = false;   // neue Liste: vor der Vorlage wieder ganz durch
           }
+          kern.lauf.ueberflogenFuer = lageJetzt;
+          kern.lauf.durchgesehenFuer = suchJetzt;
+          kern.lauf.durchgeseheneWuensche = wuensche;
+          kern.lauf.listeZahl = Werkzeuge.zustand().trefferGesamt ?? idsJetzt.length;
+          kern.lauf.listeAus = [...(p.zieleAus || [])];
         }
       }
       kern.sperreAus();
@@ -11553,7 +11592,8 @@ const Werkzeugkasten = {
   /* Eine allgemeine Vergleichsfrage ("worin unterscheiden sie sich?").
      Ob es ueberhaupt um die Haeuser geht, hat das Modell entschieden - es
      hat haus_details gerufen. */
-  VERGLEICH_FRAGE: /unterscheid|unterschied|vergleich|gegen(ü|ue)ber|vor-? ?und ?nachteil|was ist (da )?anders|schneidet .{0,30}\bab\b|besser als|schlechter als/i,
+  // Plus Superlative ueber die Auswahl ("welches ist am naechsten am Flughafen?", 12.12.2026)
+  VERGLEICH_FRAGE: /unterscheid|unterschied|vergleich|gegen(ü|ue)ber|vor-? ?und ?nachteil|was ist (da )?anders|schneidet .{0,30}\bab\b|besser als|schlechter als|(?<![a-zäöüß])am (n(ä|ae)chsten|weitesten|g(ü|ue)nstigsten|teuersten|besten|ruhigsten|gr(ö|oe)(ß|ss)ten|kleinsten|sch(ö|oe)nsten)(?![a-zäöüß])|(?<![a-zäöüß])welche[sr]? (der|von (den|diesen|euren|deinen))(?![a-zäöüß])/i,
   /* Haeuser, die die Person beim Namen nennt (26.11.2026): Verglichen wird
      nicht nur die Auswahl. "Hotel" am Anfang darf fehlen ("Migjorn Beach"). */
   hausNamenIm(text) {
@@ -11599,6 +11639,39 @@ const Werkzeugkasten = {
       aspekte: kr.map((k) => k.aspekt).filter(Boolean).slice(0, 3) };
   },
 
+  // Was bei einem Nachsehen angefahren wird, als vergleichbare Liste (12.12.2026)
+  nachsehSchluessel(pk) {
+    return [...(pk?.fakten || []), ...(pk?.merkmale || []).map((m) => `m:${m}`), ...(pk?.aspekte || []).map((a) => `a:${a}`)];
+  },
+
+  /* Von Haus zu Haus ueber die Vorschlagsansicht (12.12.2026, Tom: "dass er
+     dann das Fenster oeffnet, da dann auf das naechste klickt, dann wieder
+     das Fenster oeffnet"). Der Zeiger klickt "Deine Auswahl", dann die
+     Karte. Beides wird als Agent-Klick protokolliert (eigene Ereignisse),
+     nicht als Wahl der Person. Liefert true, wenn die Karte geklickt wurde;
+     die Seite wechselt danach der Aufrufer. */
+  async ueberAuswahl(id, kern) {
+    if (typeof Vorschlaege === "undefined" || typeof document === "undefined" || Zeiger.abbruch) return false;
+    if (!(kern.lauf.letzteVorlage || []).includes(id)) return false;
+    if (!document.getElementById("vorschlagSchirm")) {
+      const knopf = document.getElementById("agentAuswahlKnopf");
+      const leiste = document.getElementById("agentAuswahlLeiste");
+      if (!knopf || leiste?.hidden) return false;
+      Vorschlaege.agentOeffnet = true;
+      try { await Zeiger.klicke(knopf, { hinweis: "öffnet die Auswahl" }); } finally { Vorschlaege.agentOeffnet = false; }
+      for (let i = 0; i < 20 && !document.getElementById("vorschlagSchirm") && !Zeiger.abbruch; i++) await Zeiger.warte(50);
+    }
+    const ansicht = document.getElementById("vorschlagSchirm");
+    const karte = ansicht?.querySelector(`[data-haus="${CSS.escape(id)}"]`);
+    if (!karte || Zeiger.abbruch) return false;
+    await Zeiger.warte(250);
+    let geklickt = false;
+    Vorschlaege.agentWahl = () => { geklickt = true; };
+    try { await Zeiger.klicke(karte, { hinweis: getItemById(id)?.name || "nächstes Haus" }); } finally { Vorschlaege.agentWahl = null; }
+    if (!geklickt) Vorschlaege.schliessen(true);
+    return geklickt;
+  },
+
   async nachsehen(id, kern, stufe) {
     const l = kern.lauf;
     if (typeof Werkzeuge === "undefined" || typeof Werkzeuge.hausNachsehen !== "function") return null;
@@ -11625,17 +11698,34 @@ const Werkzeugkasten = {
       else if (fragtVergleich && genannt.length === 1 && bezug) ids = [bezug, genannt[0]];
       else if (fragtVergleich && vorlage.includes(id) && vorlage.length > 1) ids = karten.length === vorlage.length ? karten : vorlage.slice();
       const vergleich = ids.length > 1;
-      l.nachsehen = { zug, ids, i: 0, vergleich, punkte: this.nachsehPunkte(vergleich && !this.VERGLEICH_PUNKT.test(frage) ? "" : frage, l.profil || {}) };
+      const punkte = this.nachsehPunkte(vergleich && !this.VERGLEICH_PUNKT.test(frage) ? "" : frage, l.profil || {});
+      /* Schnellblick statt alles neu (12.12.2026, Tom: "nicht immer wieder
+         alles neu scannt, aber so 'ne kurze doppelte Scannung finde ich auch
+         nicht schlecht ... ganz schnell durch die durchgeht"). Dieselben
+         Angaben zu denselben Haeusern schon nachgesehen: kein Besuch, die
+         Antwort kommt aus dem Wissen. Alle Haeuser aus der Auswahl: schnell,
+         ueber die Vorschlagsansicht von Haus zu Haus, nur die gefragte Angabe. */
+      const gefragt = this.nachsehSchluessel(punkte);
+      const merk = l.nachgesehenAngaben || {};
+      if (gefragt.length && ids.every((x) => gefragt.every((g) => (merk[x] || []).includes(g)))) {
+        kern.notieren("nachsehen_aus_wissen", { ids, gefragt });
+        return { ohneSeite: "Genau diese Angaben hast du vorhin schon auf den Hausseiten nachgesehen. Antworte daraus und sag in einem Halbsatz, dass du das vorhin nachgesehen hast." };
+      }
+      const schnell = ids.every((x) => vorlage.includes(x));   // alle aus der Auswahl: ueber die Vorschlagsansicht
+      l.nachsehen = { zug, ids, i: 0, vergleich, punkte, schnell };
       if (vergleich && l.rahmen && l.rahmen.bleibt === "hingehen") l.rahmen.bleibt = null;   // "zeig mir die Unterschiede"
-      kern.notieren("nachsehen_start", { ids, vergleich, von: Werkzeuge.seite() });
-      if (vergleich) kern.sagen(`Ich sehe mir dafür ${ids.length === 2 ? "beide" : `alle ${ids.length}`} noch einmal an.`);
+      kern.notieren("nachsehen_start", { ids, vergleich, schnell, von: Werkzeuge.seite() });
+      if (vergleich) kern.sagen(schnell ? `Ich schaue dafür kurz bei ${ids.length === 2 ? "beiden" : `allen ${ids.length}`} nach.` : `Ich sehe mir dafür ${ids.length === 2 ? "beide" : `alle ${ids.length}`} noch einmal an.`);
     }
     const r = l.nachsehen;
     if (!r) return null;
     const hier = () => Werkzeuge.seite() === "stay" && new URLSearchParams(location.search).get("id") === r.ids[r.i];
-    const hin = () => {
+    const hin = async () => {
       kern.sperreAn();
       if (l.ausstehend) l.ausstehend.stufe = 2;
+      // Schnellblick: sichtbar ueber "Deine Auswahl" und die Karte in der Ansicht
+      if (r.schnell) { try { await this.ueberAuswahl(r.ids[r.i], kern); } catch { /* dann direkt */ } }
+      l.agentAufSeite = r.ids[r.i];   // vom Agenten geoeffnet - keine Wahl der Person (seitenstandUebernehmen)
       kern.sichern();
       location.href = kern.linkZu(r.ids[r.i], getItemById(r.ids[r.i])?.name || "").href;
       return { navigiert: true, stufe: 2 };
@@ -11648,9 +11738,10 @@ const Werkzeugkasten = {
       return hin();
     }
     kern.sperreAn();
-    const e = await Werkzeuge.hausNachsehen(r.ids[r.i], r.punkte);
+    const e = await Werkzeuge.hausNachsehen(r.ids[r.i], r.punkte, { schnell: !!r.schnell });
     if (e.text) kern.logZeile(e.text, "ergebnis");
     (l.gelesen ||= {})[r.ids[r.i]] = "hausseite";
+    { const m = (l.nachgesehenAngaben ||= {}); m[r.ids[r.i]] = [...new Set([...(m[r.ids[r.i]] || []), ...this.nachsehSchluessel(r.punkte)])]; }
     r.i += 1;
     if (r.i < r.ids.length && !Zeiger.abbruch) { r.hingeklickt = r.ids[r.i]; return hin(); }
     const ids = r.ids, allgemein = r.vergleich && !this.VERGLEICH_PUNKT.test(frage);
@@ -16621,6 +16712,34 @@ const Werkzeugkasten = {
         : (p.zieleErlaubt?.length ? p.zieleErlaubt.filter(inSaison)
           : (aus.size ? alleIds.filter(inSaison) : [])));
     return basis.filter((id) => !aus.has(id));
+  },
+
+  /* Ganzer Durchgang ab diesem Anteil geaenderter Haeuser (12.12.2026, zum Testen) */
+  DURCHGANG_AB: 0.25,
+
+  // Anteil der Haeuser, die seit dem letzten Durchgang dazukamen oder wegfielen
+  listenWechsel(alt, neu) {
+    const a = new Set(alt || []), n = new Set(neu || []);
+    let anders = 0;
+    for (const id of n) if (!a.has(id)) anders++;
+    for (const id of a) if (!n.has(id)) anders++;
+    return a.size ? anders / a.size : (n.size ? 1 : 0);
+  },
+
+  /* Der feste Satz zur neuen Trefferzahl (12.12.2026, Tom: "wenn sich
+     nichts aendert, dass er das dann auch so sagt ... die Aenderung hat
+     jetzt keinen Einfluss gehabt, es waren sowieso keine Hotels fuer Tirol
+     zur Verfuegung"). */
+  zahlSatz(alt, neu, p, ausVorher = []) {
+    if (!Number.isFinite(alt) || !Number.isFinite(neu)) return null;
+    const zahl = (n) => this.artZahl(n, p);
+    if (neu === alt) {
+      const neuAus = (p.zieleAus || []).filter((id) => !(ausVorher || []).includes(id));
+      const namen = neuAus.map((id) => (typeof ZIEL_NACH_ID !== "undefined" && ZIEL_NACH_ID[id]?.name) || null).filter(Boolean);
+      const grund = namen.length ? ` In ${namen.length > 1 ? `${namen.slice(0, -1).join(", ")} und ${namen[namen.length - 1]}` : namen[0]} war ohnehin ${this.seitenTyp(p) === "hotel" ? "keins" : "keine"} dabei.` : "";
+      return `Das ändert nichts an der Liste: weiterhin ${zahl(neu)}.${grund}`;
+    }
+    return neu < alt ? `Jetzt noch ${zahl(neu)} statt ${alt}.` : `Jetzt ${zahl(neu)} statt ${alt}.`;
   },
 
   filterWerte(p) {

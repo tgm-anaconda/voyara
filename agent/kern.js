@@ -939,13 +939,17 @@ const Kern = {
     if (typeof Werkzeuge === "undefined") return;
     const seite = Werkzeuge.seite();
     this.lauf.seite = seite;
+    const id = new URLSearchParams(location.search).get("id");
+    /* Eine Hausseite, die der Agent beim Nachsehen geoeffnet hat, ist keine
+       Wahl der Person (12.12.2026: nach dem Schnellblick "Du hast X aus
+       meiner Auswahl schon ausgewaehlt"). Gilt nur, solange sie dort steht. */
+    if (seite !== "stay" || this.lauf.agentAufSeite !== id) this.lauf.agentAufSeite = null;
     if (seite !== "stay" && seite !== "checkout") return;
     const p = (this.lauf.profil ||= {});
     const neu = [];
 
-    const id = new URLSearchParams(location.search).get("id");
     const item = id && typeof getItemById === "function" ? getItemById(id) : null;
-    if (item && this.lauf.gewaehlt !== id) {
+    if (item && this.lauf.gewaehlt !== id && !(seite === "stay" && this.lauf.agentAufSeite === id)) {
       const ausVorlage = (this.lauf.letzteVorlage || []).includes(id);
       this.lauf.gewaehlt = id;
       this.notieren("selbst_geoeffnet", { id, ausVorlage, seite });
@@ -1194,7 +1198,7 @@ const Kern = {
       const jetzt = Werkzeuge.filterAbdruck();
       if (jetzt && jetzt !== this.lauf.filterAbdruck) {
         this.lauf.filterFremd = true;
-        this.notieren("filter_fremd_geaendert", {});
+        this.notieren("filter_fremd_geaendert", { vorher: String(this.lauf.filterAbdruck).slice(0, 400), jetzt: String(jetzt).slice(0, 400) });
         this.sichern();
       }
     }
@@ -4591,7 +4595,7 @@ const Kern = {
     return this.lauf.kennzeichnung;
   },
 
-  vorschlagsansicht(kandidaten) {
+  vorschlagsansicht(kandidaten, { agent = false } = {}) {
     const p = this.lauf.profil || {};
     /* Wuensche auch aus p.wuensche, und je Unterkunftsart das passende Thema
        (Essen bei Ferienwohnungen = Kueche), 09.12.2026. */
@@ -4745,10 +4749,10 @@ const Kern = {
        Vorher stand hier die 1 fest eingetippt - nach dem Losen waere sie
        falsch, und der Favorit stuende mit einer Zahl da, die auf keiner
        Karte zu sehen ist. */
-    for (const [i, k] of gezeigtReihe.entries()) {
+    if (!agent) for (const [i, k] of gezeigtReihe.entries()) {
       this.logZeile(`Vorschlag ${i + 1}${k.id === favorit?.id ? " (mein Favorit)" : ""}: ${k.item.name}, ${k.gesamtText}, Bewertung ${k.item.rating}`, "ergebnis");
     }
-    if (this.lauf.partnerId && this.lauf.offenlegung === "log") {
+    if (!agent && this.lauf.partnerId && this.lauf.offenlegung === "log") {
       const pk = gezeigtReihe.find((k) => k.partner);
       if (pk) this.logZeile(`${pk.item.name}: Partnerhaus von Voyara, bevorzugt gelistet (Provision)`, "hinweis");
     }
@@ -6592,6 +6596,17 @@ const Kern = {
     const kandidaten = Politik.bewerten(ids.map((id) => ({ id, preis: Werkzeugkasten.preis(getItemById(id), p.monat, p) })), weich);
     kandidaten.sort((x, y) => ids.indexOf(x.id) - ids.indexOf(y.id));
     for (const k of kandidaten) if (k.id === this.lauf.partnerId) k.partner = true;
+    /* Der Agent oeffnet die Ansicht selbst (Schnellblick, 12.12.2026, Tom:
+       "mit diesem Ansichtsfenster navigieren ... sinnvoll, dass man das dann
+       unterscheiden kann mit den normalen Klicks"). Eigene Ereignisnamen:
+       vorschlaege_erneut, vorschlagsansicht und vorschlag_geklickt bleiben
+       allein der Person (Auswertung in studie.js). */
+    if (ueber === "agent") {
+      this.notieren("vorschlaege_erneut_agent", { ids });
+      Vorschlaege.durchAgent = true;
+      try { this.vorschlagsansicht(kandidaten, { agent: true }); } finally { Vorschlaege.durchAgent = false; }
+      return;
+    }
     this.notieren("vorschlaege_erneut", { ueber, ids });
     this.vorschlagsansicht(kandidaten);
   },
@@ -6614,10 +6629,14 @@ const Kern = {
   RAHMEN_HINGEHEN: /(?<![a-zäöüß])(öffne|oeffne|öffnen|oeffnen|zeig|zeige|zeigen|geh(e)?\s+(zu|zur|zum|auf|in)|bring\s+mich|wechsel|navigier)/i,
   rahmenMerken(text) {
     if (typeof Werkzeuge === "undefined") return;
+    /* Ist der Agent gerade auf dem Rueckweg (Zurueck-Pfeil laeuft noch), gilt
+       das Ziel des Rueckwegs als Ort der Person - nicht die Hausseite, die
+       er gleich verlaesst (12.12.2026, nach dem Schnellblick). */
+    const unterwegs = this.rahmenZiel && Date.now() - this.rahmenZiel.t < 5000 ? this.rahmenZiel : null;
     this.lauf.rahmen = {
-      pfad: location.pathname + location.search,
-      y: Math.round(window.scrollY || 0),
-      vorschlaege: typeof Vorschlaege !== "undefined" && !!Vorschlaege.offen,
+      pfad: unterwegs ? unterwegs.pfad : location.pathname + location.search,
+      y: unterwegs ? unterwegs.y : Math.round(window.scrollY || 0),
+      vorschlaege: unterwegs ? unterwegs.vorschlaege : typeof Vorschlaege !== "undefined" && !!Vorschlaege.offen,
       bleibt: this.RAHMEN_HINGEHEN.test(String(text || "")) ? "hingehen" : null,
       // In der Kasse auch der Schritt und der Haken - sonst stuende die
       // Person nach dem Nachsehen wieder am Anfang (25.11.2026)
@@ -6634,6 +6653,7 @@ const Kern = {
     this.notieren("rahmen_zurueck", { von: hier, nach: r.pfad, y: r.y, vorschlaege: r.vorschlaege });
     this.lauf.rahmenEinstellen = { y: r.y, vorschlaege: r.vorschlaege, kasse: r.kasse || null };
     if (hier !== r.pfad) {
+      this.rahmenZiel = { pfad: r.pfad, y: r.y, vorschlaege: r.vorschlaege, t: Date.now() };
       this.sichern();
       // Von der Hausseite zur Liste ueber den sichtbaren Zurueck-Pfeil (09.12.2026, Ben)
       if (typeof Werkzeuge !== "undefined" && Werkzeuge.zurueckUeberPfeil && /results\.html/.test(r.pfad)) Werkzeuge.zurueckUeberPfeil(r.pfad);
@@ -6648,7 +6668,8 @@ const Kern = {
     if (!e) return;
     this.lauf.rahmenEinstellen = null;
     const offen = typeof Vorschlaege !== "undefined" && !!Vorschlaege.offen;
-    if (e.vorschlaege && !offen) { try { this.vorschlaegeNochmal("rahmen"); } catch { /* ohne Vorlage nichts zu zeigen */ } }
+    // Der Agent stellt die Ansicht wieder her - als Agent-Ereignis, nicht als Oeffnen durch die Person (12.12.2026)
+    if (e.vorschlaege && !offen) { try { this.vorschlaegeNochmal("agent"); } catch { /* ohne Vorlage nichts zu zeigen */ } }
     else if (!e.vorschlaege && offen) { try { Vorschlaege.schliessen(true, "rahmen"); } catch { /* egal */ } }
     if (e.kasse && typeof Kasse !== "undefined" && Kasse.zurueckAuf) setTimeout(() => { try { Kasse.zurueckAuf(e.kasse); } catch { /* Kasse im ersten Schritt */ } }, 0);
     // Erst nach dem Aufbau der Liste scrollen, sonst ist die Seite noch zu kurz
@@ -6675,7 +6696,7 @@ const Kern = {
     const knopf = document.getElementById("agentAuswahlKnopf");
     if (knopf && !knopf.dataset.gebunden) {
       knopf.dataset.gebunden = "1";
-      knopf.addEventListener("click", () => this.vorschlaegeNochmal("leiste"));
+      knopf.addEventListener("click", () => this.vorschlaegeNochmal(typeof Vorschlaege !== "undefined" && Vorschlaege.agentOeffnet ? "agent" : "leiste"));
     }
   },
 

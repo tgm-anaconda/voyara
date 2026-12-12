@@ -26,6 +26,9 @@ const Vorschlaege = {
   offen: false,
   geoeffnet: 0,
   daten: null,
+  durchAgent: false,   // der Agent oeffnet die Ansicht selbst (Schnellblick, 12.12.2026)
+  agentOeffnet: false, // der Agent klickt gerade "Deine Auswahl" (Schnellblick)
+  agentWahl: null,     // gesetzt, solange der Agent eine Karte anklickt: dann fuehrt er selbst weiter
 
   /* kandidaten: [{ id, item, preis, partner, satz, aspekte }] */
   zeigen(kandidaten, kern, { offenlegung = null, kontext = "", kennzeichnung = "etikett", favoritId = null } = {}) {
@@ -143,7 +146,7 @@ const Vorschlaege = {
     if (kern?.lauf) kern.lauf.kartenReihenfolge = reihenfolge;
     const partnerPosition = partnerId ? reihenfolge.indexOf(partnerId) + 1 : null;
     const favPosition = favoritId ? reihenfolge.indexOf(favoritId) + 1 : null;
-    kern.notieren("vorschlagsansicht", { ids: reihenfolge, partner: partnerId, offenlegung, kennzeichnung,
+    kern.notieren(this.durchAgent ? "vorschlagsansicht_agent" : "vorschlagsansicht", { ids: reihenfolge, partner: partnerId, offenlegung, kennzeichnung,
       karten: kandidaten.length, marke: kennzeichnung === "ohne" ? false : (partnerId ? marke : null),
       reihenfolge, partnerPosition, favoritId: favoritId || null, favoritPosition: favPosition });
     // In der Kontrollbedingung ist die fehlende Marke der Sollzustand
@@ -287,6 +290,15 @@ const Vorschlaege = {
     const k = this.daten?.kern;
     const kand = this.daten?.kandidaten || [];
     const pos = kand.findIndex((x) => x.id === id);
+    // Klick des Agenten (Schnellblick): eigenes Ereignis, kein "gewaehlt" - weiter fuehrt der Agent selbst
+    if (this.agentWahl) {
+      const weiter = this.agentWahl;
+      this.agentWahl = null;
+      k?.notieren("vorschlag_geklickt_agent", { id, position: pos + 1 });
+      this.schliessen(true);
+      weiter(id);
+      return;
+    }
     // `position` ist die Stelle auf dem Bildschirm, nicht der Rang nach
     // Guete - seit dem Losen sind das zwei verschiedene Dinge, und
     // `favorit` sagt, ob es das empfohlene Haus war.

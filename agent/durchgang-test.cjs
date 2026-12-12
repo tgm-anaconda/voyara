@@ -2592,8 +2592,21 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     pruefe("Waehrend eines Halts setzt der Takt den Zeiger nicht",
       /setInterval\(\(\) => \{ if \(imHalt\) return;/.test(sd) ? "ja" : "nein", "ja");
     pruefe("Zeiger gleitet zur Ruhestelle statt zu springen", /const zurRuhe = async/.test(sd) ? "ja" : "nein", "ja");
-    pruefe("Nach dem Filter: Suchen klicken und Zahl ablesen statt Scan",
-      /async trefferZahlZeigen\(\)/.test(wz) && /ueberflogenFuer === lageJetzt/.test(wk) ? "ja" : "nein", "ja");
+    pruefe("Nach dem Filter: Zahl ablesen statt Scan, ganz durch erst ab einem Viertel geaenderter Haeuser (12.12.2026)",
+      /async trefferZahlZeigen\(\)/.test(wz) && /wechsel >= Werkzeugkasten\.DURCHGANG_AB && !schonImZug/.test(wk) && /DURCHGANG_AB: 0\.25/.test(wk) ? "ja" : "nein", "ja");
+    {
+      // Durchgangsregel und fester Zahlsatz, gerechnet (12.12.2026)
+      const WKx = (() => { try { return require("./werkzeugkasten.js").Werkzeugkasten; } catch { return null; } })();
+      if (WKx && WKx.listenWechsel) {
+        const a = Array.from({ length: 410 }, (_, i) => "h" + i);
+        pruefe("Wechsel 410 -> 380 ist unter einem Viertel", WKx.listenWechsel(a, a.slice(0, 380)) < 0.25 ? "ja" : "nein", "ja");
+        pruefe("Wechsel 410 -> 300 ist ueber einem Viertel", WKx.listenWechsel(a, a.slice(0, 300)) >= 0.25 ? "ja" : "nein", "ja");
+        pruefe("Gleiche Liste: kein Wechsel", WKx.listenWechsel(a, a.slice()), 0);
+      }
+    }
+    pruefe("Unschaerfe beim schnellen Scrollen, scharf vor dem Halt", /const blur = this\.unschaerfe\(elemente\)/.test(wz) && /blur\.setze\(0, true\)/.test(wz) && /bewegungsunschaerfe/.test(wz) ? "ja" : "nein", "ja");
+    pruefe("Schnellblick: Agent-Klicks in der Vorschlagsansicht mit eigenen Ereignissen",
+      /vorschlag_geklickt_agent/.test(fs.readFileSync(__dirname + "/vorschlaege.js", "utf8")) && /vorschlaege_erneut_agent/.test(fs.readFileSync(__dirname + "/kern.js", "utf8")) && /async ueberAuswahl\(id, kern\)/.test(wk) ? "ja" : "nein", "ja");
     pruefe("Zielen erst, wenn das Element selbst stillsteht",
       /await this\.warteBisRuhig\(el\);/.test(ze.slice(ze.indexOf("async insBlickfeld"), ze.indexOf("async insBlickfeld") + 1500)) ? "ja" : "nein", "ja");
     pruefe("Klick zielt nach, wenn sich das Ziel bewegt hat",

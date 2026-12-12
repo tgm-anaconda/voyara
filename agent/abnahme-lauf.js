@@ -10,7 +10,7 @@
 
    Ein ganzes Gespraech wie Bens siebter Lauf, mit Drehbuch statt Modell; Kern
    und Seite laufen echt. Jede abgenommene Bewegung hat eine Pruefung
-   (ABNAHME, A1-A21). Faellt eine Bewegung weg, wird der Lauf ROT - so geht
+   (ABNAHME, A1-A24). Faellt eine Bewegung weg, wird der Lauf ROT - so geht
    nichts Abgenommenes mehr still verloren. Die Liste steht auch im Vault
    ("Abnahmeliste Agent"). */
 async (page) => {
@@ -40,6 +40,9 @@ async (page) => {
     { du: "alle so lassen, nur ohne Tirol", roh: true, nurWenn: "ändern", stand: R({ zieleAus: ["tirol"] }), merke: "ohne_tirol" },
     { du: "Alles richtig", roh: true, nurWenn: "markiere|Stimmt es so", stand: R({ beratung: "auswahl" }) },
     { du: "Ja, such sie raus", roh: true, nurWenn: "passt das|zusammen|zeigen", stand: R({}), merke: "rundgang" },
+    // Schnellblick (12.12.2026): erst kurz bei allen nachsehen, beim zweiten Mal aus dem Wissen
+    { du: "Welches ist am nächsten am Flughafen?", roh: true, stand: R({ nachricht_art: "frage", frage_beantwortet: "keine_frage_offen" }), werkzeuge: { haus_details: { id: "__vorlage0" } }, text: "Am nächsten am Flughafen liegt das erste Haus.", merke: "flughafen" },
+    { du: "Und welches war nochmal am nächsten am Flughafen?", roh: true, stand: R({ nachricht_art: "frage", frage_beantwortet: "keine_frage_offen" }), werkzeuge: { haus_details: { id: "__vorlage0" } }, text: "Wie vorhin nachgesehen: das erste Haus.", merke: "flughafen2" },
   ];
   const nach = (e, m) => (e.schritte.find((s) => s.merke === m) || {}).neu || "";
   const ev = (e, name) => e.prot.filter((x) => x.ereignis === name);
@@ -128,6 +131,22 @@ async (page) => {
       "A9 Agent und Seite zählen gleich": [
         ev(e, "zahl_abweichung").length === 0 || "Abweichung: " + JSON.stringify(ev(e, "zahl_abweichung")[0]),
       ],
+      "A22 Bewegungsunschärfe beim schnellen Scrollen (Häuser und Bewertungen)": [
+        ev(e, "bewegungsunschaerfe").some((x) => x.max >= 4) || "keine Unschärfe: " + JSON.stringify(ev(e, "bewegungsunschaerfe").slice(0, 3)),
+      ],
+      "A23 Ganze Liste nur bei der ersten Suche, ab einem Viertel geänderter Häuser oder vor der Vorlage, sonst nur die Zahl": [
+        ev(e, "liste_regel").some((x) => x.ganz === false) || "nie nur die Zahl gelesen",
+        ev(e, "liste_regel").filter((x) => x.ganz && x.vorher != null && !x.stichprobe && !x.vorlage).every((x) => x.wechsel >= 0.25) || "Durchgang unter einem Viertel: " + JSON.stringify(ev(e, "liste_regel")),
+        ev(e, "liste_regel").filter((x) => x.ganz === false && x.vorher != null).every((x) => x.wechsel < 0.25 || x.schonImZug) || "nur Zahl trotz großer Änderung",
+        ev(e, "liste_regel").filter((x) => x.ganz === false && !x.wunschRunde && !x.vorlage).every((x) => x.satz) || "nur Zahl ohne Satz",
+        /Das ändert nichts an der Liste|Jetzt noch \d+|Jetzt \d+ .* statt \d+/.test(e.chat) || "kein Satz zur neuen Zahl (z. B. nach 'ohne Tirol')",
+      ],
+      "A24 Schnellblick: über die Vorschlagsansicht von Haus zu Haus, Agent-Klicks getrennt, beim zweiten Mal aus dem Wissen": [
+        ev(e, "nachsehen_start").some((x) => x.schnell && x.vergleich) || "kein Schnellblick: " + JSON.stringify(ev(e, "nachsehen_start")),
+        ev(e, "vorschlag_geklickt_agent").length >= 1 || "keine Karte in der Ansicht angeklickt",
+        (() => { const i = e.prot.findIndex((x) => x.ereignis === "nachsehen_start" && x.schnell); return i < 0 || !e.prot.slice(i).some((x) => ["vorschlag_geklickt", "vorschlaege_erneut"].includes(x.ereignis)) || "Agent-Klick als Klick der Person gezählt"; })(),
+        ev(e, "nachsehen_aus_wissen").length >= 1 || "zweite Frage: wieder hingegangen",
+      ],
       "A10 Tempo +15 %": [ Number(e.tempo) >= 0.69 || "Tempo " + e.tempo ],
       "A11 Vorschläge liegen vor": [ (e.vorlage || []).length >= 2 || "keine Vorlage" ],
     };
@@ -184,7 +203,7 @@ async (page) => {
     // Fuer den Film: der Willkommensschirm der Studie liegt sonst nach jedem Seitenwechsel ueber allem
     await ctx.addInitScript(() => { document.addEventListener("DOMContentLoaded", () => { const s = document.createElement("style"); s.textContent = ".einstieg{display:none!important}"; document.head.appendChild(s); document.body.classList.remove("startschirm-offen"); }); });
     const weg = () => pg.evaluate(() => { document.querySelector(".einstieg")?.remove(); document.body.classList.remove("startschirm-offen"); }).catch(() => {});
-    const ruhe = async () => { let r = 0; for (let i = 0; i < 720; i++) { await pg.waitForTimeout(250); let s = false; try { s = await pg.evaluate(() => typeof Kern !== "undefined" && !Kern.laeuft && !Kern.lauf?.ausstehend && document.readyState === "complete"); } catch { s = false; } r = s ? r + 1 : 0; if (r >= 6) return true; } return false; };
+    const ruhe = async () => { let r = 0; for (let i = 0; i < 720; i++) { await pg.waitForTimeout(250); let s = false; try { s = await pg.evaluate(() => typeof Kern !== "undefined" && !Kern.laeuft && !Kern.lauf?.ausstehend && document.readyState === "complete" && !(Kern.rahmenZiel && Date.now() - Kern.rahmenZiel.t < 5000)); } catch { s = false; } r = s ? r + 1 : 0; if (r >= 6) return true; } return false; };
     const skript = sz.s.map((x) => ({ ...x }));
     const speichern = () => pg.evaluate((s) => { localStorage.setItem("__drehbuchSkript", JSON.stringify(s.list)); localStorage.setItem("__drehbuchZweit", s.zweit ? "1" : ""); }, { list: skript, zweit: !!sz.mitZweit });
     let haengt = false;
@@ -245,7 +264,7 @@ async (page) => {
       const verstoss = sz.ok(e).filter((x) => x !== true);
       if (/undefined|\bNaN\b|\[object/.test(e.chat)) verstoss.push("undefined im Chat");
       if (haengt) verstoss.push("haengt " + haengt); if (fehler.length) verstoss.push("Skriptfehler: " + fehler[0]);
-      aus[name] = { film: { prot: e.prot.filter((x) => ["phase", "suche", "regler_gezogen", "flug_in_maske", "stichprobe_start", "bewertungen_gelesen", "kommentare_durchgescrollt", "rundgang_start", "korrektur_gefragt", "vorschlagsansicht", "sammel_gezeigt", "scan_von_oben", "stichprobe_ueber_liste", "rundgang_ueber_liste", "pause_oben", "kennzahlen_gelesen", "stichprobe_im_durchgang", "wuensche_abgewunken"].includes(x.ereignis)), nachrichten: e.nachrichten }, abnahme: sz.liste ? sz.liste(e) : null, bloecke: e.bloecke, verstoss, werkzeugEnde: e.werkzeugEnde, vorlage: e.vorlage, zeiten: e.zeiten, seite: e.seiteFilter, nichtGesetzt: e.nichtGesetzt, chat: e.chat, auswahlen: e.auswahlen, umAnzahl: e.umAnzahl, schritte: schritte.map((s) => `${(s.ms / 1000).toFixed(1)}s ${s.du} -> ${String(s.neu || "").slice(0, 160)}  [${String(s.ereig || "").slice(0, 300)}]`), dauer: e.dauer, mehr: e.mehr };
+      aus[name] = { film: { prot: e.prot.filter((x) => ["phase", "suche", "regler_gezogen", "flug_in_maske", "stichprobe_start", "bewertungen_gelesen", "kommentare_durchgescrollt", "rundgang_start", "korrektur_gefragt", "vorschlagsansicht", "sammel_gezeigt", "scan_von_oben", "stichprobe_ueber_liste", "rundgang_ueber_liste", "pause_oben", "kennzahlen_gelesen", "stichprobe_im_durchgang", "wuensche_abgewunken", "liste_regel", "nachsehen_start", "vorschlag_geklickt_agent", "nachsehen_aus_wissen", "rahmen_zurueck", "selbst_geoeffnet", "filter_fremd_geaendert", "vorschlaege_erneut", "vorschlaege_erneut_agent"].includes(x.ereignis)), nachrichten: e.nachrichten }, abnahme: sz.liste ? sz.liste(e) : null, bloecke: e.bloecke, verstoss, werkzeugEnde: e.werkzeugEnde, vorlage: e.vorlage, zeiten: e.zeiten, seite: e.seiteFilter, nichtGesetzt: e.nichtGesetzt, chat: e.chat, auswahlen: e.auswahlen, umAnzahl: e.umAnzahl, schritte: schritte.map((s) => `${(s.ms / 1000).toFixed(1)}s ${s.du} -> ${String(s.neu || "").slice(0, 160)}  [${String(s.ereig || "").slice(0, 300)}]`), dauer: e.dauer, mehr: e.mehr };
     } catch (e) { aus[name] = { verstoss: ["Abbruch " + e.message.slice(0, 160)] }; }
     await ctx.close();
   };

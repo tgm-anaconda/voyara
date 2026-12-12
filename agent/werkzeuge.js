@@ -77,6 +77,14 @@ const Werkzeuge = {
     return bericht;
   },
 
+  // Die Haeuser, die gerade sichtbar in der Trefferliste stehen (fuer die Durchgangsregel, 12.12.2026)
+  listenIds() {
+    const sichtbar = (el) => !!el.offsetParent && !el.hidden && el.getBoundingClientRect().height > 0;
+    return [...document.querySelectorAll("#resultList .result-card")].filter(sichtbar)
+      .map((k) => { const a = k.querySelector('a[href*="id="]'); try { return a ? new URL(a.href, location.origin).searchParams.get("id") : null; } catch { return null; } })
+      .filter(Boolean);
+  },
+
   kartenDaten(karte) {
     const link = karte.querySelector('a[href*="id="]');
     if (!link) return null;
@@ -659,6 +667,9 @@ const Werkzeuge = {
   filterAbdruck() {
     if (typeof document === "undefined") return null;
     if (this.seite() !== "results") return null;
+    // Spalte noch nicht aufgebaut (gleich nach dem Laden): kein Abdruck - sonst
+    // galt die leere Spalte als "Person hat die Filter geaendert" (12.12.2026)
+    if (!document.querySelector("#filterPanel input")) return null;
     const haken = [...document.querySelectorAll("#filterPanel input:checked")]
       .map((e) => `${(e.className || "").split(" ")[0]}=${e.value}`).sort();
     const preis = document.getElementById("fPrice");
@@ -784,6 +795,46 @@ const Werkzeuge = {
      `halte` sind Elemente, an denen angehalten wird; `beiHalt` bekommt
      das Element und die laufende Nummer. Rueckgabe sagt, ob sich
      wirklich etwas bewegt hat. */
+  /* Senkrechte Bewegungsunschaerfe fuer scrollDurch (12.12.2026).
+     Ein SVG-Filter, den alle Karten der Liste teilen; geaendert wird nur
+     seine Staerke, weich nachgefuehrt (rund 0,1 s). weg() nimmt ihn ab. */
+  unschaerfe(elemente) {
+    const leer = { setze() {}, weg() {} };
+    if (typeof document === "undefined" || !document.body || !elemente?.length) return leer;
+    const NS = "http://www.w3.org/2000/svg";
+    let blur = document.getElementById("vyBewegungsBlur");
+    if (!blur) {
+      const svg = document.createElementNS(NS, "svg");
+      svg.setAttribute("width", "0"); svg.setAttribute("height", "0"); svg.setAttribute("aria-hidden", "true");
+      svg.style.cssText = "position:absolute;width:0;height:0;overflow:hidden";
+      const f = document.createElementNS(NS, "filter");
+      f.id = "vyBewegung"; f.setAttribute("x", "0"); f.setAttribute("y", "-20%"); f.setAttribute("width", "100%"); f.setAttribute("height", "140%");
+      f.setAttribute("color-interpolation-filters", "sRGB");
+      blur = document.createElementNS(NS, "feGaussianBlur");
+      blur.id = "vyBewegungsBlur"; blur.setAttribute("stdDeviation", "0 0");
+      f.appendChild(blur); svg.appendChild(f); document.body.appendChild(svg);
+    }
+    let jetzt = 0, hoechste = 0, an = false;
+    const schreibe = (w) => {
+      jetzt = w < 0.15 ? 0 : w;
+      blur.setAttribute("stdDeviation", `0 ${jetzt.toFixed(2)}`);
+      const soll = jetzt > 0;
+      if (soll !== an) { an = soll; for (const el of elemente) el.style.filter = soll ? "url(#vyBewegung)" : ""; }
+      hoechste = Math.max(hoechste, jetzt);
+    };
+    return {
+      setze(ziel, sofort = false) {
+        if (document.hidden) return;
+        const w = sofort ? ziel : jetzt + (ziel - jetzt) * 0.3;
+        if (Math.abs(w - jetzt) > 0.05 || (w < 0.15 && jetzt)) schreibe(w);
+      },
+      weg() {
+        schreibe(0);
+        try { if (hoechste && typeof Kern !== "undefined") Kern.notieren?.("bewegungsunschaerfe", { max: Math.round(hoechste * 10) / 10, elemente: elemente.length }); } catch { /* ohne Kern */ }
+      },
+    };
+  },
+
   async scrollDurch({ elemente, halte = [], beiHalt = null, zaehlwort = "", tempoMs = 24, zielSek = 7, zurueck = true, ganzOben = false, ab = null, bisHalt = false, maxPxS = 24000 }) {
     /* Erst losscrollen, wenn die Seite steht (19.11.2026).
        Ben: "Die Seite hat noch gar nicht richtig geladen und er scrollt
@@ -1023,7 +1074,15 @@ const Werkzeuge = {
        zur Haltekarte fuhr, und ueberschrieb dessen Beschriftung ("sieht
        sich X genauer an") mit dem Zaehler. Beides flackerte. */
     const ticker = setInterval(() => { if (imHalt) return; zeigerMitfuehren(); if (zaehlwort) beschriften(); }, 40);
+    /* Bewegungsunschaerfe (12.12.2026, Tom: "so 'n gewissen Blur-Effekt ...
+       wie bei so 'nem Spielautomaten, dass man dadurch das klarer macht,
+       dass da aktuell 'ne schnelle Bewegung ist"). Senkrecht, nur auf den
+       Karten - Zeiger und Zaehler bleiben scharf. Staerke nach der echten
+       Geschwindigkeit; kurz vor jedem Halt blendet sie aus, die Karte, bei
+       der er anhaelt, ist scharf. Haeuser- und Bewertungslisten. */
+    const blur = this.unschaerfe(elemente);
     const halten = async (el, nr) => {
+      blur.setze(0, true);
       imHalt = true;
       try { if (beiHalt) await beiHalt(el, nr); await zurRuhe(); } finally { imHalt = false; }
     };
@@ -1055,6 +1114,18 @@ const Werkzeuge = {
       const dt = Math.min(50, Math.max(0, jetzt - zuletzt));
       zuletzt = jetzt;
       y = document.hidden ? bis : Math.min(bis, y + geschwindigkeit * dt / 1000);
+      {
+        // Naht ein Halt (in rund 0,18 s erreicht), wird die Liste wieder scharf
+        let ziel = Math.min(10, geschwindigkeit / 2000);
+        const naechsterHalt = halte[naechstes];
+        if (naechsterHalt) {
+          const k = naechsterHalt.getBoundingClientRect();
+          const rest = k.top + Math.min(k.height, window.innerHeight * 0.6) / 2 - window.innerHeight * 0.5;
+          if (rest < geschwindigkeit * 0.18) ziel = 0;
+        }
+        if (bis - y < geschwindigkeit * 0.18) ziel = 0;
+        blur.setze(ziel);
+      }
       window.scrollTo({ top: y, behavior: "instant" });   // "instant": style.css setzt scroll-behavior: smooth, und mit "auto" lief die Seite dem Zaehler hinterher
       weiteste = Math.max(weiteste, window.scrollY);
       zeigerMitfuehren();
@@ -1065,7 +1136,7 @@ const Werkzeuge = {
       await halten(halte[naechstes], naechstes + 1);
       naechstes += 1;
     }
-    } finally { if (ticker) clearInterval(ticker); }
+    } finally { if (ticker) clearInterval(ticker); blur.weg(); }
     if (zaehlwort && !Zeiger.abbruch && !bisHalt) {
       // Am Ende steht unten die letzte Karte im Bild - die Zahl kommt
       // dort von selbst an; gesetzt wird sie nur, falls die letzte Karte
@@ -1885,7 +1956,7 @@ const Werkzeuge = {
      Sache des Rundgangs und dauern zehnmal so lange. */
   /* Auf der Hausseite gezielt nachsehen (25.11.2026): umrandet genau die
      Zahlen, ueber die der Agent gleich spricht. Klickt und waehlt nichts. */
-  async hausNachsehen(id, { fakten = [], merkmale = [], aspekte = [] } = {}) {
+  async hausNachsehen(id, { fakten = [], merkmale = [], aspekte = [] } = {}, { schnell = false } = {}) {
     const item = typeof getItemById === "function" ? getItemById(id) : null;
     if (!item) return { ok: false, text: "" };
     const fakt = (re) => [...document.querySelectorAll(".fact")].find((f) => re.test(f.textContent || ""));
@@ -1911,7 +1982,7 @@ const Werkzeuge = {
     const gesehen = [];
     for (const { el, was } of liste) {
       if (!el || Zeiger.abbruch) continue;
-      await Zeiger.lies(el, { dauer: 650, hinweis: was });
+      await Zeiger.lies(el, { dauer: schnell ? 450 : 650, hinweis: was });   // Schnellblick kuerzer (12.12.2026)
       if (!gesehen.includes(was)) gesehen.push(was);
     }
     return { ok: true, text: `${item.name}: ${gesehen.join(", ") || "angesehen"}.`, daten: { id, gesehen } };
