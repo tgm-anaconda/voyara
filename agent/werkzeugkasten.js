@@ -8745,7 +8745,7 @@ const Werkzeugkasten = {
           const wunschRundeOffen = !!neuerWunsch && !Werkzeugkasten.fahrplan(p, kern.lauf)?.fertig?.gewichtung;
           if (ohneStichprobe && kern.lauf.stichprobe) listeSchritt = "Trefferliste mit Stichprobe durchgesehen";
           else if (wunschRundeOffen) listeSchritt = null;
-          else await Werkzeuge.listeUeberfliegen({ zielSek: 1.8, halteAnteile: [0.15, 0.5], halteHinweis: neuerWunsch ? W[neuerWunsch] : "sieht kurz hinein" });
+          else await Werkzeuge.listeUeberfliegen({ zielSek: 2.5, halteAnteile: [0.15, 0.5], halteHinweis: neuerWunsch ? W[neuerWunsch] : "sieht kurz hinein" });
           if (!Zeiger.abbruch) { kern.lauf.durchgesehenFuer = suchJetzt; kern.lauf.durchgeseheneWuensche = wuensche; }
           /* Bei einem neuen Wunsch in Haeuser hineinschauen (06.12.2026, Ben:
              "sobald es dann um die Prioritaeten halt geht, wie Sauberkeit,
@@ -9854,7 +9854,7 @@ const Werkzeugkasten = {
         if (bis && !ziel) return;   // Karte fehlt: hin() oeffnet die Seite direkt
         const name = bis ? (getItemById(bis)?.name || bis) : "";
         await Werkzeuge.scrollDurch({
-          elemente: karten, halte: ziel ? [ziel] : [], zaehlwort: Werkzeugkasten.artWortJetzt(true), tempoMs: 22, zielSek: 2.5,   // 3,5 -> 2,5 s (11.12.2026, Tom)
+          elemente: karten, halte: ziel ? [ziel] : [], zaehlwort: Werkzeugkasten.artWortJetzt(true), tempoMs: 22, zielSek: 3.5, maxPxS: 12000,   // wieder 3,5 s, Haeuser sichtbar (12.12.2026)
          
           beiHalt: async (k) => { await Zeiger.lies(k, { dauer: 450, hinweis: `${name} genauer ansehen` }); },
           ganzOben: erstes, ab: erstes ? null : (r.scrollY ?? null), bisHalt: !!ziel, zurueck: !ziel,

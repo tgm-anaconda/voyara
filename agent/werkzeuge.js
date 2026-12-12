@@ -747,7 +747,7 @@ const Werkzeuge = {
       await Zeiger.lies(karte, { dauer: 320, hinweis: item ? `${item.name}${note ? ` · ${note} von 5` : ""}` : "vergleiche" });
     };
     const r = await this.scrollDurch({
-      elemente: alle, halte, beiHalt, zaehlwort: Werkzeugkasten.artWortJetzt(true), tempoMs: 22, zielSek: 2.5, ganzOben: true,   // 3,5 -> 2,5 s (11.12.2026, Tom)
+      elemente: alle, halte, beiHalt, zaehlwort: Werkzeugkasten.artWortJetzt(true), tempoMs: 22, zielSek: 3.5, ganzOben: true, maxPxS: 12000,   // 2,5 wieder 3,5 s (12.12.2026: zu schnell, man sah die Haeuser nicht mehr)
      
     });
     // Dieselbe Selbstpruefung wie bei den Bewertungen: Steht die Seite still,
@@ -784,7 +784,7 @@ const Werkzeuge = {
      `halte` sind Elemente, an denen angehalten wird; `beiHalt` bekommt
      das Element und die laufende Nummer. Rueckgabe sagt, ob sich
      wirklich etwas bewegt hat. */
-  async scrollDurch({ elemente, halte = [], beiHalt = null, zaehlwort = "", tempoMs = 24, zielSek = 7, zurueck = true, ganzOben = false, ab = null, bisHalt = false }) {
+  async scrollDurch({ elemente, halte = [], beiHalt = null, zaehlwort = "", tempoMs = 24, zielSek = 7, zurueck = true, ganzOben = false, ab = null, bisHalt = false, maxPxS = 24000 }) {
     /* Erst losscrollen, wenn die Seite steht (19.11.2026).
        Ben: "Die Seite hat noch gar nicht richtig geladen und er scrollt
        schon so ganz verrueckt runter." Gewartet wird auf das Ende des
@@ -928,7 +928,15 @@ const Werkzeuge = {
        allem bei diesen Durchgaengen, wo er halt wirklich nur runterscrollt").
        Obergrenze 24000 -> 32000 Pixel pro Sekunde; bei langen Listen griff
        die alte Grenze und die Zielzeit wurde nie erreicht. */
-    const geschwindigkeit = Math.min(32000, Math.max(2500, (bis - von) / zielSek));
+    /* Zurueck auf 24000 (12.12.2026): Bei 32000 liefen zwischen zwei
+       Filmbildern 12 Haeuser durch, sichtbar waren 3 - "er scrollt
+       vielleicht 30 Haeuser und gibt es an als 600". Der Zaehler war
+       ehrlich, aber die Bewegung zeigte die Menge nicht mehr. */
+    /* Haeuserlisten hoechstens 12000 (12.12.2026, Ben: "dann gerne nochmal so
+       anpassen"): jedes Haus laeuft sichtbar durchs Bild, rund 3 Karten je
+       Bildschirmhoehe und Zehntelsekunde statt 9-12. 600 Haeuser dauern
+       damit rund 15 statt 7 s. Bewertungslisten bleiben bei 24000. */
+    const geschwindigkeit = Math.min(maxPxS, Math.max(2500, (bis - von) / zielSek));
     const naechstesBild = () => new Promise((f) => (document.hidden
       ? setTimeout(() => f(performance.now()), 16)
       : requestAnimationFrame(f)));
@@ -1190,7 +1198,7 @@ const Werkzeuge = {
     return { ok: true, text: gesetzt.length ? `In der Suchmaske eingestellt und gesucht: ${gesetzt.join(", ")}.` : "Der Flug stand schon so in der Suchmaske.", daten: { gesetzt, gesucht } };
   },
 
-  async listeUeberfliegen({ zielSek = 2.5, halteAnteile = [], halteHinweis = null } = {}) {
+  async listeUeberfliegen({ zielSek = 3.5, halteAnteile = [], halteHinweis = null } = {}) {
     const liste = this.finde("#resultList");
     if (!liste) return this.fehlt("Die Trefferliste");
     /* Nur, was wirklich buchbar in der Liste steht.
@@ -1260,7 +1268,7 @@ const Werkzeuge = {
       if (typeof Kern !== "undefined") Kern.notieren?.("haus_ueberflogen", { name, nr });
     };
 
-    const r = await this.scrollDurch({ elemente: karten, halte, beiHalt, zaehlwort: Werkzeugkasten.artWortJetzt(true), tempoMs: 22, zielSek, ganzOben: true });
+    const r = await this.scrollDurch({ elemente: karten, halte, beiHalt, zaehlwort: Werkzeugkasten.artWortJetzt(true), tempoMs: 22, zielSek, ganzOben: true, maxPxS: 12000 });
     // Dieselbe Selbstpruefung wie bei den Bewertungen
     if (!r.gescrollt && karten.length > 6 && typeof Kern !== "undefined") {
       Kern.notieren?.("scroll_ohne_wirkung", { wo: "trefferliste_ueberflogen", karten: karten.length });
