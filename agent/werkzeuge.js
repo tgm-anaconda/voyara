@@ -758,7 +758,7 @@ const Werkzeuge = {
       await Zeiger.lies(karte, { dauer: 320, hinweis: item ? `${item.name}${note ? ` · ${note} von 5` : ""}` : "vergleiche" });
     };
     const r = await this.scrollDurch({
-      elemente: alle, halte, beiHalt, zaehlwort: Werkzeugkasten.artWortJetzt(true), tempoMs: 22, zielSek: 3.5, ganzOben: true, maxPxS: 12000,   // 2,5 wieder 3,5 s (12.12.2026: zu schnell, man sah die Haeuser nicht mehr)
+      elemente: alle, halte, beiHalt, zaehlwort: Werkzeugkasten.artWortJetzt(true), tempoMs: 22, zielSek: 3.5, ganzOben: true, maxPxS: 20000,   // 2,5 wieder 3,5 s (12.12.2026: zu schnell, man sah die Haeuser nicht mehr); 13.12.2026 12000 -> 20000 (Tom: "schnell durchgegangen ... Cursor ruhig")
      
     });
     // Dieselbe Selbstpruefung wie bei den Bewertungen: Steht die Seite still,
@@ -918,9 +918,10 @@ const Werkzeuge = {
        er mit ihr nach oben und sprang beim Wechsel zur naechsten Karte
        wieder zurueck - ein Saegezahn, sobald die Seite fliessend laeuft.
        So steht er wie eine ruhende Hand ueber der Liste. */
+    let ruheY = null;   // bei Listen von oben: Hoehe der ersten Karte (13.12.2026)
     const ruhePunkt = () => {
       if (Zeiger.armB?.() || !Zeiger.el) return null;
-      const mitte = window.innerHeight * 0.42;
+      const mitte = ruheY ?? window.innerHeight * 0.42;
       let beste = null, abstand = Infinity;
       for (const el of elemente) {
         const k = el.getBoundingClientRect();
@@ -1040,8 +1041,19 @@ const Werkzeuge = {
         window.scrollTo({ top: 0, behavior: "smooth" });
         await Zeiger.warteAufScrollende?.();
       }
-      try { if (typeof Kern !== "undefined") Kern.notieren?.("pause_oben", { ms: 2000 }); } catch { /* ohne Kern */ }
-      await Zeiger.warte(2000 * (Zeiger.tempo || 1));
+      /* Erst auf die erste Karte, dort ruhig stehen, dann los (13.12.2026, Tom: "dass er erst auf die erste
+         Karte geht, wirklich vielleicht eine halbe Sekunde kurz wartet und dann anfaengt"). Der Zeiger gleitet
+         in der Pause oben zu seiner Ruhestelle ueber der ersten Karte; danach bewegt er sich beim Scrollen
+         nicht mehr. Die 2 s oben (A15) zaehlen ab hier, mindestens 0,5 s steht er still auf der Karte. */
+      const vorZeiger = performance.now();
+      if (window.scrollY > 4) window.scrollTo({ top: 0, behavior: "instant" });
+      // Die Ruhestelle liegt auf der ersten Karte und bleibt in dieser Hoehe, waehrend die Liste darunter durchlaeuft
+      const erste = elemente[0]?.getBoundingClientRect();
+      if (erste) ruheY = Math.round(Math.min(window.innerHeight * 0.6, Math.max(window.innerHeight * 0.42, erste.top + Math.min(90, erste.height / 3))));
+      await zurRuhe();
+      const ruhig = Math.max(500, 2000 - (performance.now() - vorZeiger));
+      try { if (typeof Kern !== "undefined") Kern.notieren?.("pause_oben", { ms: Math.round(performance.now() - vorZeiger + ruhig) }); } catch { /* ohne Kern */ }
+      await Zeiger.warte(ruhig * (Zeiger.tempo || 1));
     }
     /* Ein Zug von oben nach unten, ohne Zwischenhalt (11.12.2026 abends,
        Ben: "dieses Scrollen vom Anfang an der Seite aktuell ein bisschen
@@ -1341,7 +1353,7 @@ const Werkzeuge = {
       if (typeof Kern !== "undefined") Kern.notieren?.("haus_ueberflogen", { name, nr });
     };
 
-    const r = await this.scrollDurch({ elemente: karten, halte, beiHalt, zaehlwort: Werkzeugkasten.artWortJetzt(true), tempoMs: 22, zielSek, ganzOben: true, maxPxS: 12000 });
+    const r = await this.scrollDurch({ elemente: karten, halte, beiHalt, zaehlwort: Werkzeugkasten.artWortJetzt(true), tempoMs: 22, zielSek, ganzOben: true, maxPxS: 20000 });
     // Dieselbe Selbstpruefung wie bei den Bewertungen
     if (!r.gescrollt && karten.length > 6 && typeof Kern !== "undefined") {
       Kern.notieren?.("scroll_ohne_wirkung", { wo: "trefferliste_ueberflogen", karten: karten.length });
