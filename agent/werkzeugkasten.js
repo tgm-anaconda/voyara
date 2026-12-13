@@ -8733,7 +8733,11 @@ const Werkzeugkasten = {
           satzV = Werkzeugkasten.zahlSatz(kern.lauf.listeZahl, zahlV, p, kern.lauf.listeAus);
         }
         if (satzV && !Zeiger.abbruch) kern.sagen(satzV);
-        const nurZahlV = !!kern.lauf.vorlageDurchgang && wechselV < Werkzeugkasten.DURCHGANG_AB;
+        /* 13.12.2026 (Tom: "da sollte er jetzt ja eigentlich nur sagen, okay
+           ... dass oben die Zahl gleich geblieben ist"): Ganz durch nur, wenn
+           sich die Liste seit dem letzten ganzen Blick (auch der Stichprobe)
+           um mindestens ein Viertel geaendert hat - sonst nur die Zahl. */
+        const nurZahlV = Array.isArray(kern.lauf.durchgangIds) && wechselV < Werkzeugkasten.DURCHGANG_AB;
         if (nurZahlV) {
           listeSchritt = "Trefferzahl geprüft";
           kern.phase("Prüft die Trefferzahl");
@@ -8905,6 +8909,7 @@ const Werkzeugkasten = {
             hinweis: "Fuer Teilnoten, Lob und Kritik ruf bewertungen_lesen - erst dann darfst du dazu etwas sagen." } : null,
           haeltGemerkteVorgabenEin: typeof Politik !== "undefined" ? Politik.erfuellt(item, proNacht, p) : null,
           ...(nach?.ohneSeite ? { nichtNachgesehen: nach.ohneSeite } : {}),
+          ...(kern.lauf.angabeFehlt?.[item.id]?.length ? { aufDerSeiteKeineAngabe: `${kern.lauf.angabeFehlt[item.id].join(", ")} - steht auf der Hausseite nicht. Sag das so, nichts schaetzen.` } : {}),
         },
         log: `${item.name} nachgeschlagen`,
       };
@@ -9988,7 +9993,8 @@ const Werkzeugkasten = {
           const item = getItemById(id);
           const liste = (r.aspekte || [{ aspekt: r.aspekt, wunsch: r.wunsch }]).map((x) => ({ ...x, asp: Werkzeugkasten.aspektFuerHaus(item, x.aspekt) || x.aspekt,
             wunschLabel: (typeof Politik !== "undefined" ? Politik.kriterium(x.wunsch)?.label : null) || x.wunsch }));
-          const b = await Werkzeuge.bewertungenGezielt(id, { aspekt: liste.map((x) => x.asp), anzahl: 3, plus: 2, minus: 1, vorrat: item?.reviewCount || 30 });
+          // Stichprobe: zwei Saetze je Wunsch, ein lobender und ein kritischer (13.12.2026, Tom: "bei der Stichprobe nur noch 2 Saetze pro Wunsch"); der Rundgang bleibt bei drei
+          const b = await Werkzeuge.bewertungenGezielt(id, { aspekt: liste.map((x) => x.asp), anzahl: 2, plus: 1, minus: 1, vorrat: item?.reviewCount || 30 });
           const gelesenHier = b.daten?.gelesen || [];
           const themenHier = [];
           for (const x of liste) {
@@ -11740,6 +11746,7 @@ const Werkzeugkasten = {
     kern.sperreAn();
     const e = await Werkzeuge.hausNachsehen(r.ids[r.i], r.punkte, { schnell: !!r.schnell });
     if (e.text) kern.logZeile(e.text, "ergebnis");
+    if (e.daten?.fehlt?.length) (l.angabeFehlt ||= {})[r.ids[r.i]] = e.daten.fehlt;   // fuer haus_details: "keine Angabe" statt raten (13.12.2026)
     (l.gelesen ||= {})[r.ids[r.i]] = "hausseite";
     { const m = (l.nachgesehenAngaben ||= {}); m[r.ids[r.i]] = [...new Set([...(m[r.ids[r.i]] || []), ...this.nachsehSchluessel(r.punkte)])]; }
     r.i += 1;

@@ -516,14 +516,14 @@ const Zeiger = {
   // Der Agent "liest" einen Bereich: hinfahren, kurz verweilen, den Bereich
   // hervorheben. Ohne diese Geste wirken Aussagen ueber Bewertungen, als
   // kaemen sie aus dem Nichts.
-  async lies(el, { dauer = 900, hinweis = "", zeile = false } = {}) {
+  async lies(el, { dauer = 900, hinweis = "", zeile = false, faktor = 1 } = {}) {
     if (!el || this.abbruch) return false;
     this.aktiv = true;
 
     await this.insBlickfeld(el);
     const k = el.getBoundingClientRect();
     // zeile: ein einzelner Satz im Fliesstext - auf seine Mitte zeigen, nicht darunter
-    await this.bewegeZu(k.left + Math.min(k.width * 0.3, 120), zeile ? k.top + Math.min(k.height / 2, 12) : k.top + 26);
+    await this.bewegeZu(k.left + Math.min(k.width * 0.3, 120), zeile ? k.top + Math.min(k.height / 2, 12) : k.top + 26, { faktor });   // faktor < 1: kuerzere Fahrt an Bewertungs-Halten (13.12.2026)
     if (this.abbruch) return false;
 
     el.classList.add("agent-liest");

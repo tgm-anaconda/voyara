@@ -835,7 +835,9 @@ const Werkzeuge = {
     };
   },
 
-  async scrollDurch({ elemente, halte = [], beiHalt = null, zaehlwort = "", tempoMs = 24, zielSek = 7, zurueck = true, ganzOben = false, ab = null, bisHalt = false, maxPxS = 24000 }) {
+  async scrollDurch({ elemente, halte = [], beiHalt = null, zaehlwort = "", tempoMs = 24, zielSek = 7, zurueck = true, ganzOben = false, ab = null, bisHalt = false, maxPxS = 24000, haltFaktor = 1 }) {
+    // Unschaerfe nur bei den Bewertungen (13.12.2026, Tom: "bei den Bewertungen viel gebracht. Bei den Hotels war das ... komisch")
+    const unscharf = zaehlwort === "Bewertungen";
     /* Erst losscrollen, wenn die Seite steht (19.11.2026).
        Ben: "Die Seite hat noch gar nicht richtig geladen und er scrollt
        schon so ganz verrueckt runter." Gewartet wird auf das Ende des
@@ -942,7 +944,7 @@ const Werkzeuge = {
       const r = ruhePunkt();
       if (!r || Zeiger.abbruch) return;
       const k = Zeiger.el.getBoundingClientRect();
-      if (Math.hypot(k.left - r.x, k.top - r.y) > 4) { Zeiger.zeigen(); await Zeiger.bewegeZu(r.x, r.y, { ueberschwingen: false }); }
+      if (Math.hypot(k.left - r.x, k.top - r.y) > 4) { Zeiger.zeigen(); await Zeiger.bewegeZu(r.x, r.y, { ueberschwingen: false, faktor: imHalt ? haltFaktor : 1 }); }
     };
     /* Fliessend statt in Spruengen (21.11.2026).
        ------------------------------------------------------------------
@@ -1080,7 +1082,7 @@ const Werkzeuge = {
        Karten - Zeiger und Zaehler bleiben scharf. Staerke nach der echten
        Geschwindigkeit; kurz vor jedem Halt blendet sie aus, die Karte, bei
        der er anhaelt, ist scharf. Haeuser- und Bewertungslisten. */
-    const blur = this.unschaerfe(elemente);
+    const blur = unscharf ? this.unschaerfe(elemente) : { setze() {}, weg() {} };
     const halten = async (el, nr) => {
       blur.setze(0, true);
       imHalt = true;
@@ -1471,7 +1473,7 @@ const Werkzeuge = {
     }
     const gelesenAlle = Object.values((typeof Kern !== "undefined" && Kern.lauf?.gelesenZitate) || {}).flat().map((z) => z?.text || "");
     const schon = new Set([...(ausschluss || []), ...this.schonMarkiert(), ...gelesenAlle]);
-    const waehle = (aid, auchGelesen) => {
+    const waehle = (aid, auchGelesen, ti = 0) => {
       const alle = [...panel.querySelectorAll(`.review-item .aspekt-satz[data-aspekt="${aid}"]`)].filter((s) => auchGelesen || !schon.has(s.textContent.trim()));
       const gut = alle.filter((s) => s.dataset.wertung === "1"), schlecht = alle.filter((s) => s.dataset.wertung !== "1");
       const nP = Math.min(plus, gut.length), nM = Math.min(minus, schlecht.length);
@@ -1490,7 +1492,12 @@ const Werkzeuge = {
         }
         return raus;
       };
-      const lob = verteilt(gut, nP + Math.max(0, rest)), krit = verteilt(schlecht, nM);
+      /* Bei nur zwei Saetzen je Wunsch (Stichprobe, 13.12.2026) bekommt jeder Satz einen festen Abschnitt
+         der Liste: sonst lagen bei vier Halten manchmal alle vorne (a306: 17-51 von 403, A19). Bei 2k Abschnitten
+         nimmt Wunsch ti das Lob aus Abschnitt 2ti und die Kritik aus 2k-1-2ti - so ist immer einer hinten dabei. */
+      const abschnitt = (liste, nr, von) => { const lo = Math.floor((nr * liste.length) / von), hi = Math.floor(((nr + 1) * liste.length) / von); return hi > lo ? liste.slice(lo, hi) : liste; };
+      const k2 = 2 * themen.length, fest = anzahl <= 2 && nP + Math.max(0, rest) === 1 && nM === 1;
+      const lob = fest ? verteilt(abschnitt(gut, 2 * ti, k2), 1) : verteilt(gut, nP + Math.max(0, rest)), krit = fest ? verteilt(abschnitt(schlecht, k2 - 1 - 2 * ti, k2), 1) : verteilt(schlecht, nM);
       const wahl = [...lob, ...krit];
       if (wahl.length < anzahl) wahl.push(...schlecht.filter((x) => !krit.includes(x)).slice(0, anzahl - wahl.length));
       return wahl.slice(0, anzahl);
@@ -1500,11 +1507,11 @@ const Werkzeuge = {
        das dritte Haus las sich dann nur kritisch, obwohl seine Teilnote gut
        ist. Jetzt lieber ein schon gelesener Lob-Satz als ein verzerrtes Bild. */
     const zaehle = (w) => ({ p: w.filter((s) => s.dataset.wertung === "1").length, m: w.filter((s) => s.dataset.wertung !== "1").length });
-    const alleWahl = () => themen.map((x) => {
-      let w = waehle(x.aid, false);
+    const alleWahl = () => themen.map((x, ti) => {
+      let w = waehle(x.aid, false, ti);
       const z = zaehle(w);
       if (w.length < anzahl || z.p < plus) {
-        const w2 = waehle(x.aid, true), z2 = zaehle(w2);
+        const w2 = waehle(x.aid, true, ti), z2 = zaehle(w2);
         if (w2.length > w.length || (z2.p > z.p && w2.length >= w.length)) w = w2;   // lieber einmal doppelt als ein leerer oder schiefer Hausbesuch
       }
       return w;
@@ -1528,7 +1535,7 @@ const Werkzeuge = {
       const text = s.textContent.trim();
       const el = s.closest(".review-item");
       const label = labelVon(thema.get(s));
-      await Zeiger.lies(s, { dauer: this.lesezeit(text), zeile: true, hinweis: `${label}: ${s.dataset.wertung === "1" ? "Lob" : "Kritik"}` });
+      await Zeiger.lies(s, { dauer: this.lesezeit(text), zeile: true, faktor: 0.5, hinweis: `${label}: ${s.dataset.wertung === "1" ? "Lob" : "Kritik"}` });   // kuerzere Zeigerfahrt am Halt (13.12.2026, Tom: "noch ein bisschen schneller abgehandelt")
       gelesen.push({ autor: el?.querySelector(".review-who strong")?.textContent?.trim() || "", titel: el?.querySelector("h4")?.textContent?.trim() || "",
         text, wertung: s.dataset.wertung === "1" ? 1 : -1, thema: label });
     };
@@ -1540,7 +1547,7 @@ const Werkzeuge = {
     const karten = [...panel.querySelectorAll(".review-item")];
     if (durchscrollen && wahl.length && karten.length >= 4 && typeof this.scrollDurch === "function") {
       const halte = [...new Set(wahl.map((s) => s.closest(".review-item")))];
-      await this.scrollDurch({ elemente: karten, halte, zaehlwort: "Bewertungen", tempoMs: 16, zielSek: karten.length > 15 ? 2.4 : 1.6, zurueck: false,
+      await this.scrollDurch({ elemente: karten, halte, zaehlwort: "Bewertungen", tempoMs: 16, zielSek: karten.length > 15 ? 2.4 : 1.6, zurueck: false, haltFaktor: 0.5,
         beiHalt: async (karte) => { for (const s of wahl.filter((x) => x.closest(".review-item") === karte)) await lesen(s); } });
       if (typeof Kern !== "undefined") Kern.notieren?.("kommentare_durchgescrollt", { id, karten: karten.length, halte: halte.length, themen: themen.map(labelVon), haltStellen: halte.map((h) => karten.indexOf(h)) });
     } else {
@@ -1959,16 +1966,20 @@ const Werkzeuge = {
   async hausNachsehen(id, { fakten = [], merkmale = [], aspekte = [] } = {}, { schnell = false } = {}) {
     const item = typeof getItemById === "function" ? getItemById(id) : null;
     if (!item) return { ok: false, text: "" };
-    const fakt = (re) => [...document.querySelectorAll(".fact")].find((f) => re.test(f.textContent || ""));
+    // Ferienwohnungen zeigen Strand und Zentrum nur in der Kopfzeile (13.12.2026) - dort auch suchen
+    const fakt = (re) => [...document.querySelectorAll(".fact")].find((f) => re.test(f.textContent || ""))
+      || [...document.querySelectorAll(".detail-sub span")].find((f) => re.test(f.textContent || ""));
     const WO = {
       note: () => document.querySelector(".detail-head .rating-chip"),
       strand: () => fakt(/strand/i), zentrum: () => fakt(/zentrum/i), flughafen: () => fakt(/flughafen/i),
       preis: () => document.querySelector("#bookingWidget .bw-total") || document.querySelector("#bookingWidget .bw-price"),
       zimmer: () => document.querySelector(".room-row.selected") || document.querySelector(".room-row"),
-      verpflegung: () => document.querySelector(".board-chip.active") || document.querySelector(".board-options"),
+      verpflegung: () => document.querySelector(".board-chip.active") || document.querySelector(".board-options")
+        // Ferienwohnung: keine Verpflegung buchbar, Selbstversorgung - die Kueche zeigen (13.12.2026)
+        || (item.type === "apartment" ? [...document.querySelectorAll("#amenityPanel .amenity")].find((x) => /küche/i.test(x.textContent || "")) : null),
     };
     const NAME = { note: "Gästenote", strand: "Strand", zentrum: "Zentrum", flughafen: "Flughafen", preis: "Preis", zimmer: "Zimmer", verpflegung: "Verpflegung" };
-    const liste = fakten.filter((x) => x !== "note" || !aspekte.length).map((x) => ({ el: WO[x]?.(), was: NAME[x] }));
+    const liste = fakten.filter((x) => x !== "note" || !aspekte.length).map((x) => ({ el: WO[x]?.(), was: x === "verpflegung" && item.type === "apartment" ? "Selbstversorgung (Küche)" : NAME[x] }));
     for (const m of merkmale) {
       const l = (typeof AMENITY_LABELS !== "undefined" && AMENITY_LABELS[m]) || m;
       const el = [...document.querySelectorAll("#amenityPanel .amenity")].find((x) => (x.textContent || "").trim() === l)
@@ -1977,15 +1988,29 @@ const Werkzeuge = {
     }
     for (const x of aspekte) {
       const l = (typeof ASPEKT_LABELS !== "undefined" && ASPEKT_LABELS[x]) || x;
-      liste.push({ el: [...document.querySelectorAll("#reviewPanel .aspekt-zeile")].find((z) => (z.querySelector(".aspekt-name")?.textContent || "").trim() === l), was: l });
+      /* Die Teilnoten stehen seit 27.09.2026 nicht mehr auf der Seite, der Agent zaehlt sie aus den Bewertungen -
+         also auf den Bewertungskasten zeigen statt "keine Angabe" (13.12.2026) */
+      liste.push({ el: [...document.querySelectorAll("#reviewPanel .aspekt-zeile")].find((z) => (z.querySelector(".aspekt-name")?.textContent || "").trim() === l)
+        || document.querySelector("#reviewPanel .review-summary") || document.querySelector("#reviewPanel"), was: `${l} (aus den Bewertungen)` });
     }
-    const gesehen = [];
+    const gesehen = [], fehlt = [];
     for (const { el, was } of liste) {
-      if (!el || Zeiger.abbruch) continue;
+      if (Zeiger.abbruch) continue;
+      /* Steht die Angabe auf dieser Seite nicht (13.12.2026, Tom: "beim
+         ersten Hotel tatsaechlich gar nicht die Flugzeit sich angeguckt"):
+         sichtbar auf die Kennzahlen zeigen, "keine Angabe" sagen und es
+         weitergeben - nie still weiter, damit nichts geraten wird. */
+      if (!el) {
+        const ort = document.querySelector("#aboutPanel .fact-row") || document.querySelector(".detail-head");
+        if (ort) await Zeiger.lies(ort, { dauer: schnell ? 450 : 650, hinweis: `keine Angabe: ${was}` });
+        if (!fehlt.includes(was)) fehlt.push(was);
+        continue;
+      }
       await Zeiger.lies(el, { dauer: schnell ? 450 : 650, hinweis: was });   // Schnellblick kuerzer (12.12.2026)
       if (!gesehen.includes(was)) gesehen.push(was);
     }
-    return { ok: true, text: `${item.name}: ${gesehen.join(", ") || "angesehen"}.`, daten: { id, gesehen } };
+    if (fehlt.length && typeof Kern !== "undefined") Kern.notieren?.("angabe_fehlt", { id, fehlt });
+    return { ok: true, text: `${item.name}: ${gesehen.join(", ") || "angesehen"}${fehlt.length ? ` (auf der Seite keine Angabe: ${fehlt.join(", ")})` : ""}.`, daten: { id, gesehen, fehlt } };
   },
 
   async hausUeberfliegen(id) {

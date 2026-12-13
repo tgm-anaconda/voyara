@@ -67,13 +67,13 @@ async (page) => {
         (() => { const f = ev(e, "flug_in_maske").slice(-1)[0]; return !f || (f.gesetzt || []).length >= 3 || "nur " + JSON.stringify(f?.gesetzt); })(),
         e.flugStand?.ab === "STR" || "Flugstand ab=" + e.flugStand?.ab,
       ],
-      /* A4 geaendert am 11.12.2026 abends auf Bens Wunsch: erst alle Wuensche klaeren, dann EINE Stichprobe fuer alle (vorher eine je Wunsch) */
-      "A4 Eine Stichprobe nach der Wunschrunde für alle Wünsche: 3 Häuser, je bis 3 Sätze je Wunsch": [
+      /* A4 13.12.2026 auf Toms Wunsch: 2 statt 3 Saetze je Wunsch. A4 geaendert am 11.12.2026 abends auf Bens Wunsch: erst alle Wuensche klaeren, dann EINE Stichprobe fuer alle (vorher eine je Wunsch) */
+      "A4 Eine Stichprobe nach der Wunschrunde für alle Wünsche: 3 Häuser, je bis 2 Sätze je Wunsch": [
         ev(e, "stichprobe_start").length === 1 || ev(e, "stichprobe_start").length + " Stichproben statt einer",
         (ev(e, "stichprobe_start")[0] || {}).aspekte >= 2 || "Stichprobe nicht für alle Wünsche",
         (() => { const w = ev(e, "wuensche_abgewunken")[0]; const s = ev(e, "stichprobe_start")[0]; return (w && s && s.t > w.t) || "Stichprobe vor dem Ende der Wunschrunde"; })(),
         stich.length >= 6 || "nur " + stich.length + " Hausbesuche in Stichproben",
-        stich.every((x) => x.einzelne >= 1 && x.einzelne <= 3) || "Satzzahl: " + stich.map((x) => x.einzelne).join(","),
+        stich.every((x) => x.einzelne >= 1 && x.einzelne <= 2) || "Satzzahl: " + stich.map((x) => x.einzelne).join(","),
         !/Ein Gast schreibt|bei [A-ZÄÖÜ][^:]+: (sehr gut|gut|gemischt)/.test(nach(e, "sauberkeit") + nach(e, "essen")) || "bewertet einzelne Häuser im Chat",
       ],
       "A5 Kommentare durchgescrollt": [
@@ -131,12 +131,12 @@ async (page) => {
       "A9 Agent und Seite zählen gleich": [
         ev(e, "zahl_abweichung").length === 0 || "Abweichung: " + JSON.stringify(ev(e, "zahl_abweichung")[0]),
       ],
-      "A22 Bewegungsunschärfe beim schnellen Scrollen (Häuser und Bewertungen)": [
+      "A22 Bewegungsunschärfe beim schnellen Scrollen durch die Bewertungen (13.12.: nicht mehr bei den Häusern)": [
         ev(e, "bewegungsunschaerfe").some((x) => x.max >= 4) || "keine Unschärfe: " + JSON.stringify(ev(e, "bewegungsunschaerfe").slice(0, 3)),
       ],
-      "A23 Ganze Liste nur bei der ersten Suche, ab einem Viertel geänderter Häuser oder vor der Vorlage, sonst nur die Zahl": [
+      "A23 Ganze Liste nur bei der ersten Suche oder ab einem Viertel geänderter Häuser (auch vor der Vorlage), sonst nur die Zahl": [
         ev(e, "liste_regel").some((x) => x.ganz === false) || "nie nur die Zahl gelesen",
-        ev(e, "liste_regel").filter((x) => x.ganz && x.vorher != null && !x.stichprobe && !x.vorlage).every((x) => x.wechsel >= 0.25) || "Durchgang unter einem Viertel: " + JSON.stringify(ev(e, "liste_regel")),
+        ev(e, "liste_regel").filter((x) => x.ganz && x.vorher != null && !x.stichprobe).every((x) => x.wechsel >= 0.25) || "Durchgang unter einem Viertel: " + JSON.stringify(ev(e, "liste_regel")),
         ev(e, "liste_regel").filter((x) => x.ganz === false && x.vorher != null).every((x) => x.wechsel < 0.25 || x.schonImZug) || "nur Zahl trotz großer Änderung",
         ev(e, "liste_regel").filter((x) => x.ganz === false && !x.wunschRunde && !x.vorlage).every((x) => x.satz) || "nur Zahl ohne Satz",
         /Das ändert nichts an der Liste|Jetzt noch \d+|Jetzt \d+ .* statt \d+/.test(e.chat) || "kein Satz zur neuen Zahl (z. B. nach 'ohne Tirol')",

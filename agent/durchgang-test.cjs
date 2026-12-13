@@ -2604,7 +2604,7 @@ const liesReisende = async (text, felder, urteil = "ja") => {
         pruefe("Gleiche Liste: kein Wechsel", WKx.listenWechsel(a, a.slice()), 0);
       }
     }
-    pruefe("Unschaerfe beim schnellen Scrollen, scharf vor dem Halt", /const blur = this\.unschaerfe\(elemente\)/.test(wz) && /blur\.setze\(0, true\)/.test(wz) && /bewegungsunschaerfe/.test(wz) ? "ja" : "nein", "ja");
+    pruefe("Unschaerfe beim schnellen Scrollen, scharf vor dem Halt", /const blur = unscharf \? this\.unschaerfe\(elemente\)/.test(wz) && /const unscharf = zaehlwort === "Bewertungen"/.test(wz) && /blur\.setze\(0, true\)/.test(wz) && /bewegungsunschaerfe/.test(wz) ? "ja" : "nein", "ja");
     pruefe("Schnellblick: Agent-Klicks in der Vorschlagsansicht mit eigenen Ereignissen",
       /vorschlag_geklickt_agent/.test(fs.readFileSync(__dirname + "/vorschlaege.js", "utf8")) && /vorschlaege_erneut_agent/.test(fs.readFileSync(__dirname + "/kern.js", "utf8")) && /async ueberAuswahl\(id, kern\)/.test(wk) ? "ja" : "nein", "ja");
     pruefe("Zielen erst, wenn das Element selbst stillsteht",

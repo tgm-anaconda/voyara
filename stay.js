@@ -122,7 +122,8 @@ function renderAbout() {
     ? `<div class="fact">${ICONS.home}<div><strong>${item.bedrooms} Schlafzimmer</strong><span>${item.bathrooms} Bad${item.bathrooms > 1 ? "er" : ""}</span></div></div>
        <div class="fact">${ICONS.building}<div><strong>${item.size} m²</strong><span>Wohnfläche</span></div></div>
        <div class="fact">${ICONS.users}<div><strong>bis ${item.maxGuests} Personen</strong><span>Belegung</span></div></div>
-       <div class="fact">${ICONS.clock}<div><strong>ab ${item.minNights} Nächte</strong><span>Mindestaufenthalt</span></div></div>`
+       <div class="fact">${ICONS.clock}<div><strong>ab ${item.minNights} Nächte</strong><span>Mindestaufenthalt</span></div></div>
+       ${item.distanceToAirport == null ? "" : `<div class="fact">${ICONS.plane}<div><strong>${item.distanceToAirport} km</strong><span>zum Flughafen</span></div></div>`}`
     : `${item.distanceToBeach === null ? "" : `<div class="fact">${ICONS.wave}<div><strong>${item.distanceToBeach === 0 ? "Direkt am Strand" : String(item.distanceToBeach).replace(".", ",") + " km"}</strong><span>zum Strand</span></div></div>`}
        <div class="fact">${ICONS.building}<div><strong>${String(item.distanceToCenter).replace(".", ",")} km</strong><span>zum Zentrum</span></div></div>
        <div class="fact">${ICONS.plane}<div><strong>${item.distanceToAirport} km</strong><span>zum Flughafen</span></div></div>
