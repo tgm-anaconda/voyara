@@ -134,10 +134,11 @@ async (page) => {
       "A22 Bewegungsunschärfe beim schnellen Scrollen durch die Bewertungen (13.12.: nicht mehr bei den Häusern)": [
         ev(e, "bewegungsunschaerfe").some((x) => x.max >= 4) || "keine Unschärfe: " + JSON.stringify(ev(e, "bewegungsunschaerfe").slice(0, 3)),
       ],
-      "A23 Ganze Liste nur bei der ersten Suche oder ab einem Viertel geänderter Häuser (auch vor der Vorlage), sonst nur die Zahl": [
+      "A23 Ganze Liste nur bei der ersten Suche oder ab 40 % geänderter Häuser (auch vor der Vorlage; bis 13.12. ein Viertel), ohne feste Halte, sonst nur die Zahl": [
         ev(e, "liste_regel").some((x) => x.ganz === false) || "nie nur die Zahl gelesen",
-        ev(e, "liste_regel").filter((x) => x.ganz && x.vorher != null && !x.stichprobe).every((x) => x.wechsel >= 0.25) || "Durchgang unter einem Viertel: " + JSON.stringify(ev(e, "liste_regel")),
-        ev(e, "liste_regel").filter((x) => x.ganz === false && x.vorher != null).every((x) => x.wechsel < 0.25 || x.schonImZug) || "nur Zahl trotz großer Änderung",
+        ev(e, "haus_ueberflogen").length === 0 || `${ev(e, "haus_ueberflogen").length} feste Halte in den Listendurchgaengen`,
+        ev(e, "liste_regel").filter((x) => x.ganz && x.vorher != null && !x.stichprobe).every((x) => x.wechsel >= 0.40) || "Durchgang unter 40 %: " + JSON.stringify(ev(e, "liste_regel")),
+        ev(e, "liste_regel").filter((x) => x.ganz === false && x.vorher != null).every((x) => x.wechsel < 0.40 || x.schonImZug) || "nur Zahl trotz großer Änderung",
         ev(e, "liste_regel").filter((x) => x.ganz === false && !x.wunschRunde && !x.vorlage).every((x) => x.satz) || "nur Zahl ohne Satz",
         /Das ändert nichts an der Liste|Jetzt noch \d+|Jetzt \d+ .* statt \d+/.test(e.chat) || "kein Satz zur neuen Zahl (z. B. nach 'ohne Tirol')",
       ],

@@ -1474,7 +1474,7 @@ const Werkzeuge = {
      ein Thema oder eine Liste sein; je Thema gelten anzahl/plus/minus.
      `vorrat`: so viele Bewertungen laedt er vorher in einem Zug (wie frueher
      beim Durchrauschen), damit er wirklich viele Kommentare durchscrollt. */
-  async bewertungenGezielt(id, { aspekt = "", anzahl = 3, plus = 2, minus = 1, ausschluss = [], durchscrollen = true, vorrat = 0 } = {}) {
+  async bewertungenGezielt(id, { aspekt = "", anzahl = 3, plus = 2, minus = 1, ausschluss = [], durchscrollen = true, vorrat = 0, wechselSatz = -1 } = {}) {
     const panel = this.finde("#reviewPanel");
     const themen = (Array.isArray(aspekt) ? aspekt : [aspekt]).map((a) => ({ aid: this.ASPEKT_ID(a), roh: a })).filter((x) => x.aid);
     if (!panel || !themen.length) return { ok: false, text: "Kein Bewertungskasten.", daten: { gelesen: [] } };
@@ -1509,6 +1509,12 @@ const Werkzeuge = {
          nimmt Wunsch ti das Lob aus Abschnitt 2ti und die Kritik aus 2k-1-2ti - so ist immer einer hinten dabei. */
       const abschnitt = (liste, nr, von) => { const lo = Math.floor((nr * liste.length) / von), hi = Math.floor(((nr + 1) * liste.length) / von); return hi > lo ? liste.slice(lo, hi) : liste; };
       const k2 = 2 * themen.length, fest = anzahl <= 2 && nP + Math.max(0, rest) === 1 && nM === 1;
+      if (anzahl === 1 && wechselSatz >= 0) {
+        // Ein Satz je Wunsch: abwechselnd Lob und Kritik (14.12.2026), fehlt die eine Seite, die andere
+        const kritisch = (ti + wechselSatz) % 2 === 1;
+        const erst = kritisch ? schlecht : gut, sonst = kritisch ? gut : schlecht;
+        return verteilt(erst.length ? erst : sonst, 1);
+      }
       const lob = fest ? verteilt(abschnitt(gut, 2 * ti, k2), 1) : verteilt(gut, nP + Math.max(0, rest)), krit = fest ? verteilt(abschnitt(schlecht, k2 - 1 - 2 * ti, k2), 1) : verteilt(schlecht, nM);
       const wahl = [...lob, ...krit];
       if (wahl.length < anzahl) wahl.push(...schlecht.filter((x) => !krit.includes(x)).slice(0, anzahl - wahl.length));
@@ -1559,7 +1565,7 @@ const Werkzeuge = {
     const karten = [...panel.querySelectorAll(".review-item")];
     if (durchscrollen && wahl.length && karten.length >= 4 && typeof this.scrollDurch === "function") {
       const halte = [...new Set(wahl.map((s) => s.closest(".review-item")))];
-      await this.scrollDurch({ elemente: karten, halte, zaehlwort: "Bewertungen", tempoMs: 16, zielSek: karten.length > 15 ? 2.4 : 1.6, zurueck: false, haltFaktor: 0.5,
+      await this.scrollDurch({ elemente: karten, halte, zaehlwort: "Bewertungen", tempoMs: 16, zielSek: karten.length > 15 ? 2.4 : 1.6, zurueck: false, haltFaktor: 0.5, maxPxS: 34000,   // 24000 -> 34000 (14.12.2026, Tom: Bewertungen schneller durchscrollen)
         beiHalt: async (karte) => { for (const s of wahl.filter((x) => x.closest(".review-item") === karte)) await lesen(s); } });
       if (typeof Kern !== "undefined") Kern.notieren?.("kommentare_durchgescrollt", { id, karten: karten.length, halte: halte.length, themen: themen.map(labelVon), haltStellen: halte.map((h) => karten.indexOf(h)) });
     } else {
@@ -1834,7 +1840,7 @@ const Werkzeuge = {
           zwei Saetzen zum Wunsch der
           Person (ein lobender, ein kritischer, wenn es ihn gibt); ohne
           Wunsch zur Staerke des Hauses. Lesezeit nach Satzlaenge. */
-  async hausPruefen(id, { aspekt = "", aspekte = null, verpflegung = null, personenProZimmer = 0 } = {}) {
+  async hausPruefen(id, { aspekt = "", aspekte = null, verpflegung = null, personenProZimmer = 0, knapp = false, fokus = 0 } = {}) {
     const item = typeof getItemById === "function" ? getItemById(id) : null;
     if (!item) return { ok: false, text: `${id} kenne ich nicht.` };
     const schritte = [];
@@ -1844,7 +1850,7 @@ const Werkzeuge = {
 
     // 0. Ein Blick auf die Bilder oben - liegt ohnehin im Bild, kostet keinen Weg
     const bild = document.querySelector("#gallery img, #gallery .scene, #gallery > *");
-    if (bild && !Zeiger.abbruch) { phase("Sieht sich die Bilder an"); await Zeiger.lies(bild, { dauer: 350, hinweis: "Bilder" }); gesehen.push("Bilder"); }
+    if (bild && !Zeiger.abbruch) { phase("Sieht sich die Bilder an"); await Zeiger.lies(bild, { dauer: 245, faktor: 0.6, hinweis: "Bilder" }); gesehen.push("Bilder"); }
 
     /* Die ganze Seite von oben nach unten (11.12.2026, Ben: "er geht immer
        nur auf Naehe zum Strand ... immer nur auf den ersten von diesen 4,
@@ -1857,12 +1863,12 @@ const Werkzeuge = {
     // 1. Beschreibung und alle Kennzahlen (Lage bzw. Groesse)
     if (!Zeiger.abbruch) {
       const text = document.querySelector("#aboutPanel > p");
-      if (text) { phase("Liest die Beschreibung"); await Zeiger.lies(text, { dauer: 300, hinweis: "Beschreibung" }); }
+      if (text) { phase("Liest die Beschreibung"); await Zeiger.lies(text, { dauer: 210, faktor: 0.6, hinweis: "Beschreibung" }); }
       phase(item.type === "apartment" ? "Prüft Größe und Belegung" : "Prüft die Lage");
       const fakten = [...document.querySelectorAll("#aboutPanel .fact")];
       for (const f of fakten) {
         if (Zeiger.abbruch) break;
-        await Zeiger.lies(f, { dauer: 220, hinweis: kurzText(f) });
+        await Zeiger.lies(f, { dauer: 154, faktor: 0.6, hinweis: kurzText(f) });
       }
       if (fakten.length) {
         gesehen.push(item.type === "apartment" ? "Größe" : "Lage");
@@ -1873,7 +1879,7 @@ const Werkzeuge = {
 
     // 2. Ausstattung als ganzer Block (11.12.2026 abends, Ben: "den kann er auch als Ganzes einmal kurz scannen ... die einzelnen Aspekte ... wirkt ein bisschen komisch")
     const ausst = document.querySelector(".amenity-grid");
-    if (ausst && !Zeiger.abbruch) { phase("Prüft die Ausstattung"); await Zeiger.lies(ausst, { dauer: 450, hinweis: "Ausstattung" }); gesehen.push("Ausstattung"); }
+    if (ausst && !Zeiger.abbruch) { phase("Prüft die Ausstattung"); await Zeiger.lies(ausst, { dauer: 315, faktor: 0.6, hinweis: "Ausstattung" }); gesehen.push("Ausstattung"); }
 
     /* 3. Zimmer: nachsehen, nicht waehlen (03.10.2026). Gezaehlt wird an den
        Daten - Zimmergroesse gegen Personen je Zimmer -, gewaehlt wird hier
@@ -1889,8 +1895,8 @@ const Werkzeuge = {
       if (passend && !ueberflug.includes(passend)) ueberflug.push(passend);
       for (const z of ueberflug) {
         if (Zeiger.abbruch) break;
-        if (z === passend) await Zeiger.lies(z, { dauer: 300, hinweis: "Zimmer prüfen" });
-        else await Zeiger.lies(z, { dauer: 140, hinweis: "Zimmer" });
+        if (z === passend) await Zeiger.lies(z, { dauer: 210, faktor: 0.6, hinweis: "Zimmer prüfen" });
+        else await Zeiger.lies(z, { dauer: 98, faktor: 0.6, hinweis: "Zimmer" });
       }
       if (passend) gesehen.push("Zimmer");
       const groesser = item.rooms.filter((r) => (r.maxGuests || 0) >= proZimmer).length;
@@ -1914,7 +1920,7 @@ const Werkzeuge = {
 
     // 5. Gesamtpreis
     const preis = document.querySelector(".bw-total");
-    if (preis && !Zeiger.abbruch) { phase("Prüft den Preis"); await Zeiger.lies(preis, { dauer: 350, hinweis: "Gesamtpreis" }); gesehen.push("Preis"); }
+    if (preis && !Zeiger.abbruch) { phase("Prüft den Preis"); await Zeiger.lies(preis, { dauer: 245, faktor: 0.6, hinweis: "Gesamtpreis" }); gesehen.push("Preis"); }
 
     // 6. Bewertungen
     const kf = typeof aspektKurzfassung === "function" ? aspektKurzfassung(item) : { bilanz: [], staerken: [], schwaechen: [] };
@@ -1940,7 +1946,11 @@ const Werkzeuge = {
       // (vorher: proWunsch 1 bei mehreren Wuenschen - seit 11.12.2026 abends drei je Wunsch, siehe unten)
       // Alle Bewertungen des Hauses laden, nicht nur 30 (11.12.2026 abends, Ben: "geht er jetzt ja immer nur 30 Bewertungen durch")
       // Drei Aussagen je Wunsch, zwei lobende und eine kritische (11.12.2026 abends, Ben: "pro Suchkriterium ... 3 Aussagen")
-      let g = await this.bewertungenGezielt(id, { aspekt: wuensche, anzahl: 3, plus: 2, minus: 1, vorrat: item.reviewCount || 30 });
+      /* Ab 4 Haeusern ein Satz je Wunsch (14.12.2026, Tom: bei 4+ Haeusern "die Recherche 'n bisschen reduziert").
+         Damit das nicht nur Lob wird, wechseln Lob und Kritik: je Wunsch abwechselnd, versetzt je Haus (fokus). */
+      let g = await this.bewertungenGezielt(id, knapp
+        ? { aspekt: wuensche, anzahl: 1, plus: 1, minus: 1, wechselSatz: fokus, vorrat: item.reviewCount || 30 }
+        : { aspekt: wuensche, anzahl: 2, plus: 1, minus: 1, vorrat: item.reviewCount || 30 });   // 2 statt 3 Saetze je Wunsch wie die Stichprobe (14.12.2026, Tom: Rundgang zu lang)
       // Steht zu keinem Wunsch etwas in den Bewertungen, liest er zur Staerke des Hauses - nie ein leerer Hausbesuch (Abnahme A6)
       const ersatz = kf.staerken?.find((x) => !wuensche.includes(x)) || bilanz.find((b) => !wuensche.includes(b.aspekt))?.aspekt;
       if (!(g.daten?.gelesen || []).length && ersatz && !Zeiger.abbruch) { wuensche = [ersatz]; g = await this.bewertungenGezielt(id, { aspekt: ersatz, anzahl: 2, plus: 1, minus: 1 }); }

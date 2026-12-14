@@ -8746,7 +8746,7 @@ const Werkzeugkasten = {
         } else {
           gelesen = await Werkzeuge.ergebnisseLesen(8, { halteIds });
         }
-        kern.notieren("liste_regel", { ganz: !nurZahlV, vorlage: true, wechsel: Math.round(wechselV * 100) / 100, vorher: kern.lauf.durchgangIds ? kern.lauf.durchgangIds.length : null, jetzt: idsV.length, satz: !!satzV });
+        kern.notieren("liste_regel", { ganz: !nurZahlV, vorlage: true, wechsel: Math.round(wechselV * 1000) / 1000, vorher: kern.lauf.durchgangIds ? kern.lauf.durchgangIds.length : null, jetzt: idsV.length, satz: !!satzV });
         if (!Zeiger.abbruch && Werkzeuge.seite() === "results") {
           if (!nurZahlV) { kern.lauf.durchgangIds = idsV; kern.lauf.durchgangZug = kern.lauf.zugSeit || 0; kern.lauf.vorlageDurchgang = true; }
           kern.lauf.listeZahl = zahlV;
@@ -8795,7 +8795,7 @@ const Werkzeugkasten = {
         } else if (wechsel >= Werkzeugkasten.DURCHGANG_AB && !schonImZug) {
           kern.phase(neuerWunsch ? "Sieht die Liste mit deinen Wünschen durch" : "Sieht die geänderte Liste durch");
           listeSchritt = "Geänderte Trefferliste durchgesehen";
-          await Werkzeuge.listeUeberfliegen({ zielSek: 2.5, halteAnteile: [0.15, 0.5], halteHinweis: neuerWunsch ? W[neuerWunsch] : "sieht kurz hinein" });
+          await Werkzeuge.listeUeberfliegen({ zielSek: 2.5 });   // ohne die zwei festen Halte (14.12.2026, Tom: "wirkt unrealistisch ... immer an den gleichen Stellen")
           ganz = true;
         } else if (wunschRundeOffen && wechsel === 0) {
           listeSchritt = null;
@@ -8806,7 +8806,7 @@ const Werkzeugkasten = {
           satzL = Werkzeugkasten.zahlSatz(kern.lauf.listeZahl, Werkzeuge.zustand().trefferGesamt ?? idsJetzt.length, p, kern.lauf.listeAus);
           if (satzL && !Zeiger.abbruch) kern.sagen(satzL);
         }
-        kern.notieren("liste_regel", { ganz, wechsel: Math.round(wechsel * 100) / 100, vorher: vorher ? vorher.length : null, jetzt: idsJetzt.length, schonImZug: !!schonImZug, stichprobe: mitStichprobe, wunschRunde: listeSchritt === null, satz: !!satzL });
+        kern.notieren("liste_regel", { ganz, wechsel: Math.round(wechsel * 1000) / 1000, vorher: vorher ? vorher.length : null, jetzt: idsJetzt.length, schonImZug: !!schonImZug, stichprobe: mitStichprobe, wunschRunde: listeSchritt === null, satz: !!satzL });
         if (!Zeiger.abbruch) {
           if (ganz) {
             kern.lauf.durchgangIds = idsJetzt;
@@ -16722,7 +16722,7 @@ const Werkzeugkasten = {
   },
 
   /* Ganzer Durchgang ab diesem Anteil geaenderter Haeuser (12.12.2026, zum Testen) */
-  DURCHGANG_AB: 0.25,
+  DURCHGANG_AB: 0.40,   // 14.12.2026 Tom: 45 % "zu hart", also 40 % (vorher 0,25; 53 -> 32 Haeuser = 39,6 % bleibt bei der Zahl)
 
   // Anteil der Haeuser, die seit dem letzten Durchgang dazukamen oder wegfielen
   listenWechsel(alt, neu) {

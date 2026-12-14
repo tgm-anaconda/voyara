@@ -2593,14 +2593,14 @@ const liesReisende = async (text, felder, urteil = "ja") => {
       /setInterval\(\(\) => \{ if \(imHalt\) return;/.test(sd) ? "ja" : "nein", "ja");
     pruefe("Zeiger gleitet zur Ruhestelle statt zu springen", /const zurRuhe = async/.test(sd) ? "ja" : "nein", "ja");
     pruefe("Nach dem Filter: Zahl ablesen statt Scan, ganz durch erst ab einem Viertel geaenderter Haeuser (12.12.2026)",
-      /async trefferZahlZeigen\(\)/.test(wz) && /wechsel >= Werkzeugkasten\.DURCHGANG_AB && !schonImZug/.test(wk) && /DURCHGANG_AB: 0\.25/.test(wk) ? "ja" : "nein", "ja");
+      /async trefferZahlZeigen\(\)/.test(wz) && /wechsel >= Werkzeugkasten\.DURCHGANG_AB && !schonImZug/.test(wk) && /DURCHGANG_AB: 0\.40/.test(wk) ? "ja" : "nein", "ja");
     {
       // Durchgangsregel und fester Zahlsatz, gerechnet (12.12.2026)
       const WKx = (() => { try { return require("./werkzeugkasten.js").Werkzeugkasten; } catch { return null; } })();
       if (WKx && WKx.listenWechsel) {
         const a = Array.from({ length: 410 }, (_, i) => "h" + i);
-        pruefe("Wechsel 410 -> 380 ist unter einem Viertel", WKx.listenWechsel(a, a.slice(0, 380)) < 0.25 ? "ja" : "nein", "ja");
-        pruefe("Wechsel 410 -> 300 ist ueber einem Viertel", WKx.listenWechsel(a, a.slice(0, 300)) >= 0.25 ? "ja" : "nein", "ja");
+        pruefe("Wechsel 410 -> 380 ist unter der Grenze", WKx.listenWechsel(a, a.slice(0, 380)) < WKx.DURCHGANG_AB ? "ja" : "nein", "ja");
+        pruefe("Wechsel 410 -> 200 ist ueber der Grenze (40 %), 410 -> 300 nicht mehr (14.12.2026)", WKx.listenWechsel(a, a.slice(0, 200)) >= WKx.DURCHGANG_AB && WKx.listenWechsel(a, a.slice(0, 300)) < WKx.DURCHGANG_AB ? "ja" : "nein", "ja");
         pruefe("Gleiche Liste: kein Wechsel", WKx.listenWechsel(a, a.slice()), 0);
       }
     }
@@ -2820,7 +2820,8 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     const ueb = wz2.slice(wz2.indexOf("async listeUeberfliegen("), wz2.indexOf("async listeUeberfliegen(") + 6000);
     const wkQ = fs.readFileSync(B + "agent/werkzeugkasten.js", "utf8");
     pruefe("Erste Umschau ohne Halte", /halteAnteile = \[\]/.test(ueb) && /await Werkzeuge\.listeUeberfliegen\(\);/.test(wkQ) ? "ja" : "nein", "ja");
-    pruefe("Nach einer Aenderung: kurze Durchsicht mit Halten", /listeUeberfliegen\(\{ zielSek: 2\.5, halteAnteile: \[/.test(wkQ) ? "ja" : "nein", "ja");
+    // 14.12.2026 (Tom: "wirkt unrealistisch, dass es 2 Halte sind immer und ... an den gleichen Stellen"): ohne feste Halte
+    pruefe("Nach einer Aenderung: kurze Durchsicht ohne feste Halte", /listeUeberfliegen\(\{ zielSek: 2\.5 \}\)/.test(wkQ) && !/halteAnteile: \[0\.15/.test(wkQ) ? "ja" : "nein", "ja");
     // 5. Seitenpruefung kennt die Regionsfaelle
     const sp = fs.readFileSync(alt && fs.existsSync(quelle + "seitenpruefung.js") ? quelle + "seitenpruefung.js" : B + "agent/seitenpruefung.js", "utf8");
     pruefe("Seitenpruefung vergleicht auch Auswahl und abgelehnte Regionen", /Die Regionen als eigene Achse/.test(sp) ? "ja" : "nein", "ja");
