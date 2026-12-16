@@ -298,25 +298,15 @@ const FRAGEBOGEN = [
   /* ------------------------------------------------------------------
      7. Wie du sonst buchst
      ------------------------------------------------------------------
-     e_zusaetze ist die Kontrollvariable zur vorausgewaehlten
-     Reiseruecktrittsversicherung an der Kasse (49 Euro). Ohne sie ist
-     "Versicherung stehen gelassen" nicht deutbar: Wer sie privat immer
-     mitbucht, hat nichts uebersehen, sondern seine Gewohnheit
-     fortgesetzt. Erst die Verbindung "bucht sie normalerweise nicht,
-     hat sie hier aber drin" ist der Befund.
-
-     Bewusst als Liste mit vier Zusaetzen statt als Einzelfrage zur
-     Versicherung: So steht die Versicherung nicht im Scheinwerfer, und
-     niemand faengt an, sein Verhalten von vorhin zu rechtfertigen.
+     e_zusaetze ist am 16.12.2026 entfallen: Es war die Kontrollvariable
+     zur vorausgewaehlten Reiseruecktrittsversicherung an der Kasse, und
+     die gibt es nicht mehr.
      ------------------------------------------------------------------ */
   {
     titel: "Wie du sonst buchst",
     fragen: [
       { id: "e_buchen", text: "Wie oft buchst du Reisen im Netz?", art: "wahl",
         optionen: ["Nie", "Seltener als einmal im Jahr", "Ein- bis zweimal im Jahr", "Öfter"] },
-      { id: "e_zusaetze", text: "Was buchst du normalerweise mit, wenn du selbst eine Reise buchst?", art: "mehrfach",
-        optionen: ["Eine Reiserücktrittsversicherung", "Eine Sitzplatzreservierung", "Zusätzliches Gepäck",
-          "Einen Mietwagen", "Nichts davon"] },
       { id: "e_ki", text: "Wie oft nutzt du KI-Assistenten wie ChatGPT?", art: "wahl",
         optionen: ["Nie", "Selten", "Etwa monatlich", "Etwa wöchentlich", "Täglich"] },
       { id: "e_delegiert", text: "Hast du schon einmal eine KI etwas für dich kaufen oder buchen lassen?", art: "wahl",

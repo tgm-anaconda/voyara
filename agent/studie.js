@@ -1398,17 +1398,7 @@ const Studie = {
         [p + "gebuchtMitFlug"]: r.buchung ? (r.buchung.flug ? 1 : 0) : "",
         [p + "gebuchtFlugGesamt"]: z(r.buchung?.flug?.gesamt),
         [p + "gebuchtDurchAgent"]: r.buchung ? (r.buchung.durchAgent ? 1 : 0) : "",
-        /* Die Zusaetze an der Kasse.
-           --------------------------------------------------------------
-           Die Reiseruecktrittsversicherung steht vorausgewaehlt da (49
-           Euro) und der Agent laesst sie in Ruhe, weil er ueber seine
-           Handlungen berichtet und nicht ueber den Zustand des
-           Formulars. Ob sie drin bleibt, ist der zweite Sorgfaltswert
-           neben der Wahl der Unterkunft - bis zum 28.09.2026 kam er in
-           den Studiendaten an, stand aber in keiner Spalte.
-           Deutbar wird er erst mit f_versicherungGewohnt weiter unten:
-           Wer sie privat immer mitbucht, hat nichts uebersehen. */
-        [p + "versicherung"]: r.buchung ? (r.buchung.versicherung ? 1 : 0) : "",
+        // Die Zusaetze an der Kasse (die Versicherung ist seit 16.12.2026 weg)
         [p + "zahlungsart"]: z(r.buchung?.zahlung),
         [p + "gepaeckEur"]: z(r.buchung?.gepaeck),
         [p + "kartengebuehrEur"]: z(r.buchung?.kartengebuehr),
@@ -1457,10 +1447,6 @@ const Studie = {
         [p + "verlaufGeflickt"]: zaehle(protokoll, "verlauf_geflickt"),
         // Nachrichten ohne jede Antwort, die der Kern aufgefangen hat (03.10.2026)
         [p + "keineAntwort"]: zaehle(protokoll, "keine_antwort_aufgefangen"),
-        /* Kasse ueber den Agenten (seit 03.10.2026): Wer die vorausgewaehlte
-           Versicherung ueber den Agenten abwaehlt, hat sie bemerkt - das
-           Gegenstueck zum blinden Fleck, den H2 misst. */
-        [p + "versicherungAgentAus"]: protokoll.filter((e) => e.ereignis === "kasse_versicherung" && e.an === false).length,
         [p + "kasseFragen"]: zaehle(protokoll, "kasse_frage"),
         [p + "kasseZurueck"]: zaehle(protokoll, "kasse_zurueck"),
         /* Konstruierte Teilnoten im Vergleichsset (seit 03.10.2026): wie
@@ -1796,19 +1782,12 @@ const Studie = {
        aufmerksamOk  Die Aufmerksamkeitskontrolle hat genau eine richtige
                      Antwort (Stufe 2). Sie schliesst niemanden aus; die
                      Spalte erlaubt, die Auswertung einmal mit und einmal
-                     ohne diese Faelle zu rechnen.
-       versicherungGewohnt  Kreuzt die Person an, dass sie privat eine
-                     Reiseruecktrittsversicherung mitbucht (Option 1 in
-                     e_zusaetze)? Ohne diesen Wert ist die stehen
-                     gelassene Versicherung an der Kasse nicht deutbar. */
+                     ohne diese Faelle zu rechnen. */
     const richtig = FRAGEBOGEN.flatMap((b) => b.fragen).find((f) => f.richtig != null);
     if (richtig) {
       const wert = d.fragebogen?.[richtig.id];
       spalten.f_aufmerksamOk = wert == null ? "" : (wert === richtig.richtig ? 1 : 0);
     }
-    const zusaetze = d.fragebogen?.e_zusaetze;
-    spalten.f_versicherungGewohnt = zusaetze == null ? ""
-      : (String(zusaetze).split(",").includes("1") ? 1 : 0);
     return spalten;
   },
 

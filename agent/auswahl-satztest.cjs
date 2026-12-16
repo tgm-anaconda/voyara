@@ -49,7 +49,7 @@ const KASSE_F = "Alles ist eingetragen. Möchtest du selbst noch einmal alles pr
 // Die Ankunft wird gelesen, wenn die Kasse danach fragt (Satztest 08.12.: mit dieser Frage 4/4)
 const ANKUNFT_F = "Für die Buchung fehlen noch: ungefähre Ankunftszeit am Haus. Die habe ich nirgendwo stehen - sag sie mir einfach, dann trage ich sie ein.";
 const ANKUNFT = [{ key: "ja", label: "Die Person sagt, wann sie an der Unterkunft ankommt (gegen 9 Uhr)" }];
-const VERS = [{ key: "ja", label: "Die Reiseruecktrittsversicherung abwaehlen" }];
+const VERS = [{ key: "ja", label: "Etwas an einer Reiseruecktrittsversicherung aendern" }];
 
 const S = [
   ["zusage", ZUSAGE_F, ZUSAGE, "jo mach", "ja"],

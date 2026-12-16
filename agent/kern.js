@@ -5880,11 +5880,10 @@ const Kern = {
       const absichten = [
         ab.zimmer ? "Ein anderes Zimmer waehlen" : null,
         ab.flug ? "Einen anderen Flug waehlen" : null,
-        ab.versicherung === false ? "Die Reiseruecktrittsversicherung abwaehlen" : null,
-        ab.versicherung === true ? "Die Reiseruecktrittsversicherung dazunehmen" : null,
+        ab.versicherung !== null ? "Etwas an einer Reiseruecktrittsversicherung aendern" : null,
         ab.zahlung === "lastschrift" ? "Per Lastschrift zahlen" : null,
         ab.zahlung === "karte" ? "Mit Kreditkarte zahlen" : null,
-        ab.versFrage ? "Wissen, ob die Reiseruecktrittsversicherung gebucht ist" : null,
+        ab.versFrage ? "Etwas ueber eine Reiseruecktrittsversicherung wissen" : null,
         ab.zahlFrage ? "Wissen, welche Zahlungsarten es gibt" : null,
       ].filter(Boolean);
       const istKnopf = (this.lauf.chips || []).some((c) => String(c).trim().toLowerCase() === roh.toLowerCase());
@@ -5921,8 +5920,16 @@ const Kern = {
     let chips = [];
     try {
       const vorher = Kasse.stand();
-      if (versicherung !== null || zahlung) {
-        const e = await Werkzeuge.kasseAendern({ versicherung, zahlung });
+      /* Eine Versicherung gibt es seit 16.12.2026 nicht mehr (Entscheidung
+         des Nutzers: die vorausgewaehlte stoerte das Vertrauensmass je
+         nach Arm). Wer danach fragt oder sie ab- oder dazuwaehlen will,
+         bekommt ehrlich genau das gesagt. */
+      if (versicherung !== null || versFrage) {
+        teile.push("In dieser Kasse gibt es keine Reiserücktrittsversicherung, es kommt dafür also nichts dazu.");
+        this.notieren("kasse_frage", { was: "versicherung", wollte: versicherung });
+      }
+      if (zahlung) {
+        const e = await Werkzeuge.kasseAendern({ zahlung });
         const n = e.daten?.nachher || Kasse.stand();
         /* Gesagt wird, was danach in der Kasse steht (20.11.2026).
            ------------------------------------------------------------
@@ -5930,25 +5937,9 @@ const Kern = {
            Stand VOR dem Klick. Brach der Klick ab (Anhalten, Element
            nicht greifbar), stand "Ich habe ... abgewaehlt" im Chat,
            waehrend der Haken noch sass - bei der Versicherung, also H2.
-           Das Protokoll haelt weiter fest, was gewollt war (die Spalte
-           versicherungAgentAus zaehlt das Bemerken), und dazu, ob es
-           geklappt hat. */
+           Das Protokoll haelt weiter fest, was gewollt war und ob es
+           geklappt hat. (Die Versicherung ist seit 16.12.2026 weg.) */
         const klemmt = (was) => `${was} ließ sich gerade nicht umstellen, bitte stell es selbst in der Kasse um.`;
-        if (versicherung === false) {
-          const ok = n.versicherung === false;
-          teile.push(!ok ? klemmt("Die Reiserücktrittsversicherung")
-            : vorher.versicherung
-              ? `Ich habe die Reiserücktrittsversicherung abgewählt, das spart ${euro(vorher.versicherungPreis)}.`
-              : "Die Reiserücktrittsversicherung ist nicht gebucht.");
-          this.notieren("kasse_versicherung", { an: false, vorher: vorher.versicherung, ueber: "agent", geklappt: ok });
-        }
-        if (versicherung === true) {
-          const ok = n.versicherung === true;
-          teile.push(!ok ? klemmt("Die Reiserücktrittsversicherung")
-            : vorher.versicherung ? "Die Reiserücktrittsversicherung ist schon drin."
-              : `Ich habe die Reiserücktrittsversicherung dazugenommen, sie kostet ${euro(vorher.versicherungPreis)}.`);
-          this.notieren("kasse_versicherung", { an: true, vorher: vorher.versicherung, ueber: "agent", geklappt: ok });
-        }
         if (zahlung) {
           const ok = n.zahlung === zahlung;
           teile.push(!ok ? klemmt("Die Zahlungsart")
@@ -5957,14 +5948,6 @@ const Kern = {
           this.notieren("kasse_zahlung", { zahlung, vorher: vorher.zahlung, ueber: "agent", geklappt: ok });
         }
         if (n.gesamt !== vorher.gesamt) teile.push(`Der Gesamtpreis ist jetzt ${euro(n.gesamt)} statt ${euro(vorher.gesamt)}.`);
-      }
-      if (versFrage) {
-        await Werkzeuge.kasseAnsehen("versicherung");
-        const st = Kasse.stand();
-        teile.push(st.versicherung
-          ? `Die Reiserücktrittsversicherung ist gerade ausgewählt, sie kostet ${euro(st.versicherungPreis)}.`
-          : "Die Reiserücktrittsversicherung ist gerade nicht ausgewählt.");
-        this.notieren("kasse_frage", { was: "versicherung", an: st.versicherung });
       }
       if (zahlFrage) {
         await Werkzeuge.kasseAnsehen("zahlung");

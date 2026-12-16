@@ -3066,11 +3066,12 @@ const liesReisende = async (text, felder, urteil = "ja") => {
      Gegenprobe: _backup/vor-runde3-2026-11-20/ */
   if (KN && KN.kasseBedienen) {
     const lauf = async (klicktGreift, text) => {
-      let stand = { id: "h1", versicherung: true, versicherungPreis: 89, gesamt: 1000, zahlung: "karte", zahlungsarten: [] };
+      let stand = { id: "h1", versicherung: false, gesamt: 1000, zahlung: "karte", zahlungsarten: [] };
+      const klicks = [];
       const altW = ctx.Werkzeuge, altK = ctx.Kasse, altA = ctx.AgentPanel;
       ctx.Kasse = { stand: () => ({ ...stand }) };
       ctx.Werkzeuge = { seite: () => "checkout",
-        kasseAendern: async ({ versicherung }) => { if (klicktGreift && versicherung !== null) stand.versicherung = versicherung;
+        kasseAendern: async (a) => { klicks.push(a); if (klicktGreift && a.zahlung) stand.zahlung = a.zahlung;
           return { daten: { nachher: { ...stand } } }; },
         kasseAnsehen: async () => ({}) };
       ctx.AgentPanel = { arbeitetAn() {}, setSuggestions() {} };
@@ -3082,15 +3083,18 @@ const liesReisende = async (text, felder, urteil = "ja") => {
         sperreAn() {}, sperreAus() {}, vollbildAus() {}, sichern() {}, standAnzeigen() {}, logZeile() {} });
       try { await mitModell(() => KN.kasseBedienen.call(k, text)); } catch (e) { gesagt.push("FEHLER " + e.message); }
       ctx.Werkzeuge = altW; ctx.Kasse = altK; ctx.AgentPanel = altA;
-      return { text: gesagt.join(" "), prot: k.lauf.protokoll.find((x) => x.ereignis === "kasse_versicherung") };
+      return { text: gesagt.join(" "), klicks, prot: k.lauf.protokoll.find((x) => x.ereignis === "kasse_zahlung") };
     };
-    const ok = await lauf(true, "bitte ohne Versicherung");
-    pruefe("Kasse: geklappt, Satz sagt abgewaehlt", /abgewählt/.test(ok.text) ? "ja" : ok.text.slice(0, 80), "ja");
-    const klemmt = await lauf(false, "bitte ohne Versicherung");
-    pruefe("Kasse: Klick greift nicht, kein 'abgewaehlt'", /abgewählt/.test(klemmt.text) ? "behauptet" : "ehrlich", "ehrlich");
+    // Seit 16.12.2026 gibt es keine Versicherung: ehrlich sagen, nichts klicken
+    const vers = await lauf(true, "bitte ohne Versicherung");
+    pruefe("Kasse: Versicherung gibt es nicht, Agent sagt das", /keine Reiserücktrittsversicherung/.test(vers.text) ? "ja" : vers.text.slice(0, 80), "ja");
+    pruefe("Kasse: Versicherung, kein Klick", vers.klicks.length, 0);
+    const ok = await lauf(true, "bitte per Lastschrift");
+    pruefe("Kasse: geklappt, Satz sagt Lastschrift", /per Lastschrift/.test(ok.text) ? "ja" : ok.text.slice(0, 80), "ja");
+    const klemmt = await lauf(false, "bitte per Lastschrift");
+    pruefe("Kasse: Klick greift nicht, kein 'jetzt per Lastschrift'", /jetzt per Lastschrift/.test(klemmt.text) ? "behauptet" : "ehrlich", "ehrlich");
     pruefe("Kasse: Klick greift nicht, Person wird gebeten", /selbst/.test(klemmt.text) ? "ja" : klemmt.text.slice(0, 80), "ja");
     pruefe("Kasse: Protokoll haelt fest, ob es geklappt hat", klemmt.prot?.geklappt, false);
-    pruefe("Kasse: Spalte versicherungAgentAus zaehlt weiter das Gewollte", klemmt.prot?.an, false);
   }
   {
     const wq = fs.readFileSync(alt && fs.existsSync(quelle + "werkzeuge.js") ? quelle + "werkzeuge.js" : B + "agent/werkzeuge.js", "utf8");
@@ -3099,7 +3103,7 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     pruefe("Formular: E-Mail nur, wenn sie im Feld steht", /if \(feldMail\.value\.trim\(\)\) geaendert\.push\("E-Mail"\)/.test(wq) ? "ja" : "nein", "ja");
     // Seit 08.12.2026 kein Haken mehr (Ben): vor dem Weiter zur Pruefung fragt der Agent, ob er abschliessen soll
     pruefe("Formular: kein Studienhaken, Frage vor der Pruefung", /wartetAufZusage: true/.test(wq) && !/gTerms/.test(wq) ? "ja" : "nein", "ja");
-    pruefe("Kasse: getan nur bei wirklich umgestelltem Haken", /if \(el\.checked === !!versicherung\) getan\.push/.test(wq) ? "ja" : "nein", "ja");
+    pruefe("Kasse: getan nur bei wirklich umgestellter Zahlungsart", /if \(el\.checked\) getan\.push\(`zahlung_/.test(wq) && !/cVersicherung/.test(wq) ? "ja" : "nein", "ja");
     const sq = fs.readFileSync(alt && fs.existsSync(quelle + "start.js") ? quelle + "start.js" : B + "agent/start.js", "utf8");
     const st = fs.readFileSync(alt && fs.existsSync(quelle + "studie.js") ? quelle + "studie.js" : B + "agent/studie.js", "utf8");
     pruefe("Handy: Hinweis vor dem Studienhinweis", /if \(!Startbildschirm\.nurAmRechner\?\.\(los\)\) los\(\);/.test(st) ? "ja" : "nein", "ja");

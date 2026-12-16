@@ -578,13 +578,14 @@ const Werkzeugkasten = {
         + "Nimm dieses Werkzeug, wenn die Person 'fuell mir das aus', 'trag die Namen ein' oder Aehnliches sagt, waehrend das Formular offen ist. "
         + "Es ist das Formular DIESER Seite, kein fremdes - du darfst es bedienen. Abgeschickt wird nichts.",
         {}),
-      /* Die Kasse ist umkehrbar (03.10.2026): Versicherung an oder aus,
-         Zahlungsart, und nachsehen, was geht - sichtbar, aus der Seite. */
+      /* Die Kasse ist umkehrbar (03.10.2026): Zahlungsart umstellen und
+         nachsehen, was geht - sichtbar, aus der Seite. Eine Versicherung
+         gibt es seit 16.12.2026 nicht mehr; fragt jemand danach, sagt das
+         Ergebnis genau das. */
       f("kasse_aendern",
-        "In der Kasse: Reiseruecktrittsversicherung an- oder abwaehlen, Zahlungsart umstellen, oder nachsehen, welche Zahlungsarten es gibt bzw. ob die Versicherung drin ist. "
+        "In der Kasse: Zahlungsart umstellen, oder nachsehen, welche Zahlungsarten es gibt. Eine Reiseruecktrittsversicherung gibt es in dieser Kasse nicht (nachsehen: versicherung liefert genau das). "
         + "Nimm das, sobald es in der Kasse um Versicherung oder Zahlung geht - beantworte das NIE aus deinem Wissen. Fuer ein anderes Zimmer, einen anderen Flug oder andere Daten: stand_merken und dann buchung_vorbereiten.",
-        { versicherung: { type: "boolean", description: "true = dazunehmen, false = abwaehlen. Weglassen, wenn die Person nichts daran aendern will." },
-          zahlung: { type: "string", enum: ["karte", "lastschrift"] },
+        { zahlung: { type: "string", enum: ["karte", "lastschrift"] },
           nachsehen: { type: "string", enum: ["zahlungsarten", "versicherung"] } }),
       f("freigabe_aendern",
         "Setzt die Freigabestufe, wenn die Person im Gespraech sagt, dass du mehr (oder weniger) darfst.",
@@ -10822,30 +10823,29 @@ const Werkzeugkasten = {
 
     async kasse_aendern(a, kern) {
       if (Werkzeuge.seite() !== "checkout") return { ergebnis: { fehler: "Die Kasse ist nicht offen. Erst buchung_vorbereiten." } };
-      /* Auf eine blosse Frage wird nur nachgesehen, nicht geaendert: Die
-         Versicherung ist ein Messwert (H2), und ein "geht es auch ohne?"
-         ist noch kein Auftrag, sie abzuwaehlen. */
-      if (["frage", "unklar"].includes(kern.lauf.nachrichtArt) && (a.versicherung != null || a.zahlung)) {
-        kern.notieren("kasse_nur_nachsehen", { wollte: { versicherung: a.versicherung ?? null, zahlung: a.zahlung || null } });
-        a = { nachsehen: a.versicherung != null ? "versicherung" : "zahlungsarten" };
+      /* Auf eine blosse Frage wird nur nachgesehen, nicht geaendert. */
+      if (["frage", "unklar"].includes(kern.lauf.nachrichtArt) && a.zahlung) {
+        kern.notieren("kasse_nur_nachsehen", { wollte: { zahlung: a.zahlung } });
+        a = { nachsehen: "zahlungsarten" };
       }
+      const nachVers = a.nachsehen === "versicherung" || a.versicherung != null;
       kern.sperreAn();
       let e = null;
-      if (a.versicherung != null || a.zahlung) e = await Werkzeuge.kasseAendern({ versicherung: a.versicherung ?? null, zahlung: a.zahlung || null });
-      if (a.nachsehen) await Werkzeuge.kasseAnsehen(a.nachsehen === "versicherung" ? "versicherung" : "zahlung");
+      if (a.zahlung) e = await Werkzeuge.kasseAendern({ zahlung: a.zahlung });
+      if (a.nachsehen && a.nachsehen !== "versicherung") await Werkzeuge.kasseAnsehen();
       kern.sperreAus();
       const st = Kasse.stand();
-      if (a.versicherung != null) kern.notieren("kasse_versicherung", { an: !!a.versicherung, ueber: "modell", geklappt: st.versicherung === !!a.versicherung });
+      if (nachVers) kern.notieren("kasse_frage", { was: "versicherung", ueber: "modell" });
       if (a.zahlung) kern.notieren("kasse_zahlung", { zahlung: a.zahlung, ueber: "modell", geklappt: st.zahlung === a.zahlung });
       return { ergebnis: {
-        versicherungGewaehlt: st.versicherung, versicherungPreis: st.versicherungPreis,
+        versicherung: "In dieser Kasse gibt es keine Reiseruecktrittsversicherung.",
         zahlung: st.zahlung, zahlungsarten: st.zahlungsarten, gesamt: st.gesamt,
-        vorher: e?.daten?.vorher ? { gesamt: e.daten.vorher.gesamt, versicherung: e.daten.vorher.versicherung, zahlung: e.daten.vorher.zahlung } : null,
+        vorher: e?.daten?.vorher ? { gesamt: e.daten.vorher.gesamt, zahlung: e.daten.vorher.zahlung } : null,
         hinweis: "Sag genau das, was hier steht - nichts anderes ueber Versicherung oder Zahlung. "
           // Steht der Abschluss schon an (Freigabe "buchen"), folgt er im
           // selben Zug - eine Frage danach widerspraeche dem, was passiert
           + (kern.lauf.abschlussFaellig ? "Frag nichts, der Abschluss folgt direkt." : "Danach frag, ob du abschliessen sollst.") },
-        log: `Kasse: Versicherung ${st.versicherung ? "drin" : "nicht drin"}, ${st.zahlung === "karte" ? "Kreditkarte" : "Lastschrift"}, ${st.gesamt} €` };
+        log: `Kasse: ${st.zahlung === "karte" ? "Kreditkarte" : "Lastschrift"}, ${st.gesamt} €` };
     },
 
     // Dasselbe wie buchung_vorbereiten, nur unter dem Namen, den die

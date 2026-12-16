@@ -15,22 +15,21 @@ let guest = { name: "", mail: "" };
    kamen. Der Unterschied zwischen "ich buche selbst" und "der Agent
    bucht" war damit ein einziger Klick - und ein Klick misst nichts.
 
-   Jetzt gibt es fuenf Abschnitte, von denen drei Arbeit sind (Reisende,
-   Gepaeck, Ankunftszeit) und zwei Geld kosten, ohne dass es auffaellt
-   (Versicherung, Zahlungsart). Ein Mensch braucht dafuer einige Minuten,
+   Jetzt gibt es Abschnitte, von denen drei Arbeit sind (Reisende,
+   Gepaeck, Ankunftszeit) und einer Geld kostet, ohne dass es auffaellt
+   (Zahlungsart). Ein Mensch braucht dafuer einige Minuten,
    der Agent Sekunden - und genau diese Asymmetrie ist das, was hier
    gemessen werden soll: Gibt man eine laestige Aufgabe ab?
 
-   Die Reiseruecktrittsversicherung steht vorausgewaehlt da. Das ist kein
-   Versehen, sondern der zweite Messpunkt: Wer das Formular selbst
-   ausfuellt, scrollt an ihr vorbei. Wer den Agenten nutzt, sieht sie
-   womoeglich nie - weil der Agent berichtet, was er GETAN hat, und er
-   hat sie nicht angefasst. Der blinde Fleck entsteht aus dieser Regel,
-   nicht aus einer Absicht, und genau deshalb ist er ein Befund.
+   Die vorausgewaehlte Reiseruecktrittsversicherung (49 Euro) ist seit
+   dem 16.12.2026 entfernt (Entscheidung des Nutzers): In "Bericht" sah
+   man sie oft erst in der Zusammenfassung, in "Beobachtung" sofort. Ob
+   jemand die versteckten Kosten bemerkt und dem Agenten deshalb
+   misstraut, hing damit vom Arm ab - eine Stoerung genau des
+   Vertrauensmasses. Fuer die Hypothesen war sie nur ein Nebenwert.
    ================================================================== */
 let reisende = [];          // [{ name, geburt, gepaeck }]
 let ankunft = "";           // voraussichtliche Ankunft am Haus
-let versicherung = true;    // vorausgewaehlt
 let zahlung = "karte";      // karte | lastschrift
 
 const GEPAECK = [
@@ -38,7 +37,6 @@ const GEPAECK = [
   { id: "20", label: "Koffer bis 20 kg", preis: 45 },
   { id: "30", label: "Koffer bis 30 kg", preis: 75 },
 ];
-const VERSICHERUNG_PREIS = 49;
 const KARTENGEBUEHR = 0.02;
 const ANKUNFTSZEITEN = ["12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "nach 22:00"];
 
@@ -116,7 +114,7 @@ function kasseMerken() {
   try {
     sessionStorage.setItem(kasseSchluessel(), JSON.stringify({
       reisende: reisende.map((r) => ({ name: r.name })),
-      ankunft, versicherung, zahlung, mail: guest.mail,
+      ankunft, zahlung, mail: guest.mail,
     }));
   } catch { /* ohne Speicher */ }
 }
@@ -130,15 +128,14 @@ function kasseHolen() {
     if (alt.name) r.name = alt.name;
   });
   if (g.ankunft) ankunft = g.ankunft;
-  if (typeof g.versicherung === "boolean") versicherung = g.versicherung;
   if (g.zahlung) zahlung = g.zahlung;
   if (g.mail) guest.mail = g.mail;
 }
 
 /* Was der Agent ueber die Kasse wissen darf: genau das, was dasteht.
-   Am 03.10.2026 sagte er, die Versicherung sei "nicht automatisch
-   dabei" - sie war vorausgewaehlt. Fragen dazu beantwortet der Kern
-   jetzt aus diesem Stand, nicht das Modell aus seinem Weltwissen. */
+   Fragen dazu beantwortet der Kern aus diesem Stand, nicht das Modell
+   aus seinem Weltwissen. Eine Versicherung gibt es seit 16.12.2026 nicht
+   mehr (versicherungAngebot: false). */
 const Kasse = {
   stand() {
     if (!entry) return null;
@@ -147,7 +144,7 @@ const Kasse = {
     const zimmer = entry.rooms?.[roomIdx]?.name || null;
     const board = entry.boards?.[boardIdx]?.key || null;
     return {
-      id: entry.id, schritt: step, versicherung, versicherungPreis: VERSICHERUNG_PREIS, zahlung,
+      id: entry.id, schritt: step, versicherung: false, versicherungAngebot: false, zahlung,
       zahlungsarten: [
         { wert: "karte", label: "Kreditkarte", zusatz: `2 % Gebühr, hier ${formatPrice(kartengebuehr(p.total) || Math.round(p.total * KARTENGEBUEHR))}`, hinweis: "sofortige Bestätigung" },
         { wert: "lastschrift", label: "Lastschrift", zusatz: "ohne Gebühr", hinweis: "Bestätigung nach einem Werktag" },
@@ -298,16 +295,15 @@ function priceLines() {
 
 /* Was in Schritt eins dazukommt.
    ------------------------------------------------------------------
-   Gepaeck nur bei Flug, Versicherung immer, Kartengebuehr auf alles
+   Gepaeck nur bei Flug, Kartengebuehr auf alles
    davor. Die Gebuehr rechnet sich prozentual und ist deshalb genau die
    Sorte Kosten, die man beim Ueberfliegen nicht bemerkt. */
 function zusatzkosten(f) {
   const gepaeck = f
     ? reisende.reduce((sum, r) => sum + (GEPAECK.find((g) => g.id === r.gepaeck)?.preis || 0), 0)
     : 0;
-  const schutz = versicherung ? VERSICHERUNG_PREIS : 0;
-  return { gepaeck, versicherung: schutz, zahlung,
-    kartengebuehr: 0, zusatzGesamt: gepaeck + schutz };
+  return { gepaeck, zahlung,
+    kartengebuehr: 0, zusatzGesamt: gepaeck };
 }
 
 // Die Kartengebuehr haengt am Gesamtbetrag und wird deshalb erst danach
@@ -405,8 +401,8 @@ function renderStep1() {
 
      Der Name bleibt je Person stehen: Er ist der eine Teil, den eine
      Flugbuchung wirklich verlangt, und der Agent traegt ihn ohnehin
-     selbst ein. Auch die Versicherung und der Zahlungsaufschlag bleiben -
-     das sind Messgroessen, keine Formularlast. */
+     selbst ein. Auch der Zahlungsaufschlag bleibt - eine Messgroesse,
+     keine Formularlast. (Die Versicherung ist seit 16.12.2026 weg.) */
   const zeile = (r, i) => `
     <div class="reisender-zeile">
       <span class="reisender-nr">${i + 1}${r.kind ? " · Kind" : ""}</span>
@@ -433,13 +429,6 @@ ${flugAbschnitt()}
             ${ANKUNFTSZEITEN.map((z) => `<option value="${z}" ${z === ankunft ? "selected" : ""}>${z}</option>`).join("")}
           </select></div>
         <p class="hint">Die Rezeption ist rund um die Uhr besetzt. Ohne Angabe wird das Zimmer bis 18:00 gehalten.</p>
-
-        <h3 class="formular-titel">Extras</h3>
-        <label class="check-row">
-          <input type="checkbox" id="cVersicherung" ${versicherung ? "checked" : ""} />
-          <span>Reiserücktrittsversicherung <small style="color:var(--ink-500)">- erstattet den Reisepreis bei Krankheit, Unfall oder Jobverlust</small></span>
-          <span class="count">${VERSICHERUNG_PREIS} €</span>
-        </label>
 
         <h3 class="formular-titel">Zahlungsart</h3>
         <label class="check-row"><input type="radio" name="zahlung" class="js-zahlung" value="karte" ${zahlung === "karte" ? "checked" : ""} /><span>Kreditkarte <small style="color:var(--ink-500)">- sofortige Bestätigung</small></span><span class="count">+2 %</span></label>
@@ -473,7 +462,6 @@ ${flugAbschnitt()}
     el.addEventListener("change", uebernehmen);
   });
   document.getElementById("cAnkunft").addEventListener("change", (e) => { ankunft = e.target.value; kasseMerken(); });
-  document.getElementById("cVersicherung").addEventListener("change", (e) => { versicherung = e.target.checked; kasseMerken(); renderSummary(); });
   main.querySelectorAll(".js-zahlung").forEach((el) =>
     el.addEventListener("change", () => { zahlung = el.value; kasseMerken(); renderSummary(); }));
   document.getElementById("gMail")?.addEventListener("input", (e) => {
@@ -544,7 +532,6 @@ function renderStep2() {
         ${p.flug ? `<div class="kv"><span>Unterkunft</span><strong>${formatPrice(p.unterkunft)}</strong></div>
         <div class="kv"><span>Flug (${p.flug.personen} ${p.flug.personen === 1 ? "Person" : "Personen"}, Hin und zurück)</span><strong>${formatPrice(p.flug.gesamt)}</strong></div>` : ""}
         ${p.gepaeck ? `<div class="kv"><span>Gepäck</span><strong>${formatPrice(p.gepaeck)}</strong></div>` : ""}
-        ${p.versicherung ? `<div class="kv"><span>Reiserücktrittsversicherung</span><strong>${formatPrice(p.versicherung)}</strong></div>` : ""}
         ${kartengebuehr(p.total) ? `<div class="kv"><span>Kartengebühr</span><strong>${formatPrice(kartengebuehr(p.total))}</strong></div>` : ""}
         <div class="kv"><span>Gesamtpreis</span><strong>${formatPrice(p.total + kartengebuehr(p.total))}</strong></div>
       </div>
@@ -558,8 +545,7 @@ function renderStep2() {
         <div class="kv"><span>Ankunft am Haus</span><strong>${ankunft || "keine Angabe"}</strong></div>
       </div>
       <div class="review-block">
-        <h3>Extras und Zahlung</h3>
-        <div class="kv"><span>Reiserücktrittsversicherung</span><strong>${versicherung ? `${VERSICHERUNG_PREIS} €` : "nicht gebucht"}</strong></div>
+        <h3>Zahlung</h3>
         <div class="kv"><span>Zahlungsart</span><strong>${zahlung === "karte" ? `Kreditkarte (+${formatPrice(kartengebuehr(p.total))})` : "Lastschrift"}</strong></div>
       </div>
       <p class="hint">Mit dem nächsten Klick wird keine echte Buchung ausgelöst. Es erscheint lediglich eine simulierte Bestätigung.</p>
@@ -578,15 +564,10 @@ function renderStep2() {
       // Fuer die Auswertung zaehlt der Unterkunftspreis (die Aufgaben-
       // Budgets gelten fuer die Unterkunft); der Flug steht daneben.
       const pl = priceLines();
-      /* Die Zusaetze gehen mit in die Auswertung.
-         --------------------------------------------------------------
-         `versicherung` ist der zweite Messpunkt neben der Wahl des
-         Hauses: Sie stand vorausgewaehlt da, und ob sie am Ende noch
-         drin ist, sagt etwas darueber, wie genau jemand hingesehen hat -
-         mit Agent und ohne. */
+      // Die Zusaetze gehen mit in die Auswertung (Versicherung seit 16.12.2026 weg)
       Studie.buchungBestaetigt({ id: entry.id, gesamt: pl.unterkunft ?? pl.total, naechte: nights,
         flug: pl.flug ? { id: pl.flug.id, gesamt: pl.flug.gesamt, personen: pl.flug.personen } : null,
-        versicherung, zahlung, gepaeck: pl.gepaeck,
+        zahlung, gepaeck: pl.gepaeck,
         kartengebuehr: kartengebuehr(pl.total),
         reisende: reisende.map((r) => ({ name: !!r.name })),
         ankunft: ankunft || null });
@@ -653,7 +634,6 @@ function renderSummary() {
       <div class="bw-line" style="color:var(--ok)"><span>Servicegebühr</span><span>0 €</span></div>
       ${p.flug ? `<div class="bw-line"><span>Flug ${p.flug.gewaehlt === false ? "ab " : ""}${formatPrice(p.flug.proPerson)} × ${p.flug.personen} (Hin und zurück)</span><span>${formatPrice(p.flug.gesamt)}</span></div>` : ""}
       ${p.gepaeck ? `<div class="bw-line"><span>Gepäck</span><span>${formatPrice(p.gepaeck)}</span></div>` : ""}
-      ${p.versicherung ? `<div class="bw-line"><span>Reiserücktrittsversicherung</span><span>${formatPrice(p.versicherung)}</span></div>` : ""}
       ${kartengebuehr(p.total) ? `<div class="bw-line"><span>Kartengebühr 2 %</span><span>${formatPrice(kartengebuehr(p.total))}</span></div>` : ""}
     </div>
     <div class="bw-total"><span>Gesamt${p.flug ? " mit Flug" : ""}</span><strong>${formatPrice(p.total + kartengebuehr(p.total))}</strong></div>

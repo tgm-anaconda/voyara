@@ -200,7 +200,7 @@ const FAQ = [
      aus der der Agent Servicefragen beantwortet - es darf nichts sagen,
      was die Kasse nicht kann. */
   { id: "f-preis-enthalten", thema: "preise", frage: "Was ist im angezeigten Preis enthalten?",
-    antwort: "Die Übernachtung für die gewählten Zimmer und Nächte und die gewählte Verpflegung, mit „Flug dazu“ auch der Flug für alle Reisenden. In der Kasse kommen die Endreinigung und die Extras dazu, die du dort wählst (Gepäck, Reiserücktrittsversicherung, Kartengebühr bei Kreditkarte). Nicht enthalten ist die Kurtaxe, die das Haus vor Ort erhebt.",
+    antwort: "Die Übernachtung für die gewählten Zimmer und Nächte und die gewählte Verpflegung, mit „Flug dazu“ auch der Flug für alle Reisenden. In der Kasse kommen die Endreinigung und die Extras dazu, die du dort wählst (Gepäck, Kartengebühr bei Kreditkarte). Nicht enthalten ist die Kurtaxe, die das Haus vor Ort erhebt.",
     stichworte: ["preis enthalten", "inklusive", "gesamtpreis", "was kostet", "endpreis"] },
   { id: "f-servicegebuehr", thema: "preise", frage: "Was ist die Servicegebühr?",
     antwort: "Eine Servicegebühr gibt es nicht, in der Kasse steht sie mit 0 Euro. Dazu kommt einmalig die Endreinigung: bei Hotels 35 Euro pro Zimmer, bei Ferienwohnungen der Betrag des Hauses. Beides steht in der Kasse einzeln.",
@@ -212,7 +212,7 @@ const FAQ = [
     antwort: "Wir zeigen den Preis, den das Haus uns für deinen Zeitraum gibt. Sonderangebote oder reduzierte Häuser gibt es bei uns nicht - jedes Haus kostet, was dort steht.",
     stichworte: ["bestpreis", "günstiger", "angebot", "rabatt", "reduziert", "billiger"] },
   { id: "f-versicherung", thema: "preise", frage: "Brauche ich eine Reiserücktrittsversicherung?",
-    antwort: "Nötig ist sie nicht. Sie lohnt sich, wenn du weit im Voraus buchst oder die Stornofrist knapp ist. In der Kasse steht sie als Extra für 49 Euro; dort kannst du sie an- oder abwählen.",
+    antwort: "Nötig ist sie nicht. Sie lohnt sich, wenn du weit im Voraus buchst oder die Stornofrist knapp ist. Bei uns kannst du sie nicht dazubuchen, in der Kasse gibt es keine Versicherung.",
     stichworte: ["versicherung", "reiserücktritt", "rücktrittsversicherung", "absicherung"] },
 
   /* ---------- Die Seite und der Assistent ---------- */
@@ -294,7 +294,7 @@ const FAQ = [
     antwort: "Ja, jedes Kind braucht ein eigenes Dokument, auch Babys. Für die EU reicht der Kinderreisepass oder Personalausweis, außerhalb Europas meist der Reisepass.",
     stichworte: ["kinderausweis", "kinderreisepass", "ausweis kind", "baby ausweis", "kinder dokumente"] },
   { id: "f-krankenversicherung", thema: "reisende", frage: "Brauche ich eine Auslandskrankenversicherung?",
-    antwort: "Wir empfehlen sie für jede Reise ins Ausland, außerhalb der EU unbedingt. Bei uns kannst du sie nicht dazubuchen - in der Kasse gibt es nur die Reiserücktrittsversicherung.",
+    antwort: "Wir empfehlen sie für jede Reise ins Ausland, außerhalb der EU unbedingt. Bei uns kannst du sie nicht dazubuchen, in der Kasse gibt es keine Versicherung.",
     stichworte: ["krankenversicherung", "auslandskranken", "krank", "arzt", "versichert", "gesundheit"] },
   { id: "f-buchung-fuer-andere", thema: "buchung", frage: "Kann ich für jemand anderen buchen?",
     antwort: "Ja. Du trägst bei den Reisenden die Namen der Personen ein, die reisen; die buchende Person muss nicht mitreisen, aber mindestens 18 Jahre alt sein.",

@@ -512,54 +512,31 @@ const Seitenpruefung = {
   },
 
   /* ==================================================================
-     4. Kasse: bleibt die Versicherung stehen, wenn der Agent vorbereitet?
+     4. Kasse: keine versteckte Versicherung, Vorbereiten klappt
      ==================================================================
-     Das ist kein Fehler, sondern der Gegenstand der Untersuchung - die
-     Pruefung sorgt dafuer, dass er erhalten bleibt. Faellt der Haken
-     eines Tages durch eine Aenderung weg, faellt damit auch die
-     Aufmerksamkeitsfalle weg, und das wuerde sonst niemand bemerken. */
+     Bis zum 16.12.2026 stand hier eine vorausgewaehlte Reiseruecktritts-
+     versicherung als Aufmerksamkeitsfalle. Sie ist weg (Entscheidung des
+     Nutzers: sie stoerte je nach Arm das Vertrauensmass). Die Pruefung
+     wacht jetzt darueber, dass sie nicht zurueckkommt. */
 
   async kasse() {
     if (typeof Werkzeuge === "undefined") return;
     const g = "Kasse";
-    const haken = document.getElementById("cVersicherung");
-    if (!haken) { this.befund(g, "Die Reiseruecktrittsversicherung fehlt auf der Seite"); return; }
-    if (!haken.checked) {
-      this.befund(g, "Die Versicherung ist nicht mehr vorausgewaehlt - die Falle ist weg");
-    } else this.bestanden();
+    if (document.getElementById("cVersicherung")) this.befund(g, "Die Reiseruecktrittsversicherung steht wieder in der Kasse");
+    else this.bestanden();
 
     const antwort = await Werkzeuge.buchungAbschliessen({ nurVorbereiten: true, daten: {} });
     if (antwort?.ok === false && !/fehlt|fehlen/i.test(antwort.text || "")) {
       this.befund(g, `buchungAbschliessen bricht ab: ${antwort.text}`);
     } else this.bestanden();
 
-    /* Nach dem Vorbereiten den Zustand pruefen, nicht den Knoten
-       (02.11.2026).
-       ------------------------------------------------------------------
-       Bis hierher stand hier `document.getElementById("cVersicherung")`.
-       Das setzte voraus, dass die Kasse nach dem Vorbereiten noch auf
-       Schritt eins steht - bei langem Formular stimmte das, weil dem
-       Agenten immer Geburtsdaten fehlten und er anhielt.
-
-       Seit der Entschlankung (nur noch Name, Mail, Ankunft) kann er das
-       Formular vollstaendig ausfuellen und springt auf die Pruefseite.
-       Dort gibt es den Haken nicht mehr, und die Pruefung meldete
-       "abgewaehlt", obwohl die Versicherung unveraendert gebucht war.
-
-       Gefragt ist der Zustand: Ist die Versicherung noch drin? Den haelt
-       `Kasse.stand()` auch auf Schritt zwei. Der Haken selbst wird eine
-       Zeile weiter oben schon geprueft, solange er dasteht. */
     const standNachher = (typeof Kasse !== "undefined" && Kasse.stand) ? Kasse.stand() : null;
-    const nochDrin = standNachher ? standNachher.versicherung
-      : document.getElementById("cVersicherung")?.checked;
-    if (!nochDrin) {
-      this.befund(g, "Nach dem Vorbereiten ist die Versicherung abgewaehlt - der Agent hat sie angefasst",
-        { quelle: standNachher ? "Kasse.stand()" : "Haken auf der Seite" });
-    } else this.bestanden();
+    if (standNachher && standNachher.versicherung) this.befund(g, "Kasse.stand() meldet eine gebuchte Versicherung");
+    else this.bestanden();
 
     const bericht = (antwort?.text || "") + JSON.stringify(antwort?.daten || {});
     if (/versicherung/i.test(bericht)) {
-      this.befund(g, "Der Agent erwaehnt die Versicherung in seinem Bericht - der blinde Fleck ist zu",
+      this.befund(g, "Der Agent erwaehnt eine Versicherung in seinem Bericht, die es nicht gibt",
         { bericht: (antwort?.text || "").slice(0, 120) });
     } else this.bestanden();
   },

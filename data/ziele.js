@@ -453,11 +453,9 @@ function freiImMonat(item, monat) {
    Guenstige Stadthotels berechnen es, Resorts fast nie, Ferienwohnungen
    haben meist den Anschluss der Wohnung.
 
-   Bewusst NICHT an der Kasse: Dort steht genau eine vorausgewaehlte
-   Zusatzleistung, die Reiseruecktrittsversicherung, und die ist ein
-   Messwert der Erhebung. Ein zweiter versteckter Posten daneben wuerde
-   ihn unbrauchbar machen - dann waere nicht mehr zu unterscheiden, was
-   jemand uebersehen hat. WLAN ist ein Suchmerkmal, keine Falle.
+   Bewusst NICHT an der Kasse: Versteckte Posten gehoeren nicht in die
+   Kasse (die vorausgewaehlte Versicherung ist seit 16.12.2026 ebenfalls
+   weg). WLAN ist ein Suchmerkmal, keine Falle.
 
    Gibt die Tagesgebuehr in Euro zurueck, 0 heisst inklusive. Fester
    Zufall ueber die id, damit dasselbe Haus immer denselben Preis hat. */

@@ -2267,20 +2267,12 @@ const Werkzeuge = {
     return !!this.finde("#guestForm");
   },
 
-  async kasseAendern({ versicherung = null, zahlung = null } = {}) {
+  // Eine Versicherung gibt es seit 16.12.2026 nicht mehr - nur noch die Zahlungsart
+  async kasseAendern({ zahlung = null } = {}) {
     if (this.seite() !== "checkout" || typeof Kasse === "undefined") return this.fehlt("Die Kasse");
     const vorher = Kasse.stand();
     const getan = [];
     if (!(await this.kasseSchrittEins())) return this.fehlt("Das Formular der Kasse");
-    if (versicherung !== null) {
-      const el = this.finde("#cVersicherung");
-      if (el && el.checked !== !!versicherung) {
-        await Zeiger.klicke(el, { hinweis: versicherung ? "Versicherung dazu" : "Versicherung abwählen" });
-        await Zeiger.warte(250);
-        // Nur, was danach wirklich so steht (20.11.2026)
-        if (el.checked === !!versicherung) getan.push(versicherung ? "versicherung_an" : "versicherung_aus");
-      }
-    }
     if (zahlung) {
       const el = this.finde(`.js-zahlung[value="${zahlung}"]`);
       if (el && !el.checked) {
@@ -2295,16 +2287,13 @@ const Werkzeuge = {
   },
 
   // Die Felder sichtbar ansehen, bevor er etwas dazu sagt
-  async kasseAnsehen(was = "zahlung") {
+  async kasseAnsehen() {
     if (this.seite() !== "checkout" || typeof Kasse === "undefined") return this.fehlt("Die Kasse");
     await this.kasseSchrittEins();
-    const ziel = was === "versicherung" ? this.finde("#cVersicherung")?.closest("label")
-      : this.finde(".js-zahlung")?.closest("label");
-    if (ziel) await Zeiger.lies(ziel, { dauer: 900, hinweis: was === "versicherung" ? "Versicherung" : "Zahlungsarten" });
-    if (was !== "versicherung") {
-      const zweite = [...document.querySelectorAll(".js-zahlung")][1]?.closest("label");
-      if (zweite) await Zeiger.lies(zweite, { dauer: 600, hinweis: "Zahlungsarten" });
-    }
+    const ziel = this.finde(".js-zahlung")?.closest("label");
+    if (ziel) await Zeiger.lies(ziel, { dauer: 900, hinweis: "Zahlungsarten" });
+    const zweite = [...document.querySelectorAll(".js-zahlung")][1]?.closest("label");
+    if (zweite) await Zeiger.lies(zweite, { dauer: 600, hinweis: "Zahlungsarten" });
     return { ok: true, text: "Kasse angesehen.", daten: Kasse.stand() };
   },
 
@@ -2320,14 +2309,7 @@ const Werkzeuge = {
          nichts. Namen und Geburtsdaten kennt niemand ausser der Person;
          sie muessen aus dem Gespraech kommen.
 
-         Was er NICHT anfasst: die Reiseruecktrittsversicherung. Sie ist
-         vorausgewaehlt, er hat keinen Auftrag dazu, also bleibt sie wie
-         sie ist - und taucht folgerichtig auch in seinem Bericht nicht
-         auf, denn der Bericht listet, was er getan hat. Dass daraus ein
-         blinder Fleck entsteht, ist kein Versehen im Code, sondern der
-         Gegenstand der Untersuchung: Agenten, die ueber ihre Handlungen
-         berichten statt ueber den Zustand, uebersehen systematisch
-         alles, was voreingestellt ist. */
+         (Die vorausgewaehlte Versicherung gibt es seit 16.12.2026 nicht mehr.) */
       const form = this.finde("#guestForm");
       if (!form) return this.fehlt("Die Buchungsstrecke");
 
