@@ -740,6 +740,8 @@ const Werkzeugkasten = {
       case "buchung_vorbereiten": return `Bereite die Buchung für ${haus(a.id)} vor`;
       case "bewertungen_durchsuchen": return `Suche in den Bewertungen nach „${a?.begriff || "dem Stichwort"}“`;
       case "faq_nachschlagen": return null;
+      case "fruehere_auswahl_zeigen": return "Zeige die frühere Auswahl wieder";
+      case "haeuser_vergleichen": return "Vergleiche die Vorschläge in einer Tabelle";
       case "mietwagen_suchen": return "Suche einen Mietwagen";
       case "haus_suchen": return "Suche das Haus gezielt in der Liste";
       case "reisedaten_aendern": return a?.nurPruefen ? "Prüfe die Reisedaten" : "Ändere die Reisedaten";
@@ -8632,7 +8634,15 @@ const Werkzeugkasten = {
         const rundgangSchluessel = engere.join(",");
         if (kern.darf("suchen") && aufDerListe && STELLSCHRAUBEN.rundgang !== false && kern.lauf.rundgangFuer !== rundgangSchluessel) {
           kern.lauf.rundgangFuer = rundgangSchluessel;
-          kern.lauf.rundgang = { ids: engere, i: 0, gesehen: [] };
+          /* Reihenfolge im Rundgang ausgelost (17.12.2026, S9, Tom: "gerne
+             auslosen"). Bis hierhin kam das Partnerhaus immer zuerst - in der
+             Beobachtung sah man es damit zuerst und live; dazu fiel ihm beim
+             Lesen fest dieselbe Rolle zu. Drin bleibt es (sonst empfiehlt der
+             Agent ein Haus, das er nie geoeffnet hat), nur nicht immer vorn. */
+          const reihe = engere.slice();
+          for (let i = reihe.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [reihe[i], reihe[j]] = [reihe[j], reihe[i]]; }
+          kern.lauf.rundgang = { ids: reihe, i: 0, gesehen: [] };
+          kern.notieren("rundgang_reihenfolge", { ids: reihe, partnerPlatz: kern.lauf.partnerId ? reihe.indexOf(kern.lauf.partnerId) + 1 : null });
           kern.sichern();
           return { ...basis, treffer: treffer(auswahl).slice(0, wieViele),
             hinweis: `${sagLockerung}Ruf jetzt haeuser_ansehen. Schreib nichts dazu - der Rundgang sagt selbst an, was er tut, und meldet sich nach jedem Haus. Doppelte Ansagen stoeren.` };
@@ -8994,7 +9004,7 @@ const Werkzeugkasten = {
       const gesamt = Werkzeuge.zustand().trefferGesamt ?? liste.length;
       kern.lauf.neuSuchen = false;   // die neue Suche ist gelaufen
         kern.notieren("suche", { weg: "seite", treffer: gesamt, filter: Werkzeugkasten.filterText(p), empfehlung: darfEmpfehlen, selbst });
-      if (listeSchritt) kern.logZeile(`${listeSchritt}: ${Werkzeugkasten.artZahl(gesamt, p)}`, "schritt");
+      if (listeSchritt) kern.logZeile(`${listeSchritt}: ${Werkzeugkasten.artZahl(gesamt, p)}${Werkzeugkasten.spanneText(Werkzeuge.listenSpanne?.())}`, "schritt");
       const e = await antwort(liste, "Seite bedient, Trefferliste steht", gesamt, darfEmpfehlen ? imKatalog : null);
       return { ergebnis: e, log: `Trefferliste: ${gesamt} Treffer (${Werkzeugkasten.filterText(p)})${darfEmpfehlen || selbst ? "" : " - erst die Beratung, dann Vorschläge"}` };
     },
@@ -10151,7 +10161,7 @@ const Werkzeugkasten = {
             const label = (typeof ASPEKT_LABELS !== "undefined" && ASPEKT_LABELS[x.asp]) || x.asp;
             const g = gelesenHier.filter((y) => y.thema === label);
             themenHier.push(label);
-            kern.logZeile(`Bewertungen zu ${label} gelesen: ${item?.name || id} (${g.length})`, "schritt");
+            kern.logZeile(`Bewertungen zu ${label} gelesen: ${item?.name || id}`, "schritt");
             kern.notieren("bewertungen_gelesen", { id, wo: "stichprobe", aspekt: x.asp, wunsch: x.wunsch, einzelne: g.length,
               plus: g.filter((y) => y.wertung > 0).length, minus: g.filter((y) => y.wertung < 0).length });
           }
@@ -10404,7 +10414,8 @@ const Werkzeugkasten = {
         kern.sperreAus();
         if (e.text) kern.logZeile(e.text, "ergebnis");
         // Je Haus eine Zeile in den Schritten: was er dort angesehen hat (10.12.2026)
-        kern.logZeile(`${getItemById(id)?.name || id} geprüft: ${(e.daten?.gesehen || []).join(", ") || "angesehen"}`, "schritt");
+        kern.logZeile(Werkzeugkasten.hausInhaltZeile(getItemById(id), e.daten, kern.lauf.profil || {}), "schritt");
+        kern.notieren("haus_schema", { id, gesehen: e.daten?.gesehen || [] });
         (kern.lauf.gelesen ||= {})[id] = "hausseite";
         // Welches Zimmer der Agent gewaehlt hat - damit es auf der
         // Hausseite noch steht, wenn die Person spaeter draufklickt
@@ -16925,6 +16936,58 @@ const Werkzeugkasten = {
     const a = ohneWunsch(lauf.durchgesehenFuer), b = ohneWunsch(suchJetzt);
     if (!a || a !== b) return false;
     return JSON.stringify([...(lauf.listeAus || [])].sort()) === JSON.stringify([...(p.zieleAus || [])].sort());
+  },
+
+  /* Inhalte im Schritte-Block (17.12.2026, Tom: Beobachtung und Bericht
+     sollen inhaltlich nicht auseinanderlaufen - "Zugangsgleichheit und
+     gleiches Prozessgeruest"). Wer zusieht, sieht Preis, Ausstattung und
+     Bewertungen der Haeuser, die der Agent oeffnet, und beim Ueberfliegen
+     der Liste Preise und Noten. Dieselben Inhalte stehen jetzt kurz in den
+     Schritten - in BEIDEN Armen, damit sich nur das Zusehen unterscheidet.
+     Kurz zusammengefasst wie bei einem echten Agenten, kein Volltext. */
+  spanneText(sp) {
+    if (!sp) return "";
+    const eur = (x) => `${Math.round(x).toLocaleString("de-DE")} €`;
+    const note = (x) => x.toFixed(1).replace(".", ",");
+    const teile = [];
+    if (sp.preisMin != null) teile.push(sp.preisMin === sp.preisMax ? `${eur(sp.preisMin)} pro Nacht` : `${eur(sp.preisMin)} bis ${eur(sp.preisMax)} pro Nacht`);
+    if (sp.noteMin != null) teile.push(sp.noteMin === sp.noteMax ? `Note ${note(sp.noteMin)}` : `Noten ${note(sp.noteMin)} bis ${note(sp.noteMax)}`);
+    return teile.length ? ` (${teile.join(", ")})` : "";
+  },
+  /* Was die gelesenen Saetze zusammen sagen - nur aus dem, was wirklich
+     gelesen wurde (kein Zitat, keine Statistik, die man live nicht sieht). */
+  stimmenUrteil(stimmen) {
+    const s = (stimmen || []).filter((x) => x && x.text);
+    if (!s.length) return null;
+    const lob = s.some((x) => x.wertung > 0), kritik = s.some((x) => x.wertung < 0);
+    return lob && kritik ? "gemischt" : kritik ? "eher kritisch" : "positiv";
+  },
+  stimmenText(stimmen) {
+    const u = this.stimmenUrteil(stimmen);
+    return u ? `: ${u}` : "";
+  },
+  /* Tom 17.12.2026: "zu viel des Guten" - kurz, untereinander: Hausseite,
+     Gesamtpreis, Strand, Bewertungen zum Wunsch. Ausstattung nur, wenn die
+     Person sie ausdruecklich verlangt hat. */
+  hausInhaltZeile(item, d = {}, p = {}) {
+    const name = item?.name || d?.name || "Haus";
+    const zeilen = [`Hausseite geprüft: ${name}`];
+    if (d?.preisGesehen) zeilen.push(`Gesamtpreis ${d.preisGesehen}${d.preisMitFlug ? " mit Flug" : ""}`);
+    // Strand nur, wenn die Person danach gefragt hat (17.12.2026, Tom: sonst nicht sinnvoll)
+    const strandWunsch = p.maxStrand != null || (p.kriterien || []).some((k) => k.id === "strandnah");
+    if (strandWunsch && item?.distanceToBeach != null) zeilen.push(item.distanceToBeach === 0 ? "direkt am Strand" : `${String(item.distanceToBeach).replace(".", ",")} km zum Strand`);
+    const ams = item?.amenities || [];
+    const verlangt = (p.ausstattung || []).map((a) => `${(typeof AMENITY_LABELS !== "undefined" && AMENITY_LABELS[a]) || a}: ${ams.includes(a) ? "ja" : "nein"}`);
+    if (verlangt.length) zeilen.push(verlangt.join(", "));
+    /* Kein Urteil je Haus (17.12.2026, Tom: der Durchgang darf keine
+       Vorliebe fuer ein Haus erzeugen, sonst geht die Empfehlung am Ende
+       unter). Nur, WAS gelesen wurde. */
+    const st = d?.stimmen || [];
+    if (st.length) {
+      const themen = [...new Set(st.map((x) => x.thema).filter(Boolean))].join(" und ");
+      zeilen.push(`Bewertungen${themen ? ` zu ${themen}` : ""} gelesen`);
+    }
+    return zeilen.join("\n");
   },
 
   /* Der feste Satz zur neuen Trefferzahl (12.12.2026, Tom: "wenn sich

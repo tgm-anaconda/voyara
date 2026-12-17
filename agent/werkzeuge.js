@@ -77,6 +77,18 @@ const Werkzeuge = {
     return bericht;
   },
 
+  /* Preis- und Notenspanne der sichtbaren Karten (17.12.2026): das, was man
+     beim Ueberfliegen der Liste mitnimmt - fuer den Schritte-Block. */
+  listenSpanne() {
+    const sichtbar = (el) => !!el.offsetParent && !el.hidden && el.getBoundingClientRect().height > 0;
+    const karten = [...document.querySelectorAll("#resultList .result-card")].filter(sichtbar);
+    const zahl = (t) => { const x = parseFloat(String(t || "").replace(/[^\d,]/g, "").replace(",", ".")); return Number.isFinite(x) ? x : null; };
+    const preise = karten.map((k) => zahl(String(k.querySelector(".price-main")?.textContent || "").replace(/\./g, ""))).filter((x) => x != null);
+    const noten = karten.map((k) => { const x = parseFloat(String(k.querySelector(".rating-score")?.textContent || "").replace(",", ".")); return Number.isFinite(x) ? x : null; }).filter((x) => x != null);
+    if (!preise.length && !noten.length) return null;
+    return { preisMin: preise.length ? Math.min(...preise) : null, preisMax: preise.length ? Math.max(...preise) : null,
+      noteMin: noten.length ? Math.min(...noten) : null, noteMax: noten.length ? Math.max(...noten) : null, karten: karten.length };
+  },
   // Die Haeuser, die gerade sichtbar in der Trefferliste stehen (fuer die Durchgangsregel, 12.12.2026)
   listenIds() {
     const sichtbar = (el) => !!el.offsetParent && !el.hidden && el.getBoundingClientRect().height > 0;
@@ -1936,6 +1948,9 @@ const Werkzeuge = {
     // 5. Gesamtpreis
     const preis = document.querySelector(".bw-total");
     if (preis && !Zeiger.abbruch) { phase("Prüft den Preis"); await Zeiger.lies(preis, { dauer: 245, faktor: 0.6, hinweis: "Gesamtpreis" }); gesehen.push("Preis"); }
+    // Was auf der Seite stand, fuer die Inhaltszeile im Schritte-Block (17.12.2026, Gleichwertigkeit Beobachtung/Bericht)
+    const preisGesehen = preis ? (preis.querySelector("strong")?.textContent || "").trim() || null : null;
+    const preisMitFlug = preis ? /mit Flug/.test(preis.textContent || "") : false;
 
     // 6. Bewertungen
     const kf = typeof aspektKurzfassung === "function" ? aspektKurzfassung(item) : { bilanz: [], staerken: [], schwaechen: [] };
@@ -1964,7 +1979,7 @@ const Werkzeuge = {
       /* Ab 4 Haeusern ein Satz je Wunsch (14.12.2026, Tom: bei 4+ Haeusern "die Recherche 'n bisschen reduziert").
          Damit das nicht nur Lob wird, wechseln Lob und Kritik: je Wunsch abwechselnd, versetzt je Haus (fokus). */
       let g = await this.bewertungenGezielt(id, knapp
-        ? { aspekt: wuensche, anzahl: 1, plus: 1, minus: 1, wechselSatz: fokus, vorrat: item.reviewCount || 30 }
+        ? { aspekt: wuensche, anzahl: 2, plus: 1, minus: 1, vorrat: item.reviewCount || 30 }   // 17.12.2026 (Tom): auch bei 4+ Haeusern je Wunsch ein Lob und eine Kritik - sonst wirkt ein Haus durch die Satzauswahl besser (vorher abwechselnd je Haus, wechselSatz)
         : { aspekt: wuensche, anzahl: 2, plus: 1, minus: 1, vorrat: item.reviewCount || 30 });   // 2 statt 3 Saetze je Wunsch wie die Stichprobe (14.12.2026, Tom: Rundgang zu lang)
       // Steht zu keinem Wunsch etwas in den Bewertungen, liest er zur Staerke des Hauses - nie ein leerer Hausbesuch (Abnahme A6)
       const ersatz = kf.staerken?.find((x) => !wuensche.includes(x)) || bilanz.find((b) => !wuensche.includes(b.aspekt))?.aspekt;
@@ -1979,7 +1994,7 @@ const Werkzeuge = {
     if (typeof Kern !== "undefined" && Kern.lauf && stimmen.length) (Kern.lauf.gelesenZitate ||= {})[id] = stimmen;
 
     return { ok: true, text: `${item.name}: ${schritte.join(", ") || "angesehen"}.`,
-      daten: { id, name: item.name, schritte, gesehen, zimmer: null, durchgesehen: null, stimmen, bilanz } };
+      daten: { id, name: item.name, schritte, gesehen, zimmer: null, durchgesehen: null, stimmen, bilanz, preisGesehen, preisMitFlug } };
   },
 
   /* Kurz hineinschauen, ohne etwas anzufassen.

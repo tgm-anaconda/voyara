@@ -81,7 +81,9 @@ async (page) => {
       ],
       "A6 Hausbesuch nach festem Schema": [
         rundIds.length > 0 || "kein Rundgang",
-        alleZeilen(e).filter((x) => / geprüft: Bilder, (Lage|Größe), Ausstattung, .*Preis, \d Bewertung/.test(x)).length >= rundIds.length || "Schema fehlt: " + alleZeilen(e).filter((x) => / geprüft: /.test(x)).join(" / "),
+        // 17.12.2026: Die Schrittzeile nennt jetzt Inhalte (Preis, Bewertungen) statt der Stationen; das Schema steht im Protokoll (haus_schema)
+        ev(e, "haus_schema").filter((x) => { const g = (x.gesehen || []).join(", "); return /Bilder/.test(g) && /Lage|Größe/.test(g) && /Ausstattung/.test(g) && /Preis/.test(g) && /\d Bewertung/.test(g); }).length >= rundIds.length || "Schema fehlt: " + JSON.stringify(ev(e, "haus_schema").map((x) => x.gesehen)),
+        alleZeilen(e).filter((x) => /^Hausseite geprüft: /.test(x)).length >= rundIds.length || "keine Inhaltszeile je Haus",
       ],
       "A12 Stichprobe: zwischen zwei Häusern über die Trefferliste": [
         ev(e, "stichprobe_ueber_liste").length >= 2 * ev(e, "stichprobe_start").length || `nur ${ev(e, "stichprobe_ueber_liste").length} Wege über die Liste bei ${ev(e, "stichprobe_start").length} Stichproben`,

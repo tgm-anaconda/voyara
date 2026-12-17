@@ -310,16 +310,17 @@ async (page) => {
         // Zeitstempel ab der letzten Suche vor dem Rundgang - zum Messen der Zugdauer
         zeiten: (() => { const pr = Kern.lauf.protokoll || []; const i = pr.map((x) => x.ereignis).lastIndexOf("rundgang_start"); if (i < 0) return []; let j = i; while (j > 0 && pr[j].ereignis !== "zugdauer") j--; const t0 = pr[j]?.t || pr[i].t; return pr.slice(j + 1).filter((x) => ["phase", "rundgang_start", "rundgang_ueber_liste", "rundgang_fertig", "suche", "bewertungen_gelesen", "zugdauer", "haus_ueberflogen"].includes(x.ereignis)).slice(0, 40).map((x) => `${((x.t - t0) / 1000).toFixed(1)}s ${x.ereignis} ${x.text || x.naechstes || x.ms || ""}`); })(),
         dauer: (Kern.lauf.protokoll || []).filter((x) => x.ereignis === "zugdauer").map((x) => [x.ms, x.text]),
+        bloecke: (Kern.lauf.verlauf || []).filter((n) => n.rolle === "schritte").map((n) => (n.schritte || []).map((z) => z.text)),
         chat: (Kern.lauf.verlauf || []).filter((n) => n.rolle !== "schritte").map((n) => `${n.rolle === "user" ? "DU" : "AGENT"}: ${String(n.text || "")}`).join("\n") }));
       e.schritte = schritte;
       const verstoss = sz.ok(e).filter((x) => x !== true);
       if (/undefined|\bNaN\b|\[object/.test(e.chat)) verstoss.push("undefined im Chat");
       if (haengt) verstoss.push("haengt " + haengt); if (fehler.length) verstoss.push("Skriptfehler: " + fehler[0]);
-      aus[name] = { verstoss, werkzeugEnde: e.werkzeugEnde, vorlage: e.vorlage, zeiten: e.zeiten, seite: e.seiteFilter, nichtGesetzt: e.nichtGesetzt, chat: e.chat, auswahlen: e.auswahlen, umAnzahl: e.umAnzahl, schritte: schritte.map((s) => `${(s.ms / 1000).toFixed(1)}s ${s.du} -> ${String(s.neu || "").slice(0, 160)}  [${String(s.ereig || "").slice(0, 300)}]`), dauer: e.dauer };
+      aus[name] = { verstoss, werkzeugEnde: e.werkzeugEnde, vorlage: e.vorlage, zeiten: e.zeiten, seite: e.seiteFilter, nichtGesetzt: e.nichtGesetzt, chat: e.chat, auswahlen: e.auswahlen, umAnzahl: e.umAnzahl, schritte: schritte.map((s) => `${(s.ms / 1000).toFixed(1)}s ${s.du} -> ${String(s.neu || "").slice(0, 160)}  [${String(s.ereig || "").slice(0, 300)}]`), dauer: e.dauer, bloecke: e.bloecke };
     } catch (e) { aus[name] = { verstoss: ["Abbruch " + e.message.slice(0, 160)] }; }
     await ctx.close();
   };
   await Promise.all(namen.map(einer));
   const schlecht = namen.filter((n) => aus[n].verstoss.length);
-  return JSON.stringify({ arm: ARM, gesamt: namen.length, gut: namen.length - schlecht.length, schlecht: schlecht.map((n) => ({ n, ...aus[n] })), alle: Object.fromEntries(namen.map((n) => [n, aus[n].schritte])), diag: Object.fromEntries(namen.map((n) => [n, { seite: aus[n].seite, nichtGesetzt: aus[n].nichtGesetzt, zeiten: aus[n].zeiten }])) }, null, 1);
+  return JSON.stringify({ arm: ARM, gesamt: namen.length, gut: namen.length - schlecht.length, schlecht: schlecht.map((n) => ({ n, ...aus[n] })), alle: Object.fromEntries(namen.map((n) => [n, aus[n].schritte])), diag: Object.fromEntries(namen.map((n) => [n, { seite: aus[n].seite, nichtGesetzt: aus[n].nichtGesetzt, zeiten: aus[n].zeiten, bloecke: aus[n].bloecke }])) }, null, 1);
 }
