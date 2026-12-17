@@ -123,7 +123,7 @@ const Werkzeugkasten = {
              Person ein, und die offene Frage kommt im naechsten Zug
              wieder - nicht angehaengt an dieselbe Nachricht. */
           nachricht_art: { type: "string", enum: ["antwort", "anweisung", "frage", "einwand", "unklar", "sonstiges"],
-            description: "Was die letzte Nachricht der Person war. antwort = sie beantwortet die gestellte Frage (auch teilweise oder mit Zusatz). anweisung = sie sagt dir, was du tun sollst ('nimm das erste', 'buch das', 'zeig mir die Auswahl nochmal'). frage = sie will etwas von dir wissen. einwand = sie widerspricht, korrigiert oder lehnt etwas ab. unklar = sie versteht die Frage nicht oder fragt zurueck, was gemeint ist. sonstiges = passt in keines der Felder. Immer angeben." },
+            description: "Was die letzte Nachricht der Person war. antwort = sie beantwortet die gestellte Frage (auch teilweise oder mit Zusatz). anweisung = sie sagt dir, was du tun sollst ('nimm das erste', 'buch das', 'zeig mir die Auswahl nochmal'). frage = sie will etwas von dir wissen - auch ohne Fragezeichen oder als indirekte Frage ('mich interessiert, ob ...', 'ich wuesste gern ...', 'kann man ...'); eine solche Nachricht ist keine antwort, auch wenn eine Frage offen ist. einwand = sie widerspricht, korrigiert oder lehnt etwas ab. unklar = sie versteht die Frage nicht oder fragt zurueck, was gemeint ist. sonstiges = passt in keines der Felder. Immer angeben." },
           /* Die zweite Haelfte der Bruecke (06.11.2026).
              ----------------------------------------------------------
              `nachricht_art` sagt, WAS die Nachricht war. Dieses Feld
@@ -3991,6 +3991,11 @@ const Werkzeugkasten = {
   },
 
   // "ich will wissen ...", "was ist, wenn ...", "erklaer mir ..." - Fragen ohne Fragezeichen (28.11.2026)
+  /* Hinweise auf eine Frage ohne Fragezeichen (17.12.2026). Entscheiden
+     NICHT: Sie loesen nur die zweite Lesung des Modells aus (thema "art"),
+     wenn die erste Lesung "antwort" sagt. Falsche Treffer kosten nur eine
+     kurze Lesung. */
+  FRAGE_HINWEIS: /^(?:(?:also|und|hallo|hi|hey|ok|okay)[,!.]?\s+)?(?:mich interessiert|ich (?:w(?:ü|ue)sste gern|frage mich|hab(?:e)? (?:eine|noch eine) frage)|wei(?:ß|ss)t du|kannst du mir sagen|k(?:ö|oe)nnt ihr mir sagen|(?:kann|darf|muss) man|gibt es|habt ihr|bietet ihr|fliegt ihr|fliegen eure|ist es|sind die|geht das|klappt das)(?![a-zäöüß])/i,
   FRAGE_OHNE_ZEICHEN: /\b(will|m(ö|oe)chte|w(ü|ue)rde)\s+(ich\s+)?(gern(e)?\s+)?(mal\s+)?wissen\b|\bwas\s+(ist|passiert|mache ich|machen wir|gilt)\s+(denn\s+|eigentlich\s+)?(bei euch\s+|hier\s+)?,?\s*(wenn|falls|bei)\b|^\s*(sag|erkl(ä|ae)r|erz(ä|ae)hl)\s+(mir\s+)?(mal|bitte|doch)?\b|\bwie\s+(l(ä|ae)uft|funktioniert)\b|\b(frage|interessiert)\s+mich\b/i,
 
   // Der Kern liest richtig, aber die BEDEUTUNG ist eine Annahme - dann entscheidet er nicht
@@ -7822,6 +7827,29 @@ const Werkzeugkasten = {
       // Hat das MODELL die Art angegeben? (G13, 09.12.2026: dann zaehlt sein
       // FAQ-Urteil, und die Stichwortsuche zwingt nicht mehr ins FAQ)
       kern.lauf.artVomModell = ["antwort", "anweisung", "frage", "einwand", "unklar", "sonstiges"].includes(a.nachricht_art) ? a.nachricht_art : null;
+      /* Zweite Lesung bei Verdacht auf eine Frage (17.12.2026, Tom im Bericht-Arm:
+         "mich interessiert ob man ueber feiertage fliegen kann" -> als Antwort
+         eingeordnet, kein FAQ, dafuer "nicht sicher verstanden"). Sagt die erste
+         Lesung "antwort" und es kam nichts Neues an, ABER die Nachricht klingt
+         nach einer Frage (Hinweisliste oder FAQ-Stichwort), liest das Modell ein
+         zweites Mal nur diese eine Frage. Es entscheidet; der Hinweis nicht. */
+      if (kern.lauf.artVomModell === "antwort" && !geaendert.length && rohArt.trim().split(/\s+/).length >= 3
+        && typeof Modell !== "undefined" && Modell.nachlesen && !(typeof Zeiger !== "undefined" && Zeiger.abbruch)) {
+        let faqTreffer = false;
+        try { faqTreffer = typeof faqSuchen === "function" && faqSuchen(rohArt, 1).length > 0; } catch { faqTreffer = false; }
+        const hinweis = Werkzeugkasten.FRAGE_HINWEIS.test(rohArt.trim()) || Werkzeugkasten.FRAGE_OHNE_ZEICHEN.test(rohArt) || faqTreffer;
+        if (hinweis) {
+          const frageDavor = String([...(kern.lauf.gespraech || [])].reverse().find((n) => n.role === "assistant" && n.content)?.content || "");
+          let g = null;
+          try { g = await Promise.race([Modell.nachlesen({ thema: "art", frage: frageDavor, antwort: rohArt, davor: [], stand: "" }), new Promise((f) => setTimeout(() => f(null), 6000))]); } catch { g = null; }
+          const art = g && ["frage", "antwort", "unklar"].includes(g.art) ? g.art : null;
+          kern.notieren("art_nachgelesen", { erste: "antwort", zweite: art, faqTreffer });
+          if (art === "frage") {
+            kern.lauf.nachrichtArt = "frage";
+            if (["ja", "teilweise"].includes(a.frage_beantwortet)) a.frage_beantwortet = "nein";
+          }
+        }
+      }
       kern.lauf.faqEintrag = null;
       if (a.faq_eintrag && Werkzeugkasten.faqListe().some((e) => e.id === a.faq_eintrag)) {
         kern.lauf.faqEintrag = { id: a.faq_eintrag, zug: kern.lauf.zugSeit };
@@ -14912,7 +14940,7 @@ const Werkzeugkasten = {
        Auf "5 vergleichen" - die Antwort auf "wie viele?" - erzwang das Wort
        "vergleich" den Vergleich. Ob eine Nachricht eine Frage ist, beurteilt
        das Modell (nachricht_art), nicht ein Wortmuster. */
-    const alsFrage = lauf.nachrichtArt === "frage" || this.istFrageForm(letzteFrageText);
+    const alsFrage = lauf.nachrichtArt === "frage" || /\?\s*$/.test(letzteFrageText);
     if (!andereFrageOffen && alsFrage && ((lauf.letzteVorlage || []).length > 1 || this.hausNamenIm(letzteFrageText).length) && this.VERGLEICH_FRAGE.test(letzteFrageText) && lauf.nachgesehen?.zug !== (lauf.zugSeit || 0)
       && !/region|monat|termin|flug|airline|verbindung|mietwagen|klasse|economy|business|koffer|zimmer/i.test(letzteFrageText)) return "haus_details";
     {
@@ -14979,7 +15007,7 @@ const Werkzeugkasten = {
       const nutzer = (lauf.gespraech || []).filter((n) => n.role === "user");
       const schluessel = nutzer.length;
       const letzte = String(nutzer[nutzer.length - 1]?.content || "").trim();
-      if (schluessel && lauf.faqErzwungenFuer !== schluessel && this.istFrageForm(letzte)   // auch indirekte Fragen (17.12.2026)
+      if (schluessel && lauf.faqErzwungenFuer !== schluessel && /\?\s*$/.test(letzte)
         && letzte.split(/\s+/).length >= 4) {
         let treffer = [];
         try { treffer = faqSuchen(letzte, 1); } catch { treffer = []; }
@@ -16803,18 +16831,6 @@ const Werkzeugkasten = {
     for (const id of n) if (!a.has(id)) anders++;
     for (const id of a) if (!n.has(id)) anders++;
     return a.size ? anders / a.size : (n.size ? 1 : 0);
-  },
-
-  /* Ist die Nachricht der Form nach eine Frage? (17.12.2026, Tom im Bericht-Arm:
-     "mich interessiert ob man ueber feiertage fliegen kann" - kein Fragezeichen,
-     das Modell ordnete es als Antwort ein, der Kern haengte "nicht sicher
-     verstanden" an statt im FAQ nachzuschlagen.) Fragezeichen am Ende ODER eine
-     indirekte Frage am Satzanfang. Nur fuer die Sicherheitsnetze, die bisher
-     allein am "?" hingen. */
-  FRAGE_INDIREKT: /^(?:(?:also|und|hallo|hi|hey|ok|okay)[,!.]?\s+)?(?:mich interessiert|ich (?:w(?:ü|ue)sste gern|w(?:ü|ue)rde gern(?:e)? wissen|m(?:ö|oe)chte (?:gern(?:e)? )?wissen|will wissen|frage mich|hab(?:e)? eine frage)|wei(?:ß|ss)t du|kannst du mir sagen|k(?:ö|oe)nnt ihr mir sagen|sag mal|erz(?:ä|ae)hl mal)(?![a-zäöüß])/i,
-  istFrageForm(text) {
-    const t = String(text || "").trim();
-    return /\?\s*$/.test(t) || this.FRAGE_INDIREKT.test(t);
   },
 
   /* Hat sich seit der letzten Zahl nur ein Bewertungs-Wunsch geaendert

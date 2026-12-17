@@ -242,6 +242,14 @@ const NACHLESEN = {
     json: '{"wahl": Nummer der Moeglichkeit oder 0}',
     regeln: ["Waehle eine Nummer nur, wenn die Antwort diese Moeglichkeit eindeutig meint - auch in eigenen Worten, umgangssprachlich oder mit Tippfehlern.", "Ein einfaches Ja auf eine Frage nach genau einer Moeglichkeit meint diese Moeglichkeit.", "0: keine der Moeglichkeiten, etwas anderes, eine Gegenfrage oder unklar."],
     unklar: "" },
+  /* Frage oder Antwort? (17.12.2026, Tom: "mich interessiert ob man ueber
+     feiertage fliegen kann" wurde als Antwort eingeordnet). Zweite Lesung,
+     wenn die erste "antwort" sagt, aber ein Hinweis auf eine Frage vorliegt.
+     Entscheidet allein das Modell; der Hinweis loest nur die Lesung aus. */
+  art: { frage: "Will die Person mit ihrer letzten Nachricht etwas vom Assistenten wissen, oder beantwortet sie seine Frage?",
+    json: '{"art": "frage" oder "antwort" oder "unklar"}',
+    regeln: ["frage: sie will etwas wissen - auch ohne Fragezeichen oder als indirekte Frage (zum Beispiel mich interessiert, ob ...; ich wuesste gern ...; kann man ...).", "antwort: sie beantwortet die Frage des Assistenten, auch wenn sie dabei etwas dazusagt.", "unklar: nicht zu entscheiden."],
+    unklar: "" },
   /* Wohnort als Lage (09.12.2026, G11). Bens sechster Lauf: Das Modell
      schickte "hoffenheim" ohne Koordinaten, der Kern konnte nicht rechnen,
      und der Agent riet Frankfurt. Den Flughafen waehlt hier niemand - nur

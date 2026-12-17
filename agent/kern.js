@@ -3182,7 +3182,7 @@ const Kern = {
           const fragtZurueck = this.lauf.nachrichtArt === "frage"
             || this.lauf.nachrichtArt === "unklar"
             || istFortsetzung
-            || Werkzeugkasten.istFrageForm(letzteNachricht);   // auch "mich interessiert, ob ..." (17.12.2026)
+            || /\?\s*$/.test(String(letzteNachricht || "").trim());
           if (!freierZug && !tippGestellt && offen && fpJetzt.satz && !fragtZurueck
             && this.lauf.nachrichtArt === "antwort") {
             const unsicher = Werkzeugkasten.unsicherRueckfrage(offen, this.lauf, letzteNachricht, text);

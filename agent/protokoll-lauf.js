@@ -23,7 +23,7 @@ async (page) => {
   const BEN_0412 = [
     { du: "hi wie gehts?", roh: true, stand: { nachricht_art: "frage", frage_beantwortet: "keine_frage_offen" }, text: "Mir geht es gut, danke. Wann möchtest du denn ungefähr verreisen?" },
     // Tom 17.12.2026 (Bericht-Arm): indirekte Frage ohne "?", das Modell stufte sie als Antwort ein
-    { du: "mich interessiert ob man über feiertage fliegen kann", roh: true, stand: { nachricht_art: "antwort" }, merke: "feiertage_indirekt" },
+    { du: "mich interessiert ob man über feiertage fliegen kann", roh: true, stand: { nachricht_art: "antwort" }, art: { art: "frage" }, merke: "feiertage_indirekt" },
     { du: "ich habe einen zu großen Sehnerv", roh: true, stand: {} },
     { du: "was ist eigentlich wenn mein flug ausfällt?", roh: true, stand: { faq_eintrag: "f-flug-verspaetung", nachricht_art: "frage" },
       werkzeuge: { faq_nachschlagen: { frage: "was ist eigentlich wenn mein flug ausfällt?", eintrag: "f-flug-verspaetung" } },
@@ -136,6 +136,7 @@ async (page) => {
   const BEN_PRUEF = (e) => [
     /faq_treffer/.test(String(nachMerke(e, "feiertage_indirekt").ereig || "")) || "indirekte Feiertagsfrage nicht im FAQ nachgeschlagen: " + String(nachMerke(e, "feiertage_indirekt").ereig || "").slice(0, 160),
     !/nicht sicher verstanden/.test(agentNach(e, "feiertage_indirekt")) || "entschuldigt sich bei einer indirekten Frage",
+    /art_nachgelesen/.test(String(nachMerke(e, "feiertage_indirekt").ereig || "")) || "keine zweite Lesung bei Verdacht auf eine Frage",
     nachMerke(e, "sommer").monat == null || "Sommer wurde Monat " + nachMerke(e, "sommer").monat,
     /monat|juni|juli|august/i.test(agentNach(e, "sommer")) || "fragt nach Sommer nicht nach dem Monat",
     !/Juli merke/i.test(e.chat) || "Juli gemerkt",
@@ -226,7 +227,7 @@ async (page) => {
         return { text, chips: [], tool_calls: [], verbrauch: null, dauer: null };
       },
       // Auswahl-Lesung (08.12.2026): das Modell liest wie der Kern; die echte Lesung misst auswahl-satztest.cjs
-      async nachlesen(k) { const s = S.find((x) => x.du === k.antwort); if (k?.thema === "auswahl") return s?.auswahl !== undefined ? s.auswahl : (k.gegenprobe ? { wahl: k.gegenprobe } : null); return (localStorage.getItem("__drehbuchZweit") && s?.zweit) || null; },
+      async nachlesen(k) { const s = S.find((x) => x.du === k.antwort); if (k?.thema === "art") return s?.art || null; if (k?.thema === "auswahl") return s?.auswahl !== undefined ? s.auswahl : (k.gegenprobe ? { wahl: k.gegenprobe } : null); return (localStorage.getItem("__drehbuchZweit") && s?.zweit) || null; },
       async text() { return { text: "", chips: [], verbrauch: null }; },
     };
   };
