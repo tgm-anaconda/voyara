@@ -247,6 +247,18 @@ const Zeiger = {
   // Illusion. Also erst scrollen, warten bis es steht, dann anfahren.
   async insBlickfeld(el) {
     if (this.imBlick(el)) return;
+    /* Beim Durchscrollen einer Liste nie zurueck nach oben (17.12.2026, Tom:
+       "zurueck scrollen soll er nicht, sowohl bei den Haeusern als auch bei
+       den Bewertungen"). Steht die Haltekarte schon etwas zu weit oben, liest
+       er sie dort, wo sie ist - solange sie noch sichtbar ist. */
+    if (this.nurAbwaerts) {
+      const k0 = el.getBoundingClientRect();
+      const h0 = window.innerHeight || 800;
+      if ((k0.top + Math.min(k0.height, h0) / 2) - h0 / 2 < 0 && k0.bottom > 60) {
+        try { if (typeof Kern !== "undefined") Kern.notieren?.("nicht_zurueckgescrollt", { oben: Math.round(k0.top) }); } catch { /* egal */ }
+        return;
+      }
+    }
     el.scrollIntoView({ behavior: "smooth", block: "center" });
     /* Warten, bis das ELEMENT steht, nicht nur das Fenster (21.11.2026).
        Gemessen in der Trefferliste bei 1500 x 1130: Der Zielpunkt fuer

@@ -1099,7 +1099,8 @@ const Werkzeuge = {
     const halten = async (el, nr) => {
       blur.setze(0, true);
       imHalt = true;
-      try { if (beiHalt) await beiHalt(el, nr); await zurRuhe(); } finally { imHalt = false; }
+      Zeiger.nurAbwaerts = true;   // beim Halt nie zurueckscrollen (17.12.2026)
+      try { if (beiHalt) await beiHalt(el, nr); await zurRuhe(); } finally { imHalt = false; Zeiger.nurAbwaerts = false; }
     };
     try {
     imHalt = true;
