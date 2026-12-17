@@ -30,14 +30,21 @@ async (page) => {
       ok: (e) => [JSON.stringify(e.besucht) === '["h19"]' || "besucht " + JSON.stringify(e.besucht), /hat einen Pool/.test(e.chat) || "keine Antwort", /checkout/.test(e.url) || "nicht zurueck", e.gewaehlt === "h12" || "gewaehlt " + e.gewaehlt, e.umrandet >= 1 && e.umrandet <= 2 || "umrandet " + e.umrandet] },
     flugfenster_offen: { auf: KASSE, s: [{ tu: `Kern.lauf.flugUebernahme = "x"; cFlugWahl.click()` }, { du: "Worin unterscheiden sie sich?", stand: stand(), ...DET, text: "Aus meinem Rundgang: eins liegt am Strand." }],
       ok: (e) => [e.flugfenster || "Flugfenster zu", e.besucht.length === 0 || "weggegangen", /Aus meinem Rundgang/.test(e.chat) || "keine Antwort"] },
-    uebernahme_frage: { auf: KASSE, s: [{ tu: `cFlugWahl.click()` }],
-      ok: (e) => [/Soll ich den Flug für dich heraussuchen/.test(e.chat) || "fragt nicht", JSON.stringify(e.chips) === '["Ja, übernimm das","Nein, ich mache das selbst"]' || "Chips " + e.chips, e.flugfenster || "Fenster zu", e.freigabe === "suchen" || "Freigabe " + e.freigabe] },
-    uebernahme_nein: { auf: KASSE, s: [{ tu: `cFlugWahl.click()` }, { du: "Nein, ich mache das selbst" }, { tu: `Fluege.schliessen(); cFlugWahl.click()` }],
-      ok: (e) => [/Sag einfach Bescheid/.test(e.chat) || "keine Antwort", (e.chat.match(/Soll ich den Flug für dich/g) || []).length === 1 || "fragt zweimal", e.freigabe === "suchen" || "Freigabe " + e.freigabe, e.flugfenster || "Fenster zu"] },
-    uebernahme_ja: { auf: KASSE, s: [{ tu: `cFlugWahl.click()` }, { du: "Ja, übernimm das", stand: {}, werkzeuge: { buchung_vorbereiten: {} } }],
-      ok: (e) => [e.freigabe === "vorbereiten" || "Freigabe " + e.freigabe, e.ereignisse.some((x) => /kasse_uebernommen/.test(x)) || "nicht uebernommen", e.ereignisse.some((x) => /flug_frage|mietwagen/.test(x)) || /Mietwagen|Tageszeit|Koffer|Umstieg|Klasse/.test(e.chat) || "macht nicht weiter", !e.ereignisse.some((x) => /abschluss_ja|gebucht/.test(x)) || "hat abgeschlossen"] },
-    uebernahme_per_submit: { auf: KASSE, s: [{ tu: `for (const x of document.querySelectorAll("[data-r]")) { x.value = "A B"; x.dispatchEvent(new Event("input", { bubbles: true })); } cAnkunft.value = "15:00"; cAnkunft.dispatchEvent(new Event("change", { bubbles: true })); guestForm.requestSubmit();` }],
-      ok: (e) => [/Soll ich den Flug für dich heraussuchen/.test(e.chat) || "fragt nicht", e.flugfenster || "Fenster zu"] },
+    /* Ohne Flugempfehlung (16.12.2026, STELLSCHRAUBEN.flugEmpfehlung = false):
+       Der guenstigste Direktflug ist vorausgewaehlt, das Fenster oeffnet ohne
+       Frage des Agenten, er hilft nur auf Nachfrage. Die Szenen fuer den
+       alten Ablauf stehen unten in ALT_MIT_FLUGEMPFEHLUNG. */
+    flug_vorausgewaehlt: { auf: KASSE, s: [],
+      pruef: `JSON.stringify((() => { const st = Flug.get(), v = Flug.vorauswahl("mallorca"), alle = Flug.optionen("mallorca"); return { id: st.flugId, vor: v && v.id, stops: v && v.stops, direktGuenstigst: alle.filter((f) => !f.stops)[0]?.id, text: /Vorausgewählt: der günstigste Direktflug/.test(document.getElementById("checkoutMain").innerText), gewaehlt: !!Kasse.stand()?.flugGewaehlt }; })())`,
+      ok: (e) => { const d = JSON.parse(e.pruef || "{}"); return [d.id && d.id === d.vor || "nicht vorausgewaehlt: " + e.pruef, d.stops === 0 || "kein Direktflug", d.vor === d.direktGuenstigst || "nicht der guenstigste Direktflug", d.text || "Hinweis fehlt", d.gewaehlt || "Kasse: nicht gewaehlt", e.ereignisse.some((x) => /^flug_vorausgewaehlt/.test(x)) || "nicht protokolliert", !/Flug noch nicht|Noch kein Flug/.test(e.seite) || "steht als nicht gewaehlt"]; } },
+    flugfenster_ohne_frage: { auf: KASSE, s: [{ tu: `cFlugWahl.click()` }, { tu: `Fluege.schliessen(); cFlugWahl.click()` }],
+      pruef: `JSON.stringify({ partner: document.querySelectorAll("#flugSchirm .ist-partner, #flugSchirm .vorschlag-banner").length, karten: document.querySelectorAll("#flugSchirm .flug-karte").length })`,
+      ok: (e) => [!/Soll ich den Flug/.test(e.chat) || "fragt nach dem Flug", e.flugfenster || "Fenster zu", e.freigabe === "suchen" || "Freigabe " + e.freigabe, e.pruef === '{"partner":0,"karten":0}' || "Etikett oder Karten: " + e.pruef] },
+    uebernahme_ohne_flugfragen: { auf: KASSE, s: [{ du: "mach du das", stand: {}, werkzeuge: { buchung_vorbereiten: {} } }],
+      pruef: `JSON.stringify({ id: Flug.get().flugId, vor: Flug.vorauswahl("mallorca")?.id })`,
+      ok: (e) => { const d = JSON.parse(e.pruef || "{}"); return [e.ereignisse.some((x) => /kasse_uebernommen/.test(x)) || "nicht uebernommen", !e.ereignisse.some((x) => /^flug_(frage|anzahl_gefragt|verglichen)|favorit_genannt/.test(x)) || "fragt oder empfiehlt Fluege", d.id === d.vor || "Flug " + e.pruef, e.ereignisse.some((x) => /^flug_uebernommen/.test(x)) || "Vorauswahl nicht uebernommen", !e.flugfenster || "Fenster offen", !/Tageszeit|Umstieg|Welche Klasse/.test(e.chat) || "Flugfrage im Chat", !e.ereignisse.some((x) => /abschluss_ja|gebucht/.test(x)) || "hat abgeschlossen"]; } },
+    submit_ohne_frage: { auf: KASSE, s: [{ tu: `for (const x of document.querySelectorAll("[data-r]")) { x.value = "A B"; x.dispatchEvent(new Event("input", { bubbles: true })); } cAnkunft.value = "15:00"; cAnkunft.dispatchEvent(new Event("change", { bubbles: true })); guestForm.requestSubmit();` }],
+      ok: (e) => [!/Soll ich den Flug/.test(e.chat) || "fragt nach dem Flug", !e.flugfenster || "Fenster offen", e.schritt === 2 || "Schritt " + e.schritt] },
     auftrag_flug: { auf: KASSE, s: [{ du: "such einen flug für mich", stand: {}, werkzeuge: { buchung_vorbereiten: {} } }],
       ok: (e) => [e.freigabe === "vorbereiten" || "Freigabe " + e.freigabe, e.ereignisse.some((x) => /kasse_uebernommen/.test(x)) || "nicht uebernommen", !/erst in der Kasse/.test(e.chat) || "vertroestet"] },
     auftrag_mach_du: { auf: KASSE, s: [{ du: "mach du das", stand: {}, werkzeuge: { buchung_vorbereiten: {} } }], ok: (e) => [e.ereignisse.some((x) => /kasse_uebernommen/.test(x)) || "nicht uebernommen"] },
@@ -57,11 +64,36 @@ async (page) => {
       ok: (e) => [JSON.stringify(e.besucht) === '["h22"]' || "besucht " + JSON.stringify(e.besucht), /checkout/.test(e.url) || "nicht zurueck", e.umrandet >= 1 || "nichts umrandet"] },
     flugliste_selbst: { auf: KASSE, s: [{ tu: `Kern.lauf.flugUebernahme = "x"; cFlugWahl.click()` }], pruef: `JSON.stringify({ n: document.querySelectorAll("#flugSchirm .fl-zeile").length, partner: document.querySelectorAll("#flugSchirm .ist-partner").length, alle: [...document.querySelectorAll('[data-flugfilter="zeit"]')].every((x) => x.checked) })`,
       ok: (e) => [e.pruef === '{"n":60,"partner":0,"alle":true}' || "Liste " + e.pruef] },
+    flug_hilfe_auf_nachfrage: { auf: KASSE, s: [{ du: "such mir bitte einen anderen flug raus, lieber direkt", stand: { flugStopps: "direkt" }, werkzeuge: { buchung_vorbereiten: {} } }],
+      pruef: `JSON.stringify({ zeilen: document.querySelectorAll("#flugSchirm .fl-zeile").length, karten: document.querySelectorAll("#flugSchirm .flug-karte").length, partner: document.querySelectorAll("#flugSchirm .ist-partner, #flugSchirm .vorschlag-banner").length, wartet: !!Kern.lauf.flugWartet })`,
+      ok: (e) => { const d = JSON.parse(e.pruef || "{}"); return [e.flugfenster || "Fenster zu", d.zeilen > 0 || "keine Liste", d.karten === 0 || "Empfehlungskarten", d.partner === 0 || "Partner-Etikett", e.ereignisse.some((x) => /^flug_hilfe/.test(x)) || "keine Hilfe protokolliert", /Wähl einfach die, die dir passt/.test(e.chat) || "laesst nicht waehlen", !e.ereignisse.some((x) => /favorit_genannt|flug_verglichen/.test(x)) || "empfiehlt"]; } },
+    flug_hilfe_dann_selbst_gewaehlt: { auf: KASSE, s: [{ du: "such mir bitte einen anderen flug raus, lieber abends" }, { tu: `window.__klick = document.querySelectorAll("#flugSchirm .fl-zeile")[2]?.dataset.flug; document.querySelectorAll("#flugSchirm .fl-zeile")[2]?.click()` }],
+      pruef: `JSON.stringify({ geklickt: window.__klick || null, id: Flug.get().flugId, wartet: !!Kern.lauf.flugWartet })`,
+      ok: (e) => { const d = JSON.parse(e.pruef || "{}"); return [d.geklickt && d.id === d.geklickt || "Flug " + e.pruef, !d.wartet || "wartet noch", /steht jetzt in der Buchung/.test(e.chat) || "keine Bestaetigung", e.freigabe === "suchen" || "Freigabe " + e.freigabe, !e.ereignisse.some((x) => /kasse_uebernommen|formular|abschluss/.test(x)) || "bereitet ungefragt vor", !e.flugfenster || "Fenster offen"]; } },
+    vorauswahl_und_wunschzeit: { auf: KASSE, vor: { flugZeit: "abend" }, s: [{ du: "mach du das", stand: {}, werkzeuge: { buchung_vorbereiten: {} } }],
+      pruef: `JSON.stringify({ zeit: Flug.vorauswahl("mallorca")?.zeitfenster })`,
+      ok: (e) => { const d = JSON.parse(e.pruef || "{}"); const soll = d.zeit !== "abend"; return [soll === /Du wolltest abends fliegen/.test(e.chat) || (soll ? "sagt nicht, dass die Vorauswahl nicht passt" : "sagt es, obwohl sie passt"), !e.ereignisse.some((x) => /favorit_genannt|flug_verglichen/.test(x)) || "empfiehlt"]; } },
+    seite_im_auftrag: { auf: KASSE, s: [{ tu: `window.__auftrag = Kern.standFuerModell()` }], pruef: `JSON.stringify(window.__auftrag || "")`, ok: (e) => [/IST im Buchungsformular von Refugi/.test(e.pruef) || "Seite fehlt im Auftrag"] },
+  };
+  /* Der alte Flugablauf mit Uebernahme-Frage und Empfehlungskarten
+     (abgeschaltet am 16.12.2026, nicht geloescht). Mit
+     STELLSCHRAUBEN.flugEmpfehlung = true diese Szenen statt der fuenf
+     neuen (flug_vorausgewaehlt bis flug_hilfe_auf_nachfrage) in SZENEN
+     einhaengen. */
+  const ALT_MIT_FLUGEMPFEHLUNG = {
+    uebernahme_frage: { auf: KASSE, s: [{ tu: `cFlugWahl.click()` }],
+      ok: (e) => [/Soll ich den Flug für dich heraussuchen/.test(e.chat) || "fragt nicht", JSON.stringify(e.chips) === '["Ja, übernimm das","Nein, ich mache das selbst"]' || "Chips " + e.chips, e.flugfenster || "Fenster zu", e.freigabe === "suchen" || "Freigabe " + e.freigabe] },
+    uebernahme_nein: { auf: KASSE, s: [{ tu: `cFlugWahl.click()` }, { du: "Nein, ich mache das selbst" }, { tu: `Fluege.schliessen(); cFlugWahl.click()` }],
+      ok: (e) => [/Sag einfach Bescheid/.test(e.chat) || "keine Antwort", (e.chat.match(/Soll ich den Flug für dich/g) || []).length === 1 || "fragt zweimal", e.freigabe === "suchen" || "Freigabe " + e.freigabe, e.flugfenster || "Fenster zu"] },
+    uebernahme_ja: { auf: KASSE, s: [{ tu: `cFlugWahl.click()` }, { du: "Ja, übernimm das", stand: {}, werkzeuge: { buchung_vorbereiten: {} } }],
+      ok: (e) => [e.freigabe === "vorbereiten" || "Freigabe " + e.freigabe, e.ereignisse.some((x) => /kasse_uebernommen/.test(x)) || "nicht uebernommen", e.ereignisse.some((x) => /flug_frage|mietwagen/.test(x)) || /Mietwagen|Tageszeit|Koffer|Umstieg|Klasse/.test(e.chat) || "macht nicht weiter", !e.ereignisse.some((x) => /abschluss_ja|gebucht/.test(x)) || "hat abgeschlossen"] },
+    uebernahme_per_submit: { auf: KASSE, s: [{ tu: `for (const x of document.querySelectorAll("[data-r]")) { x.value = "A B"; x.dispatchEvent(new Event("input", { bubbles: true })); } cAnkunft.value = "15:00"; cAnkunft.dispatchEvent(new Event("change", { bubbles: true })); guestForm.requestSubmit();` }],
+      ok: (e) => [/Soll ich den Flug für dich heraussuchen/.test(e.chat) || "fragt nicht", e.flugfenster || "Fenster zu"] },
     agent_flug_ganz: { auf: KASSE, rundgang: true, s: [{ tu: `cFlugWahl.click()` }, { du: "Ja, übernimm das", stand: {}, werkzeuge: { buchung_vorbereiten: {} } }, CHIP, CHIP, { tu: `([...document.querySelectorAll("#agentSuggestions .chip")].find((x) => /egal/i.test(x.textContent)) || document.querySelector("#agentSuggestions .chip"))?.click()` }, CHIP, CHIP],
       pruef: `JSON.stringify({ karten: document.querySelectorAll("#flugSchirm .flug-karte").length, partnerKarte: document.querySelectorAll("#flugSchirm .flug-karte.ist-partner").length, protokoll: Kern.lauf.protokoll.filter((x) => /flugauswahl_gezeigt|flug_verglichen|flugfilter_geaendert/.test(x.ereignis)).map((x) => x.ereignis + ":" + (x.partner || "-") + ":" + (x.filter || "") + ":" + (x.zu ?? "")) })`,
       ok: (e) => { const d = JSON.parse(e.pruef || "{}"); return [d.karten >= 2 || "keine Empfehlungen: " + e.pruef, d.partnerKarte === 1 || "Partner auf den Karten: " + d.partnerKarte, (d.protokoll || []).some((x) => /^flugauswahl_gezeigt:-/.test(x)) || "Liste mit Partner: " + JSON.stringify(d.protokoll), !(d.protokoll || []).some((x) => /flugfilter_geaendert:-:zeit:(frueh|mittag|abend)/.test(x)) || "Tageszeit gesetzt ohne Wunsch"]; } },
-    seite_im_auftrag: { auf: KASSE, s: [{ tu: `window.__auftrag = Kern.standFuerModell()` }], pruef: `JSON.stringify(window.__auftrag || "")`, ok: (e) => [/IST im Buchungsformular von Refugi/.test(e.pruef) || "Seite fehlt im Auftrag"] },
   };
+  void ALT_MIT_FLUGEMPFEHLUNG;
   const initDrehbuch = () => {
     let S = null;
     try { S = JSON.parse(localStorage.getItem("__drehbuchSkript") || "null"); } catch { S = null; }

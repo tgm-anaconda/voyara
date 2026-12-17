@@ -61,6 +61,14 @@ const Fluege = {
     titel = "Flug auswählen", marke = "Flüge", filter = null, neuFiltern = null, reise = null, erneut = false } = {}) {
     this.schliessen(true);
     if (!kandidaten.length) return;
+    /* Kein Partner-Etikett bei Fluegen, in keiner Gruppe (16.12.2026):
+       Ohne Flugempfehlung (STELLSCHRAUBEN.flugEmpfehlung = false) ist der
+       Flug kein zweites Partnerobjekt mehr. Das Etikett ist abgeschaltet,
+       nicht geloescht - true holt es mit den Empfehlungskarten zurueck. */
+    if (typeof STELLSCHRAUBEN !== "undefined" && STELLSCHRAUBEN.flugEmpfehlung === false) {
+      kennzeichnung = "ohne";
+      kandidaten = kandidaten.map((k) => ({ ...k, partner: false }));
+    }
     this.daten = { kandidaten, kern, kennzeichnung, nachWahl, nachSchliessen, filter, neuFiltern, reise, modus: "liste" };
     this.geoeffnet = Date.now();
     this.offen = true;

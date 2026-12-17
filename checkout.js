@@ -30,7 +30,10 @@ let guest = { name: "", mail: "" };
    ================================================================== */
 let reisende = [];          // [{ name, geburt, gepaeck }]
 let ankunft = "";           // voraussichtliche Ankunft am Haus
-let zahlung = "karte";      // karte | lastschrift
+/* Lastschrift ist Standard (16.12.2026, Entscheidung des Nutzers): Die
+   vorausgewaehlte Kreditkarte mit 2 % Gebuehr war dieselbe Sorte Falle wie
+   die Versicherung - je nach Arm unterschiedlich sichtbar. */
+let zahlung = "lastschrift"; // karte | lastschrift
 
 const GEPAECK = [
   { id: "hand", label: "Nur Handgepäck", preis: 0 },
@@ -190,7 +193,9 @@ const Kasse = {
     const stufe = kennzeichnung || flugKennzeichnung();
     /* Der Partner haengt an der Rangfolge der aktuellen Filter - aendert
        die Person einen Filter, wird er neu bestimmt (und protokolliert). */
-    const partnerFuer = (a) => (typeof Studie !== "undefined" && Studie.partnerflug ? Studie.partnerflug(a.map((k) => k.id)) : null);
+    // Ohne Flugempfehlung gibt es keine Partner-Airline mehr (16.12.2026)
+    const partnerFuer = (a) => (Flug.mitVorauswahl?.() ? null
+      : typeof Studie !== "undefined" && Studie.partnerflug ? Studie.partnerflug(a.map((k) => k.id)) : null);
     let partnerId = partnerFuer(auswahl);
     /* Das Partner-Etikett steht erst auf den Empfehlungen des Agenten
        (26.11.2026, Ben: "erst dann gezeigt werden, wenn der Agent die 3
@@ -345,9 +350,11 @@ function flugAbschnitt() {
     } catch { /* ohne Werkzeugkasten */ }
     const ort = info.ort || (f && f.flug.fromCode) || "";
     const ab = Flug.flughaefen().map((h) => `<option value="${h.code}" ${h.code === ort ? "selected" : ""}>${h.name}</option>`).join("");
+    const vor = f && f.gewaehlt && Flug.mitVorauswahl?.() && Flug.vorauswahl(entry.ziel)?.id === f.id;
+    const vorText = vor ? `<small class="kf-vorauswahl">Vorausgewählt: ${f.flug.stops ? "die günstigste Verbindung mit den wenigsten Umstiegen" : "der günstigste Direktflug"} ab ${f.flug.from}. Du kannst eine andere Verbindung wählen.</small>` : "";
     const text = f && f.gewaehlt
       ? `<strong>${f.flug.airline} · ${f.flug.depart}-${f.flug.arrive} · ${formatPrice(f.gesamt)}</strong>
-         <small>${f.flug.stops === 0 ? "Direkt" : `${f.flug.stops} Stopp`} · ${Flug.KLASSEN[fs.klasse].label} · ${fs.koffer ? "mit Koffer" : "Handgepäck"}${f.flug.rueckAb ? ` · Rückflug ${f.flug.rueckAb}` : ""}</small>`
+         <small>${f.flug.stops === 0 ? "Direkt" : `${f.flug.stops} Stopp`} · ${Flug.KLASSEN[fs.klasse].label} · ${fs.koffer ? "mit Koffer" : "Handgepäck"}${f.flug.rueckAb ? ` · Rückflug ${f.flug.rueckAb}` : ""}</small>${vorText}`
       : `<strong>Noch kein Flug gewählt</strong>
          <small>${f ? `${alle.length ? `${alle.length} Flüge, ` : ""}ab ${formatPrice(f.proPerson)} pro Person` : "Kein Flug ab diesem Flughafen"}</small>`;
     zeile = `
@@ -642,7 +649,33 @@ function renderSummary() {
   applyScenes(document.getElementById("checkoutSummary"));
 }
 
+/* Der Flug ist vorausgewaehlt (16.12.2026, STELLSCHRAUBEN.flugEmpfehlung
+   = false): Mit Flug steht der guenstigste Direktflug ab dem gewaehlten
+   Flughafen fest drin (Flug.vorauswahl), statt "Noch kein Flug gewaehlt".
+   Gespeichert ohne Ereignis, sonst zeichnete die Kasse sich mitten im
+   Zeichnen ein zweites Mal. Protokolliert einmal je Haus und Verbindung -
+   daran misst die Auswertung, ob jemand die Vorauswahl geaendert hat. */
+let vorauswahlNotiert = null;
+function flugVorauswaehlen() {
+  if (step === 3 || !flugMoeglich() || typeof Flug === "undefined" || !Flug.mitVorauswahl?.()) return;
+  const fs = Flug.get();
+  if (!fs.mit) return;
+  const f = Flug.wahl(entry.ziel);
+  if (!f) return;
+  if (fs.flugId !== f.id) Flug.speichern({ ...fs, flugId: f.id });
+  const v = Flug.vorauswahl(entry.ziel);
+  const schluessel = `${entry.id}|${v?.id}`;
+  if (v && vorauswahlNotiert !== schluessel) {
+    vorauswahlNotiert = schluessel;
+    const daten = { id: v.id, stops: v.stops || 0, haus: entry.id, ab: v.fromCode };
+    // Ins Protokoll des Agenten (daraus rechnet die Auswertung), sonst in die Studie
+    if (typeof Kern !== "undefined" && Kern.lauf && Kern.notieren) Kern.notieren("flug_vorausgewaehlt", daten);
+    else if (typeof Studie !== "undefined" && Studie.notieren) Studie.notieren("flug_vorausgewaehlt", daten);
+  }
+}
+
 function render() {
+  flugVorauswaehlen();
   renderSteps();
   if (step === 1) renderStep1();
   else if (step === 2) renderStep2();

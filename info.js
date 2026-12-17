@@ -23,13 +23,13 @@ const INFO_PAGES = {
   ablauf: {
     title: "Studienablauf",
     body: `
-      <p>Die Teilnahme dauert ungefähr zwanzig Minuten und läuft in drei Schritten ab.</p>
-      <h3>1. Zwei Aufgaben</h3>
-      <p>Du erhältst nacheinander zwei kurze Reisesituationen und suchst dafür je eine passende Unterkunft.</p>
+      <p>Die Teilnahme dauert ungefähr fünfzehn Minuten und läuft in drei Schritten ab.</p>
+      <h3>1. Eine Aufgabe</h3>
+      <p>Du erhältst eine kurze Reisesituation und suchst dafür eine passende Unterkunft.</p>
       <h3>2. Nutzung der Plattform</h3>
       <p>Du bewegst dich frei auf Voyara: suchen, filtern, vergleichen, buchen. Alle Funktionen der Seite stehen dir offen.</p>
       <h3>3. Fragebogen</h3>
-      <p>Nach jeder Aufgabe und zum Schluss beantwortest du einige Fragen zu deinem Erleben. Danach erfährst du, wofür deine Angaben verwendet werden.</p>`,
+      <p>Nach der Buchung beantwortest du einige Fragen zu deinem Erleben. Danach erfährst du, wofür deine Angaben verwendet werden.</p>`,
   },
   faq: {
     title: "Häufige Fragen",

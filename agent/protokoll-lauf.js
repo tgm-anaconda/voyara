@@ -114,7 +114,9 @@ async (page) => {
     { du: "Frankfurt", roh: true, nurWenn: "Flughafen", stand: { flugAb: "Frankfurt", nachricht_art: "antwort" }, merke: "fra" },
     { du: "Business", roh: true, nurWenn: "Klasse", stand: { flugKlasse: "business", nachricht_art: "antwort" }, merke: "klasse" },
     { du: "Bei beidem bleiben", nurWenn: "nur bei Hotels gibt", stand: { verpflegungEgal: true } },
-    { du: "so 9000 euro denke ich mal", roh: true, nurWenn: "Grenze|Preis", stand: { budgetGesamt: 9000, nachricht_art: "antwort" } },
+    // 16.12.2026: 9000 -> 10000. Mit dem vorausgewaehlten Direktflug (Business, 5 Personen) blieben bei 9000 nur 8 Haeuser,
+    // der Agent fragte zu Recht nach dem Lockern - der Rest des Nachspiels lief dann anders als Bens Aufzeichnung.
+    { du: "so 10000 euro denke ich mal", roh: true, nurWenn: "Grenze|Preis", stand: { budgetGesamt: 10000, nachricht_art: "antwort" } },
     { du: "Ab 4,5", nurWenn: "Bewertungen|Mindestnote", stand: { mindestbewertung: 4.5 }, merke: "bewertung" },
     { du: "Sauberkeit", roh: true, nurWenn: "achten|Aspekte", stand: { wuensche: ["sauberkeit"], nachricht_art: "antwort" }, merke: "sauberkeit" },
     { du: "Nein, das war's", roh: true, nurWenn: "noch etwas|neben|weitermachen", stand: { nachricht_art: "antwort", beratung: "auswahl" } },
@@ -152,11 +154,14 @@ async (page) => {
     e.phasen.some((x) => /Sieht die (Liste mit deinen Wünschen|geänderte Liste) durch/.test(x)) || "keine Durchsicht nach Aenderung",
     e.ereignisse.includes("wiederholung_gefragt") || "derselbe Vergleich ohne Rueckfrage wiederholt",
     // Kasse
-    /Jetzt suchen wir den passenden Flug/.test(e.chat) || "keine Einleitung zum Flug",
-    e.ereignisse.includes("flugfenster_vor_fragen") || "Flugfenster nicht vor den Fragen geoeffnet",
+    /* Ohne Flugempfehlung (16.12.2026): keine Flugfragen, keine drei Vorschlaege,
+       die Vorauswahl wird uebernommen. Mit STELLSCHRAUBEN.flugEmpfehlung = true galten:
+       /Jetzt suchen wir den passenden Flug/ (Einleitung), "flugfenster_vor_fragen",
+       /Soll ich dir die 3 passendsten/. */
+    !/Jetzt suchen wir den passenden Flug|Soll ich dir die 3 passendsten/.test(e.chat) || "alter Flugablauf",
+    e.ereignisse.some((x) => /^flug_uebernommen/.test(x)) || "Vorauswahl nicht uebernommen",
     !/Gästenote|Das sind die Unterschiede|So unterscheiden sie sich/.test(agentNach(e, "klassen")) || "Klassenfrage mit Hotelvergleich beantwortet",
     e.profil.flugKlasse === "business" || "Flugklasse " + e.profil.flugKlasse,
-    /Soll ich dir die 3 passendsten/.test(e.chat) || "nicht gefragt, ob er 3 Fluege heraussuchen soll",
     !/Hinweis zur Studie an/.test(e.chat) || "Agent bittet noch um den Haken",
     /Deine Kontaktdaten sind aus deinem Profil schon eingetragen\. Soll ich die Buchung abschließen\?/.test(e.chat) || "nicht gefragt, ob abgeschlossen werden soll",
     /Alles ist eingetragen\. Möchtest du selbst noch einmal alles prüfen, oder soll ich die Angaben für dich prüfen\?/.test(e.chat) || "Abschlussfrage ohne Pruefangebot",

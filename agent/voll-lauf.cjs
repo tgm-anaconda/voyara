@@ -32,7 +32,7 @@ const ARME = ["schublade", "fenster"];
 
 /* Wie viele Szenen hat ein Lauf? Gezaehlt am 13.12.2026 (Feld gesamt der Ergebnisse). Waechst ein Lauf,
    faengt ein zusaetzliches letztes Stueck den Rest auf (ein leeres Stueck meldet 0/0 und zaehlt als gruen). */
-const SZENEN_ZAHL = { kasse: 25, flug: 12, protokoll: 6, seitenauswahl: 6, spaet: 18, altfehler: 29, sammel: 24, reihenfolge: 48 };
+const SZENEN_ZAHL = { kasse: 27, flug: 12, protokoll: 6, seitenauswahl: 6, spaet: 18, altfehler: 29, sammel: 24, reihenfolge: 48 };
 const szenenZahl = (n) => (SZENEN_ZAHL[n] || 1) + 1;
 
 const auftraege = [];

@@ -1385,11 +1385,29 @@ const Studie = {
         ...(() => {
           const g = protokoll.filter((e) => e.ereignis === "grundsatz");
           const zuege = protokoll.filter((e) => e.ereignis === "zugdauer" && e.ms >= 5000);
+          /* Haus und Flug getrennt (16.12.2026): Der Bereich steht seit
+             heute an jedem Ereignis (waechter.bereich); aeltere ohne
+             Bereich zaehlen zum Haus. */
+          const flug = (e) => e.bereich === "flug";
+          const sek = (l) => Math.round(l.reduce((s, e) => s + e.ms, 0) / 1000);
           return {
             [p + "agentFehler"]: g.length,
             [p + "agentFehlerArten"]: [...new Set(g.map((e) => e.regel))].join(","),
             [p + "arbeitsZuege"]: zuege.length,
-            [p + "arbeitsSekunden"]: Math.round(zuege.reduce((s, e) => s + e.ms, 0) / 1000),
+            [p + "arbeitsSekunden"]: sek(zuege),
+            [p + "agentFehlerHaus"]: g.filter((e) => !flug(e)).length,
+            [p + "agentFehlerFlug"]: g.filter(flug).length,
+            [p + "arbeitsSekundenHaus"]: sek(zuege.filter((e) => !flug(e))),
+            [p + "arbeitsSekundenFlug"]: sek(zuege.filter(flug)),
+            /* Agentennutzung beim Flug: wie oft die Person ihn um Hilfe
+               bat (Fenster, Filter) und ob der gebuchte Flug die
+               Vorauswahl war - das Gegenstueck zur Hauswahl. */
+            [p + "flugAgentHilfe"]: protokoll.filter((e) => e.ereignis === "flug_hilfe").length,
+            [p + "flugVorauswahlGebucht"]: (() => {
+              const v = [...protokoll].reverse().find((e) => e.ereignis === "flug_vorausgewaehlt");
+              const id = r.buchung?.flug?.id;
+              return !id || !v ? "" : (id === v.id ? 1 : 0);
+            })(),
           };
         })(),
         [p + "uebergebenAnteil"]: z(r.uebergeben?.anteil),

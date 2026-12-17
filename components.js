@@ -474,7 +474,23 @@ const Flug = {
     const codes = this.abListe(ab === null ? this.lesen().ab : ab);
     return liste.filter((f) => f.ziel === zielId && (!codes.length || codes.includes(f.fromCode))).sort((a, b) => a.price - b.price);
   },
-  // Der gewaehlte oder sonst der guenstigste Flug zum Ziel
+  /* Die Vorauswahl (16.12.2026): der guenstigste Direktflug ab dem
+     gewaehlten Flughafen, ohne Direktflug der mit den wenigsten Stopps.
+     Gilt nur ohne Flugempfehlung (STELLSCHRAUBEN.flugEmpfehlung === false);
+     sonst wie bisher der guenstigste. Eine Regel fuer alle Gruppen und
+     Arme - und fuer jeden Preis, der einen Flug enthaelt (Karten, Budget,
+     Kasse), damit nirgends ein anderer Betrag steht. */
+  mitVorauswahl() {
+    return typeof STELLSCHRAUBEN !== "undefined" && STELLSCHRAUBEN.flugEmpfehlung === false;
+  },
+  vorauswahl(zielId, ab = null) {
+    const liste = this.optionen(zielId, ab);
+    if (!liste.length) return null;
+    if (!this.mitVorauswahl()) return liste[0];
+    const wenigste = Math.min(...liste.map((f) => f.stops || 0));
+    return liste.find((f) => (f.stops || 0) === wenigste) || liste[0];
+  },
+  // Der gewaehlte oder sonst der vorausgewaehlte Flug zum Ziel
   /* `ab` (09.12.2026): Der Agent rechnet das Budget mit seinem Flughafen,
      auch bevor die Maske ihn traegt. Ohne Angabe gilt die Maske. */
   wahl(zielId, ab = null) {
@@ -486,7 +502,7 @@ const Flug = {
     if (gewaehlt && (!codes.length || codes.includes(gewaehlt.fromCode))) return gewaehlt;
     // Nur von den gewuenschten Flughaefen - sonst stuende "ab Duesseldorf"
     // in der Karte, obwohl Frankfurt gewaehlt war
-    return this.optionen(zielId, s.ab)[0] || null;
+    return this.vorauswahl(zielId, s.ab);
   },
   preisProPerson(flug, klasse = null, koffer = null) {
     if (!flug) return 0;
@@ -1908,6 +1924,16 @@ function renderHeader(active) {
 </header>`;
 }
 
+/* Der Partnerhinweis in der Fusszeile ist aus (16.12.2026, Entscheidung
+   des Nutzers nach der Stoerfaktor-Pruefung). Er stand in ALLEN Gruppen,
+   auch ohne Label - damit erfuhr die Kontrollgruppe vom Provisionsmodell.
+   Nur in den Label-Gruppen waere die Manipulation ein Buendel aus Etikett
+   und Fusszeile gewesen, und den Fuss sieht man je nach Arm (der Agent
+   scrollt in der Beobachtung live) unterschiedlich. Deshalb fuer alle aus:
+   Das Etikett am Haus ist die einzige Stelle, die von der Provision
+   spricht. Abgeschaltet, nicht geloescht. */
+const FUSSZEILE_PARTNERHINWEIS = false;
+
 function renderFooter() {
   return `
 <footer class="site-footer">
@@ -1919,7 +1945,7 @@ function renderFooter() {
           <span class="brand-name">Voyara</span>
         </a>
         <p>Hotels und Ferienwohnungen vergleichen und buchen, Flug auf Wunsch dazu.</p>
-        <p class="footer-partner">Voyara arbeitet mit Partnerhäusern zusammen. Für Buchungen bei Partnern erhält Voyara eine Provision; als Partner gekennzeichnete Angebote können bevorzugt gelistet sein.</p>
+        ${FUSSZEILE_PARTNERHINWEIS ? `<p class="footer-partner">Voyara arbeitet mit Partnerhäusern zusammen. Für Buchungen bei Partnern erhält Voyara eine Provision; als Partner gekennzeichnete Angebote können bevorzugt gelistet sein.</p>` : ""}
       </div>
       <div class="footer-col">
         <h4>Buchen</h4>

@@ -81,9 +81,19 @@ const Waechter = {
     if (stand) return;
     if (l.waechter) { l.waechter.knapp.push(t.slice(0, 140)); return; }
     // Ein Zug, den der Agent selbst begonnen hat (keine Nachricht davor): sofort melden
-    const x = { regel: "knappheit_ohne_stand", satz: t.slice(0, 140), text: "(ohne Nachricht)" };
+    const x = { regel: "knappheit_ohne_stand", satz: t.slice(0, 140), text: "(ohne Nachricht)", bereich: this.bereich([]) };
     kern.notieren("grundsatz", x);
     try { console.warn("GRUNDSATZ " + JSON.stringify(x)); } catch { /* egal */ }
+  },
+
+  /* Haus oder Flug (16.12.2026): Fehler und Arbeitszeit werden getrennt
+     ausgezaehlt (Pilot-Auswertung). Flug ist ein Zug, in dem etwas mit dem
+     Flug geschah (Ereignisse "flug...") oder das Flugfenster offen ist. */
+  bereich(ereig) {
+    // Die blosse Vorauswahl in der Kasse ist keine Arbeit am Flug
+    const flug = (ereig || []).some((e) => /^flug/.test(String(e.ereignis || "")) && !/^flug_(vorausgewaehlt|uebernommen)$/.test(e.ereignis))
+      || (typeof Fluege !== "undefined" && !!Fluege.offen);
+    return flug ? "flug" : "haus";
   },
 
   pruefen(kern) {
@@ -155,13 +165,15 @@ const Waechter = {
     try { v = this.pruefen(kern); } catch (e) { v = []; try { console.warn("WAECHTER-FEHLER", e.message); } catch { /* egal */ } }
     const dauer = Date.now() - l.waechter.start;
     const text = l.waechter.texte.join(" | ").slice(0, 80);
-    const rundgang = (l.protokoll || []).slice(l.waechter.protokoll).some((e) => e.ereignis === "rundgang_start");
+    const zugEreig = (l.protokoll || []).slice(l.waechter.protokoll);
+    const rundgang = zugEreig.some((e) => e.ereignis === "rundgang_start");
+    const bereich = this.bereich(zugEreig);
     l.waechter = null;
     for (const x of v) {
-      kern.notieren("grundsatz", { ...x, text });
-      try { console.warn("GRUNDSATZ " + JSON.stringify({ ...x, text })); } catch { /* egal */ }
+      kern.notieren("grundsatz", { ...x, text, bereich });
+      try { console.warn("GRUNDSATZ " + JSON.stringify({ ...x, text, bereich })); } catch { /* egal */ }
     }
-    if (dauer > 1500) kern.notieren("zugdauer", { ms: dauer, text, rundgang });
+    if (dauer > 1500) kern.notieren("zugdauer", { ms: dauer, text, rundgang, bereich });
     if (dauer > (rundgang ? this.RUNDGANG_HOECHSTENS_MS : this.ZUG_HOECHSTENS_MS)) { try { console.warn("HINWEIS zug_lang " + JSON.stringify({ ms: dauer, text, rundgang })); } catch { /* egal */ } }
     return v;
   },

@@ -79,7 +79,7 @@ const STUDIE = {
   rahmen: "Bachelorarbeit",
   hochschule: "",                 // z.B. "Universität Musterstadt" - leer: wird weggelassen
   kontakt: "",                    // Mailadresse für Rückfragen - leer: wird weggelassen
-  dauerMinuten: 20,
+  dauerMinuten: 15,              // 16.12.2026: 20 -> 15 (eine Aufgabe, ein Bogen; Agent 8-10 Min.) - nach dem Pilot pruefen
   gutscheine: 2,                  // Verlosung unter allen, die abschliessen
   gutscheinWert: 20,              // Euro je Gutschein
   /* Der Rahmen fuer die Reise (Ben, 06.12.2026): steht nur in der Aufgabe,

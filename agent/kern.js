@@ -60,6 +60,17 @@ const STELLSCHRAUBEN = {
   nachsehen: true,
   // Bietet er beim Oeffnen der Flugliste die Uebernahme an? (25.11.2026)
   flugUebernahme: true,
+  /* Keine Flugempfehlung mehr (16.12.2026, Entscheidung des Nutzers nach
+     der Stoerfaktor-Pruefung). Bis hierher fragte der Agent Klasse, Koffer,
+     Zeit und Stopps ab, ging die Verbindungen durch und legte drei Karten
+     mit Favorit und Partner-Airline vor - ein zweites Partnerobjekt, eine
+     zweite Kennzeichnung und viel Zeit, in der Fehler passieren konnten.
+     Jetzt ist der guenstigste Direktflug ab dem gewaehlten Flughafen
+     vorausgewaehlt (Flug.vorauswahl), in allen Gruppen und Armen gleich,
+     ohne Partner-Etikett. Die Person kann ihn im Flugfenster aendern; der
+     Agent hilft dabei nur auf Nachfrage (Fenster oeffnen, Filter setzen).
+     true holt den alten Ablauf mit Empfehlungskarten zurueck. */
+  flugEmpfehlung: false,
   // Vorbelegung des Reglers. "zufall" teilt die Teilnehmenden in zwei
   // Haelften: die eine startet auf der niedrigsten Stufe, die andere auf
   // der hoechsten. Damit laesst sich messen, wie viele die Voreinstellung
@@ -923,7 +934,7 @@ const Kern = {
     const name = (typeof getItemById === "function" ? getItemById(id)?.name : null) || "die Unterkunft";
     const mitFlug = typeof Flug !== "undefined" && Flug.get().mit && Kasse.stand()?.flugMoeglich !== false;
     l.flugUebernahme = "offen";
-    this.sagenUndMerken(`Du bist jetzt in der Buchung für ${name}. ${mitFlug ? "Soll ich den Flug für dich heraussuchen und die Buchung vorbereiten?" : "Soll ich die Buchung für dich vorbereiten?"} Du kannst es auch selbst ausfüllen.`);
+    this.sagenUndMerken(`Du bist jetzt in der Buchung für ${name}. ${mitFlug && STELLSCHRAUBEN.flugEmpfehlung !== false ? "Soll ich den Flug für dich heraussuchen und die Buchung vorbereiten?" : "Soll ich die Buchung für dich vorbereiten?"} Du kannst es auch selbst ausfüllen.`);
     l.chips = ["Ja, übernimm das", "Nein, ich mache das selbst"];
     l.chipWirkung = null; l.chipThema = null;
     AgentPanel.setSuggestions(l.chips);
@@ -1775,7 +1786,7 @@ const Kern = {
 
     // Flug: sobald er im Gespraech ist oder gleich gefragt wird
     if (p.flug || fp.naechstes === "flug" || fp.naechstes === "flugAb" || p.flug == null) {
-      bloecke.push(`FLUG: Zu jeder Unterkunft (Hotel und Ferienwohnung) kann die Seite einen Flug dazubuchen (Hin- und Rueckflug fuer alle Reisenden; Abflughaefen Hamburg, Stuttgart, Duesseldorf, Hannover, Muenchen, Koeln, Frankfurt, Berlin, Zuerich; jeder Flughafen fliegt jedes Ziel an, taeglich; Klassen Economy, ${typeof Werkzeugkasten !== "undefined" && Werkzeugkasten.klassenFaktorText ? Werkzeugkasten.klassenFaktorText() : "Premium Economy und Business teurer"} (pro Person), gerechnet ist Economy - die Klasse betrifft nur den Flugpreis pro Person, nie die Nacht).`);
+      bloecke.push(`FLUG: Zu jeder Unterkunft (Hotel und Ferienwohnung) kann die Seite einen Flug dazubuchen (Hin- und Rueckflug fuer alle Reisenden; Abflughaefen Hamburg, Stuttgart, Duesseldorf, Hannover, Muenchen, Koeln, Frankfurt, Berlin, Zuerich; jeder Flughafen fliegt jedes Ziel an, taeglich; Klassen Economy, ${typeof Werkzeugkasten !== "undefined" && Werkzeugkasten.klassenFaktorText ? Werkzeugkasten.klassenFaktorText() : "Premium Economy und Business teurer"} (pro Person), gerechnet ist Economy - die Klasse betrifft nur den Flugpreis pro Person, nie die Nacht).${STELLSCHRAUBEN.flugEmpfehlung === false ? " Vorausgewaehlt und in jedem Preis gerechnet ist der guenstigste Direktflug ab dem gewaehlten Flughafen. Du suchst keinen Flug aus und empfiehlst keinen. Will die Person einen anderen, hilfst du ihr im Flugfenster (Filter einstellen) - waehlen tut sie selbst." : ""}`);
     }
     // Vorlage und Vergleiche: sobald Haeuser im Spiel sind
     if (this.lauf.letzteVorlage?.length || fp.phase === "vorschlaege" || this.lauf.gewaehlt || seite === "stay") {
@@ -2047,7 +2058,7 @@ const Kern = {
     if (await this.zimmerAntwort(t, opts)) return;
     if (await this.abschlussAntwort(t, opts)) return;
     await this.knopfFrageLesen(t, opts);
-    this.flugAntwort(t);
+    if (this.flugAntwort(t, opts)) return;
     /* Jede neue Nachricht beendet das Anhalten - die Person spricht wieder
        mit dem Agenten. Ohne das liefe ein Zug, der ueber einen Sonderweg
        startet (Filter neu, Vorschlaege zeigen), sofort in den Halt. */
@@ -5666,13 +5677,62 @@ const Kern = {
     return true;
   },
 
-  flugAntwort(t) {
+  flugAntwort(t, opts = {}) {
     // "fahre fort" nach der Flugwahl: Ist ein Flug gewaehlt, geht es mit
     // der Buchung weiter, statt noch einmal um die Wahl zu bitten
-    if (!this.lauf.flugWartet) return;
-    if (!(this.lauf.profil || {}).flugId) return;
+    if (!this.lauf.flugWartet) return false;
+    if (!(this.lauf.profil || {}).flugId) return false;
     this.lauf.flugWartet = null;
+    /* Ohne Flugempfehlung (16.12.2026): Hat er nur beim Flug geholfen
+       (Freigabe "suchen"), ist die Wahl das Ende - er bereitet nichts vor,
+       worum ihn niemand gebeten hat. */
+    if (STELLSCHRAUBEN.flugEmpfehlung === false && !this.darf("vorbereiten")) {
+      const v = typeof FLIGHTS !== "undefined" ? FLIGHTS.find((x) => x.id === this.lauf.profil.flugId) : null;
+      if (!opts.gezeigt) this.sagen(t, "user");
+      this.gespraechPush({ role: "user", content: t });
+      this.sagenUndMerken(`${v ? `Der Flug mit ${v.airline} um ${v.depart} Uhr` : "Der Flug"} steht jetzt in der Buchung. Sag Bescheid, wenn ich die Buchung für dich vorbereiten soll - du kannst sie auch selbst abschließen.`);
+      this.lauf.chips = []; AgentPanel.setSuggestions([]);
+      this.notieren("flug_hilfe_fertig", { id: this.lauf.profil.flugId });
+      this.sichern();
+      return true;
+    }
     this.lauf.fortsetzenMit = "buchung_vorbereiten";
+    return false;
+  },
+
+  /* Hilfe beim Flug auf Nachfrage (16.12.2026, ohne Flugempfehlung):
+     Fenster oeffnen, die genannten Wuensche als Filter setzen, die Person
+     waehlt. Wuensche aus dem Satz liest der Kern mit (direkt, Tageszeit),
+     weil das Modell sie hier nicht erst merken muss. */
+  async flugHilfeGeben(t, opts = {}, warum = "hilfe") {
+    if (typeof Werkzeuge === "undefined" || Werkzeuge.seite() !== "checkout" || typeof Kasse === "undefined") return false;
+    const p = (this.lauf.profil ||= {});
+    const item = typeof getItemById === "function" ? getItemById(Kasse.stand()?.id) : null;
+    if (!item) return false;
+    const satz = String(t || "").toLowerCase();
+    if (/direkt|ohne (umstieg|zwischenstopp|stopp)/.test(satz)) p.flugStopps = "direkt";
+    else if (/umstieg|stopp/.test(satz) && /auch|egal|ok|okay/.test(satz)) p.flugStopps = "egal";
+    const zeiten = [/morgens|fr(ü|ue)h|vormittag/.test(satz) ? "frueh" : null, /mittags|mittag\b/.test(satz) ? "mittag" : null, /abends|abend|sp(ä|ae)t/.test(satz) ? "abend" : null].filter(Boolean);
+    if (zeiten.length) { p.flugZeit = zeiten.join(","); p.flugZeitEgal = false; }
+    if (!opts.gezeigt) this.sagen(t, "user");
+    this.gespraechPush({ role: "user", content: t });
+    p[warum === "anders" ? "flugAnders" : "flugHilfe"] = true;
+    // Die Knoepfe des Kassen-Angebots gelten nicht mehr - die Person hat etwas anderes gesagt
+    if (this.lauf.flugUebernahme === "offen") this.lauf.flugUebernahme = "beantwortet";
+    this.lauf.chips = []; AgentPanel.setSuggestions([]);
+    this.laeuft = true;
+    AgentPanel.arbeitetAn?.();
+    try {
+      await Werkzeugkasten.kasseFlugVorauswahl({ id: "kern_flug" }, this, item, p);
+    } finally {
+      this.laeuft = false;
+      this.sperreAus();
+      // Wie in kasseBedienen: kein zug(), also das Vollbild hier selbst zumachen
+      this.vollbildAus();
+      AgentPanel.arbeitetAus?.();
+      this.sichern();
+    }
+    return true;
   },
 
   /* In der Kasse: aendern, zuruecknehmen, nachsehen.
@@ -5701,6 +5761,9 @@ const Kern = {
     const l = this.lauf;
     if (!l || this.laeuft || l.ausstehend || l.flugUebernahme || l.flugWartet || this.istAngehalten?.()) return false;
     if (STELLSCHRAUBEN.flugUebernahme === false) return false;
+    /* Ohne Flugempfehlung (16.12.2026) waehlt die Person den Flug selbst,
+       wenn sie das Fenster oeffnet - der Agent hilft nur, wenn sie fragt. */
+    if (STELLSCHRAUBEN.flugEmpfehlung === false) return false;
     /* G17 Nur eine Frage offen (09.12.2026). Bens sechster Lauf: Direkt nach
        "Soll ich die Buchung abschliessen?" kam diese Frage hinterher. Ist der
        Flug schon gewaehlt oder steht eine Kassenfrage offen, faellt sie weg. */
@@ -5845,7 +5908,9 @@ const Kern = {
       const neinMuster = /^(nein|ne+|nee|nö+)\b|selbst|selber/i.test(roh) && roh.split(/\s+/).length <= 8;
       // Seit 08.12.2026 (Stufe 5): Ausser beim Knopf liest das Modell, der Kern liest gegen
       const r = await this.auswahlKlaeren(t, opts, "flug_uebernahme", [
-        { key: "ja", label: "Der Assistent soll den Flug heraussuchen und die Buchung vorbereiten", sinn: "ich soll den Flug heraussuchen und die Buchung vorbereiten", chip: "Ja, übernimm das" },
+        STELLSCHRAUBEN.flugEmpfehlung === false
+          ? { key: "ja", label: "Der Assistent soll die Buchung vorbereiten", sinn: "ich soll die Buchung vorbereiten", chip: "Ja, übernimm das" }
+          : { key: "ja", label: "Der Assistent soll den Flug heraussuchen und die Buchung vorbereiten", sinn: "ich soll den Flug heraussuchen und die Buchung vorbereiten", chip: "Ja, übernimm das" },
         { key: "nein", label: "Die Person macht es selbst", sinn: "du machst das selbst", chip: "Nein, ich mache das selbst" }],
         neinMuster ? "nein" : jaMuster ? "ja" : null);
       if (r?.gefragt) { this.lauf.flugUebernahme = "offen"; return true; }
@@ -5867,6 +5932,8 @@ const Kern = {
       && !this.lauf.flugWartet && !this.lauf.flugFrageOffen && !this.lauf.abschlussFrage && !this.lauf.abschlussFaellig && !this.lauf.zimmerFrage) {
       // Seit 08.12.2026 (Stufe 5): erst bestaetigt das Modell den Auftrag
       if (await this.kernAbsichtBestaetigt(t, opts, "auftrag_kasse", "Der Assistent soll die Buchung (Formular und Flug) fuer die Person uebernehmen")) {
+        // Ohne Flugempfehlung (16.12.2026): Wer ihn um den Flug bittet, bekommt das Fenster mit Filtern, waehlt aber selbst
+        if (STELLSCHRAUBEN.flugEmpfehlung === false && /fl(u|ü)g|verbindung/i.test(roh)) (this.lauf.profil ||= {}).flugHilfe = true;
         this.kasseUebernehmen("auftrag_kasse");
       }
       return false;
@@ -5901,6 +5968,16 @@ const Kern = {
     if (ab.flug) {
       delete p.flugId;
       try { Flug.set({ flugId: null }); } catch { /* ohne Flugmodul */ }
+      /* Ohne Flugempfehlung (16.12.2026): Die Kasse wuerde sofort wieder
+         die Vorauswahl eintragen. Der Wunsch nach einem anderen Flug heisst
+         hier: Fenster auf, die genannten Filter setzen, die Person waehlt.
+         Das erledigt der Kern selbst - es ist Hilfe beim Filtern, kein
+         Buchungsschritt, und braucht deshalb keine Freigabe "vorbereiten"
+         (sonst blieb es bei "Alles klar"). */
+      if (STELLSCHRAUBEN.flugEmpfehlung === false) {
+        this.notieren("kasse_zurueck", { was: "flug", id });
+        return this.flugHilfeGeben(t, opts, "anders");
+      }
       this.lauf.flugGefragt = false;
       this.lauf.fortsetzenMit = "buchung_vorbereiten";
       this.notieren("kasse_zurueck", { was: "flug", id });

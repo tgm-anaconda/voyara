@@ -2161,6 +2161,7 @@ const Werkzeugkasten = {
     const pf = (kern.lauf.profil ||= {});
     const fs = Flug.get();
     if (!pf.flug && !fs.mit) return null;
+    if (typeof STELLSCHRAUBEN !== "undefined" && STELLSCHRAUBEN.flugEmpfehlung === false) return this.kasseFlugVorauswahl(a, kern, item, pf);
     // Schon gewaehlt - im Gespraech oder von der Person selbst in der Kasse
     if (fs.flugId && pf.flugId === fs.flugId) return null;
     if (fs.flugId && fs.mit && !kern.lauf.flugWartet) {
@@ -2406,6 +2407,71 @@ const Werkzeugkasten = {
     kern.sperreAus();
     return { ergebnis: { fehler: "Flug noch nicht gewaehlt",
       hinweis: "Der Chat hat die Person gebeten, den Flug zu waehlen. Schreib nichts dazu." } };
+  },
+
+  /* Der Flug ohne Empfehlung (16.12.2026, STELLSCHRAUBEN.flugEmpfehlung).
+     ------------------------------------------------------------------
+     Vorausgewaehlt ist der guenstigste Direktflug ab dem Flughafen
+     (Flug.vorauswahl) - in allen Gruppen und Armen gleich, ohne Partner.
+     Der Agent fragt beim Vorbereiten nichts zum Flug ab und sucht keinen
+     aus. Er uebernimmt nur, was die Person schon gesagt hat (mit Flug,
+     Flughafen, Klasse, Koffer), sichtbar in der Kasse, und sagt ehrlich,
+     wenn die Vorauswahl nicht zu ihrer Wunschzeit passt.
+
+     Hilfe nur auf Nachfrage: Will die Person einen anderen Flug
+     (flugAnders) oder bittet sie ihn um den Flug (flugHilfe), oeffnet er
+     das Fenster, setzt die bekannten Filter und laesst sie waehlen - die
+     Entscheidung trifft sie. Liefert null, wenn es mit dem Formular
+     weitergehen kann. */
+  async kasseFlugVorauswahl(a, kern, item, pf) {
+    const id = (sel) => document.getElementById(sel);
+    // Auch, solange er noch auf die Wahl im Fenster wartet (ein neuer Filterwunsch)
+    const wartet = !!kern.lauf.flugWartet && !pf.flugId;
+    if (pf.flugAnders || pf.flugHilfe || wartet) {
+      const warum = pf.flugAnders ? "anders" : pf.flugHilfe ? "hilfe" : "filter";
+      pf.flugAnders = false; pf.flugHilfe = false;
+      const fenster = await this.flugFensterBereit(kern, item, pf);
+      const eingestellt = fenster ? await this.flugFilterNachziehen(kern, pf) : [];
+      kern.notieren("flug_hilfe", { warum, fenster: !!fenster, filter: eingestellt });
+      if (!fenster) return null;
+      const n = (Fluege.daten?.kandidaten || []).length;
+      const liste = eingestellt.join(", ");
+      const vorn = eingestellt.length ? `${liste.charAt(0).toUpperCase()}${liste.slice(1)} ${eingestellt.length === 1 ? "ist" : "sind"} eingestellt. ` : "";
+      kern.lauf.flugWartet = a.id;
+      kern.lauf.flugGefragt = true;
+      kern.sagenUndMerken(`${vorn}${n ? `Im Flugfenster stehen ${n} passende Verbindungen. ` : ""}Wähl einfach die, die dir passt${kern.darf("vorbereiten") ? ", dann mache ich mit der Buchung weiter" : ""}. Wenn ich etwas einstellen soll, zum Beispiel nur Direktflüge oder eine Abflugzeit, sag es mir.`);
+      kern.lauf.kernWartet = true;
+      kern.sichern();
+      return { ergebnis: { wartet: true, grund: "die Person waehlt den Flug selbst im Flugfenster", hinweis: "Ruf KEIN Werkzeug und schreib nichts dazu." } };
+    }
+    kern.sperreAn();
+    try {
+      const fs = Flug.get();
+      const setz = {};
+      if (pf.flugKlasse && pf.flugKlasse !== fs.klasse) setz.klasse = pf.flugKlasse;
+      if (pf.flugKoffer != null && !!pf.flugKoffer !== !!fs.koffer) setz.koffer = !!pf.flugKoffer;
+      if (Object.keys(setz).length) Flug.set(setz);
+      if (pf.flug && !Flug.get().mit && id("cFlugMit")) { await Zeiger.klicke(id("cFlugMit"), { hinweis: "Flug dazubuchen" }); await Zeiger.warte(200); }
+      const info = this.flugAuswahl(item, { ...pf, flug: true, flugZeit: null }).info || {};
+      const codes = Flug.abListe();
+      if (info.ort && !(codes.length === 1 && codes[0] === info.ort) && id("cFlugAb")) { await Zeiger.setzeWert(id("cFlugAb"), info.ort, { hinweis: "Abflughafen" }); await Zeiger.warte(200); }
+    } finally { kern.sperreAus(); }
+    if (!Flug.get().mit) return null;
+    const f = Flug.wahl(item.ziel);
+    if (!f) return null;
+    if (Flug.get().flugId !== f.id) Flug.set({ flugId: f.id });
+    pf.flugId = f.id;
+    kern.lauf.flugGefragt = true;
+    const vorausgewaehlt = Flug.vorauswahl(item.ziel)?.id === f.id;
+    kern.notieren("flug_uebernommen", { id: f.id, vorausgewaehlt, stops: f.stops || 0 });
+    // Ehrlich sagen, wenn die Vorauswahl nicht zur genannten Abflugzeit passt
+    const wunsch = String(pf.flugZeit || "").split(",").filter(Boolean);
+    if (vorausgewaehlt && wunsch.length && !pf.flugZeitEgal && f.zeitfenster && !wunsch.includes(f.zeitfenster)) {
+      const WORT = { frueh: "morgens", mittag: "mittags", abend: "abends" };
+      kern.sagen(`Vorausgewählt ist der günstigste Direktflug, mit ${f.airline} um ${f.depart} Uhr. Du wolltest ${wunsch.map((w) => WORT[w] || w).join(" oder ")} fliegen: Im Flugfenster kannst du eine andere Verbindung wählen, oder sag mir Bescheid, dann stelle ich dir die Verbindungen dazu ein.`);
+      kern.notieren("flug_vorauswahl_passt_nicht", { id: f.id, wunsch: pf.flugZeit, ist: f.zeitfenster });
+    }
+    return null;
   },
 
   /* Wonach soll er in den Bewertungen sehen?
