@@ -8864,7 +8864,12 @@ const Werkzeugkasten = {
           listeSchritt = "Geänderte Trefferliste durchgesehen";
           await Werkzeuge.listeUeberfliegen({ zielSek: 2.5 });   // ohne die zwei festen Halte (14.12.2026, Tom: "wirkt unrealistisch ... immer an den gleichen Stellen")
           ganz = true;
-        } else if (wunschRundeOffen && wechsel === 0) {
+        } else if ((wunschRundeOffen && wechsel === 0) || Werkzeugkasten.nurWunschGeaendert(kern.lauf, suchJetzt, p, Werkzeuge.zustand().trefferGesamt ?? idsJetzt.length)) {
+          /* 17.12.2026 (Tom): Ein Wunsch wie Sauberkeit oder Essen ist kein
+             Filter - "logischerweise aendert sich die Anzahl der Haeuser
+             nicht". Dann weder Trefferzahl pruefen noch "Das aendert nichts
+             an der Liste" sagen. Wuensche mit Filterwirkung (z. B. Pool)
+             aendern filterWerte und laufen weiter unten durch. */
           listeSchritt = null;
         } else {
           kern.phase("Prüft die Trefferzahl");
@@ -16797,6 +16802,18 @@ const Werkzeugkasten = {
     for (const id of n) if (!a.has(id)) anders++;
     for (const id of a) if (!n.has(id)) anders++;
     return a.size ? anders / a.size : (n.size ? 1 : 0);
+  },
+
+  /* Hat sich seit der letzten Zahl nur ein Bewertungs-Wunsch geaendert
+     (17.12.2026)? suchJetzt endet mit der Wunschliste; alles davor (Lage,
+     Filter, Art, Verpflegung, Budget) muss gleich sein, ebenso die
+     ausgeschlossenen Ziele und die Zahl auf der Seite. */
+  nurWunschGeaendert(lauf, suchJetzt, p, zahlJetzt) {
+    if (!lauf?.durchgesehenFuer || !Number.isFinite(lauf.listeZahl) || lauf.listeZahl !== zahlJetzt) return false;
+    const ohneWunsch = (s) => { try { return JSON.stringify(JSON.parse(s).slice(0, -1)); } catch { return null; } };
+    const a = ohneWunsch(lauf.durchgesehenFuer), b = ohneWunsch(suchJetzt);
+    if (!a || a !== b) return false;
+    return JSON.stringify([...(lauf.listeAus || [])].sort()) === JSON.stringify([...(p.zieleAus || [])].sort());
   },
 
   /* Der feste Satz zur neuen Trefferzahl (12.12.2026, Tom: "wenn sich

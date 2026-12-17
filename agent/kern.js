@@ -4209,6 +4209,7 @@ const Kern = {
         const zeile = Werkzeugkasten.logText(call.function.name, args, this.lauf.profil || {});
         if (zeile) this.logZeile(zeile, "schritt");
         const phase = Werkzeugkasten.phaseText(call.function.name, this.lauf.profil || null);
+        this._ansichtBleibt = this.ansichtBleibt(call.function.name, args);
         if (phase) { try { await this.fensterSchliessen(call.function.name); } catch { /* ohne Fenster */ } }
         if (phase) this.phase(phase);
       }
@@ -4218,6 +4219,7 @@ const Kern = {
       } else {
         r = await Werkzeugkasten.ausfuehren(call.function.name, args, this, a.stufe);
       }
+      this._ansichtBleibt = false;
       if (r.navigiert) {
         a.stufe = r.stufe || (a.stufe + 1);
         this.sichern();
@@ -6839,7 +6841,7 @@ const Kern = {
       /* Nicht im selben Zug, in dem die Ansicht aufging (06.12.2026): Nach dem
          Rundgang schloss ein ungefragter Vergleich sie nach einer Sekunde. */
       const geradeErst = typeof Vorschlaege !== "undefined" && Vorschlaege.geoeffnet && this._zugBeginn && Vorschlaege.geoeffnet >= this._zugBeginn;
-      if (typeof Vorschlaege !== "undefined" && Vorschlaege.offen && !geradeErst && document.getElementById("vorschlagSchirm")) {
+      if (typeof Vorschlaege !== "undefined" && Vorschlaege.offen && !geradeErst && !this._ansichtBleibt && document.getElementById("vorschlagSchirm")) {
         this.notieren?.("vorschlagsansicht_zu", { grund: "agent_arbeitet", phase: text,
           sekunden: Vorschlaege.geoeffnet ? Math.round((Date.now() - Vorschlaege.geoeffnet) / 1000) : null, gewaehlt: false });
         Vorschlaege.schliessen(true, "agent_arbeitet");
@@ -6859,11 +6861,23 @@ const Kern = {
      Flugfenster blieb offen. Das Flugfenster bleibt nur fuer die Arbeit
      an der Buchung selbst offen; buchung_vorbereiten oeffnet es bei
      Bedarf wieder. */
+  /* Die Vorschlagsansicht bleibt offen, wenn der Agent Haeuser aus genau
+     dieser Auswahl nachsieht (17.12.2026, Tom: "erstmal rausgeklickt aus der
+     Ansichtskarte. Dann ist er wieder reingegangen ... er haette gar nicht
+     rausgehen muessen"). Der Schnellblick (Werkzeugkasten.ueberAuswahl)
+     klickt dann direkt die Karte in der offenen Ansicht. */
+  ansichtBleibt(werkzeug, args) {
+    if (werkzeug !== "haus_details" || typeof Vorschlaege === "undefined" || !Vorschlaege.offen) return false;
+    if (typeof document === "undefined" || !document.getElementById("vorschlagSchirm")) return false;
+    const vorlage = (this.lauf.letzteVorlage || []).map((x) => (typeof x === "string" ? x : x?.id));
+    return !!args?.id && vorlage.includes(args.id);
+  },
+
   FLUGFENSTER_BLEIBT: ["haus_details", "buchung_vorbereiten", "formular_ausfuellen", "buchung_abschliessen", "kasse_aendern", "stand_merken", "freigabe_aendern"],
   async fensterSchliessen(werkzeug) {
     if (typeof document === "undefined" || typeof Zeiger === "undefined") return;
     const geradeErst = typeof Vorschlaege !== "undefined" && Vorschlaege.geoeffnet && this._zugBeginn && Vorschlaege.geoeffnet >= this._zugBeginn;
-    const v = typeof Vorschlaege !== "undefined" && Vorschlaege.offen && !geradeErst ? document.querySelector("#vorschlagSchirm .vorschlag-zu") : null;
+    const v = typeof Vorschlaege !== "undefined" && Vorschlaege.offen && !geradeErst && !this._ansichtBleibt ? document.querySelector("#vorschlagSchirm .vorschlag-zu") : null;
     if (v) {
       this.notieren("vorschlagsansicht_zu", { grund: "agent_kreuz", vor: werkzeug,
         sekunden: Vorschlaege.geoeffnet ? Math.round((Date.now() - Vorschlaege.geoeffnet) / 1000) : null, gewaehlt: false });

@@ -107,6 +107,16 @@ async (page) => {
         (e.mehr || []).length > 0 || "keine Zusammenfassung",
         (e.mehr || []).every((t) => /Das Haus (liegt|ist)/.test(t) && /Bewertungen, die ich dazu gelesen habe/.test(t)) || "Schema fehlt: " + String((e.mehr || [])[0] || "").slice(0, 200),
       ],
+      /* A25-A27 17.12.2026 (Toms Film-Rückmeldung zu v564) */
+      "A25 Nach einem Bewertungs-Wunsch keine Trefferzahl-Prüfung": [
+        !/Das ändert nichts an der Liste/.test(nach(e, "sauberkeit") + nach(e, "essen")) || "sagt nach Sauberkeit/Essen etwas zur Trefferzahl",
+      ],
+      "A26 Bewertungen: unten kurz gehalten": [
+        ev(e, "bewertungen_unten_gehalten").length >= ev(e, "kommentare_durchgescrollt").length || `${ev(e, "bewertungen_unten_gehalten").length} Halte unten bei ${ev(e, "kommentare_durchgescrollt").length} Durchgängen`,
+      ],
+      "A27 Nachsehen aus der Auswahl: Vorschlagsansicht bleibt offen": [
+        (() => { const i = e.prot.findIndex((x) => x.ereignis === "nachsehen_start" && x.schnell); if (i < 0) return "kein Schnellblick"; const j = e.prot.findIndex((x, k) => k > i && x.ereignis === "vorschlag_geklickt_agent"); return !e.prot.slice(i, j < 0 ? undefined : j).some((x) => x.ereignis === "vorschlagsansicht_zu" || x.ereignis === "vorschlaege_erneut_agent") || "schließt die Ansicht und öffnet sie neu"; })(),
+      ],
       "A17 Stichprobe im Scrollen: anhalten, Haus öffnen, zurück an dieselbe Stelle, weiterscrollen": [
         (() => { const d = ev(e, "stichprobe_im_durchgang"); const st = ev(e, "stichprobe_start"); return d.filter((x) => x.bis !== "ende").length >= 3 * st.length || `nur ${d.length} Halte bei ${st.length} Stichproben`; })(),
         (() => { const d = ev(e, "stichprobe_im_durchgang"); for (let i = 1; i < d.length; i++) if (d[i].bis !== "ende" && d[i - 1].bis !== "ende" && d[i].scrollY + 5 < d[i - 1].scrollY) return "scrollt zurück statt weiter"; return true; })(),   // je Stichprobe: nach "ende" beginnt die naechste oben
@@ -265,7 +275,7 @@ async (page) => {
       const verstoss = sz.ok(e).filter((x) => x !== true);
       if (/undefined|\bNaN\b|\[object/.test(e.chat)) verstoss.push("undefined im Chat");
       if (haengt) verstoss.push("haengt " + haengt); if (fehler.length) verstoss.push("Skriptfehler: " + fehler[0]);
-      aus[name] = { film: { prot: e.prot.filter((x) => ["phase", "suche", "regler_gezogen", "flug_in_maske", "stichprobe_start", "bewertungen_gelesen", "kommentare_durchgescrollt", "rundgang_start", "korrektur_gefragt", "vorschlagsansicht", "sammel_gezeigt", "scan_von_oben", "stichprobe_ueber_liste", "rundgang_ueber_liste", "pause_oben", "kennzahlen_gelesen", "stichprobe_im_durchgang", "wuensche_abgewunken", "liste_regel", "nachsehen_start", "vorschlag_geklickt_agent", "nachsehen_aus_wissen", "rahmen_zurueck", "selbst_geoeffnet", "filter_fremd_geaendert", "vorschlaege_erneut", "vorschlaege_erneut_agent"].includes(x.ereignis)), nachrichten: e.nachrichten }, abnahme: sz.liste ? sz.liste(e) : null, bloecke: e.bloecke, verstoss, werkzeugEnde: e.werkzeugEnde, vorlage: e.vorlage, zeiten: e.zeiten, seite: e.seiteFilter, nichtGesetzt: e.nichtGesetzt, chat: e.chat, auswahlen: e.auswahlen, umAnzahl: e.umAnzahl, schritte: schritte.map((s) => `${(s.ms / 1000).toFixed(1)}s ${s.du} -> ${String(s.neu || "").slice(0, 160)}  [${String(s.ereig || "").slice(0, 300)}]`), dauer: e.dauer, mehr: e.mehr };
+      aus[name] = { film: { prot: e.prot.filter((x) => ["phase", "suche", "regler_gezogen", "flug_in_maske", "stichprobe_start", "bewertungen_gelesen", "kommentare_durchgescrollt", "rundgang_start", "korrektur_gefragt", "vorschlagsansicht", "sammel_gezeigt", "scan_von_oben", "stichprobe_ueber_liste", "rundgang_ueber_liste", "pause_oben", "kennzahlen_gelesen", "stichprobe_im_durchgang", "wuensche_abgewunken", "liste_regel", "nachsehen_start", "vorschlag_geklickt_agent", "nachsehen_aus_wissen", "rahmen_zurueck", "selbst_geoeffnet", "filter_fremd_geaendert", "vorschlaege_erneut", "vorschlaege_erneut_agent", "bewertungen_unten_gehalten", "vorschlagsansicht_zu"].includes(x.ereignis)), nachrichten: e.nachrichten }, abnahme: sz.liste ? sz.liste(e) : null, bloecke: e.bloecke, verstoss, werkzeugEnde: e.werkzeugEnde, vorlage: e.vorlage, zeiten: e.zeiten, seite: e.seiteFilter, nichtGesetzt: e.nichtGesetzt, chat: e.chat, auswahlen: e.auswahlen, umAnzahl: e.umAnzahl, schritte: schritte.map((s) => `${(s.ms / 1000).toFixed(1)}s ${s.du} -> ${String(s.neu || "").slice(0, 160)}  [${String(s.ereig || "").slice(0, 300)}]`), dauer: e.dauer, mehr: e.mehr };
     } catch (e) { aus[name] = { verstoss: ["Abbruch " + e.message.slice(0, 160)] }; }
     await ctx.close();
   };

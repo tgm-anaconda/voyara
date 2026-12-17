@@ -1051,7 +1051,8 @@ const Werkzeuge = {
       const erste = elemente[0]?.getBoundingClientRect();
       if (erste) ruheY = Math.round(Math.min(window.innerHeight * 0.6, Math.max(window.innerHeight * 0.42, erste.top + Math.min(90, erste.height / 3))));
       await zurRuhe();
-      const ruhig = Math.max(500, 2000 - (performance.now() - vorZeiger));
+      // 17.12.2026 Tom: "dieses Warten am Anfang etwas lang" - 2 s -> 1,2 s (A15 bleibt: Pause oben, mind. 0,5 s auf der Karte)
+      const ruhig = Math.max(500, this.PAUSE_OBEN_MS - (performance.now() - vorZeiger));
       try { if (typeof Kern !== "undefined") Kern.notieren?.("pause_oben", { ms: Math.round(performance.now() - vorZeiger + ruhig) }); } catch { /* ohne Kern */ }
       await Zeiger.warte(ruhig * (Zeiger.tempo || 1));
     }
@@ -1474,6 +1475,17 @@ const Werkzeuge = {
      ein Thema oder eine Liste sein; je Thema gelten anzahl/plus/minus.
      `vorrat`: so viele Bewertungen laedt er vorher in einem Zug (wie frueher
      beim Durchrauschen), damit er wirklich viele Kommentare durchscrollt. */
+  /* Unten bei der letzten Bewertung kurz stehen bleiben (17.12.2026, Tom:
+     "wenn er alle Bewertungen durchgescannt hat, unten wirklich 1 Sekunde
+     kurz wartet ... Man hat nicht mal das Gefuehl, dass er schon ganz unten
+     war"). Gilt in beiden Armen gleich. */
+  UNTEN_HALT_MS: 1000,
+  PAUSE_OBEN_MS: 1200,   // vor jeder Liste oben (A15), bis 17.12.2026: 2000
+  async untenKurzHalten() {
+    if (!Zeiger.abbruch) await Zeiger.warte(this.UNTEN_HALT_MS);
+    if (typeof Kern !== "undefined") Kern.notieren?.("bewertungen_unten_gehalten", { ms: this.UNTEN_HALT_MS });
+  },
+
   async bewertungenGezielt(id, { aspekt = "", anzahl = 3, plus = 2, minus = 1, ausschluss = [], durchscrollen = true, vorrat = 0, wechselSatz = -1 } = {}) {
     const panel = this.finde("#reviewPanel");
     const themen = (Array.isArray(aspekt) ? aspekt : [aspekt]).map((a) => ({ aid: this.ASPEKT_ID(a), roh: a })).filter((x) => x.aid);
@@ -1567,6 +1579,7 @@ const Werkzeuge = {
       const halte = [...new Set(wahl.map((s) => s.closest(".review-item")))];
       await this.scrollDurch({ elemente: karten, halte, zaehlwort: "Bewertungen", tempoMs: 16, zielSek: karten.length > 15 ? 2.4 : 1.6, zurueck: false, haltFaktor: 0.5, maxPxS: 34000,   // 24000 -> 34000 (14.12.2026, Tom: Bewertungen schneller durchscrollen)
         beiHalt: async (karte) => { for (const s of wahl.filter((x) => x.closest(".review-item") === karte)) await lesen(s); } });
+      await this.untenKurzHalten();
       if (typeof Kern !== "undefined") Kern.notieren?.("kommentare_durchgescrollt", { id, karten: karten.length, halte: halte.length, themen: themen.map(labelVon), haltStellen: halte.map((h) => karten.indexOf(h)) });
     } else {
       for (const s of wahl) await lesen(s);
@@ -1735,6 +1748,7 @@ const Werkzeuge = {
       const lauf = await this.scrollDurch({
         elemente: alleKarten, halte: reihenfolge, beiHalt: lesen, zaehlwort: "Bewertungen", tempoMs: 24, zielSek, zurueck: false,
       });
+      await this.untenKurzHalten();
       gescrollt = lauf.gescrollt;
       /* Der Schritt prueft sich selbst: Eine hochlaufende Zahl neben
          einer Seite, die stillsteht, behauptet Arbeit, die nicht
