@@ -131,6 +131,12 @@ async (page) => {
     { du: "Ja, such sie raus", roh: true, nurWenn: "passt das|zusammen|zeigen", stand: { nachricht_art: "antwort" } },
     { du: "zeig mir wieder die hotels von vorhin", roh: true, stand: { nachricht_art: "antwort" }, werkzeuge: { fruehere_auswahl_zeigen: { welche: "die Hotels" } }, merke: "zurueck" },
   ];
+  /* Tom 17.12.2026: "4,7" getippt auf die Bewertungsfrage. Die erste
+     Lesung hatte 4,7, die Knopf-Lesung waehlte "Ab 4,5" (hier als Stub
+     nachgespielt, auswahl: Nummer 2) - der Knopf durfte den genaueren Wert
+     nicht mehr ueberschreiben. */
+  const BEN_0612C_47 = [...BEN_0612C.slice(0, BEN_0612C.findIndex((x) => x.merke === "bewertung")),
+    { du: "mindestens 4,7 bitte", roh: true, nurWenn: "Bewertungen|Mindestnote", stand: { mindestbewertung: 4.7, nachricht_art: "antwort" }, auswahl: { wahl: 2 }, merke: "bewertung" }];
   const nachMerke = (e, m) => e.schritte.find((s) => s.merke === m) || {};
   const agentNach = (e, m) => nachMerke(e, m).neu || "";
   const BEN_PRUEF = (e) => [
@@ -172,6 +178,8 @@ async (page) => {
     /Alles ist eingetragen\. Möchtest du selbst noch einmal alles prüfen, oder soll ich die Angaben für dich prüfen\?/.test(e.chat) || "Abschlussfrage ohne Pruefangebot",
     /Ich gehe die Angaben Punkt für Punkt durch[\s\S]*Unterkunft[\s\S]*Gesamtpreis[\s\S]*Alles passt/.test(e.chat) || "vor dem Abschluss nicht sichtbar geprueft",
     e.ereignisse.includes("gebucht") || "nicht gebucht",
+    // 17.12.2026 (Tom): alle Haeuser haben Halbpension - gleiche Zahl, kein Satz dazu
+    !/Das ändert nichts an der Liste/.test(agentNach(e, "halbpension")) || "Zahl-Satz nach Halbpension",
   ];
   const BEN0612C_PRUEF = (e) => [
     JSON.stringify(e.profil.kinderAlter) === "[5,6]" || "Kinderalter " + JSON.stringify(e.profil.kinderAlter),
@@ -185,9 +193,18 @@ async (page) => {
     !/So unterscheiden sie sich|Das sind die Unterschiede/.test(agentNach(e, "fuenf")) || "Vergleich auf '5 vergleichen'",
     !e.ereignisse.includes("schleife_aufgefangen") || "Schleife",
     e.ereignisse.includes("auswahl_zurueck") || "nicht zur frueheren Auswahl zurueck",
+    // 17.12.2026: Ein Bewertungs-Wunsch stellt keine Filter neu ein und sagt nichts zur Zahl
+    !/(^|,)suche(,|$)/.test(String(nachMerke(e, "sauberkeit").ereig || "")) || "Suche nach 'Sauberkeit': " + String(nachMerke(e, "sauberkeit").ereig || "").slice(0, 200),
+    !/Das ändert nichts an der Liste/.test(agentNach(e, "sauberkeit")) || "Zahl-Satz nach Sauberkeit",
   ];
   const SZENEN = {
     ben0612c: { s: BEN_0612C, ok: BEN0612C_PRUEF },
+    ben0612c_47: { s: BEN_0612C_47, ok: (e) => [
+      JSON.stringify(e.profil.kinderAlter) === "[5,6]" || "Kinderalter " + JSON.stringify(e.profil.kinderAlter),
+      /knopf_vom_modell/.test(String(nachMerke(e, "bewertung").ereig || "")) || "Knopf-Lesung nicht nachgespielt: " + String(nachMerke(e, "bewertung").ereig || "").slice(0, 200),
+      Number(e.profil.mindestbewertung) === 4.7 || "Mindestbewertung " + e.profil.mindestbewertung + " statt 4,7",
+      !/chip_vor_modell/.test(String(nachMerke(e, "bewertung").ereig || "")) || "Knopf ueberschreibt das Modell",
+    ] },
     ben0612: { s: BEN_0612, filter: { gesamtMax: 3000 }, ok: BEN0612_PRUEF },
     ben0612_zweitlesung: { s: BEN_0612, filter: { gesamtMax: 3000 }, mitZweit: true, ok: BEN0612_PRUEF },
     ben0412_leer: { s: BEN_0412, ok: (e) => [...BEN_PRUEF(e), !/Strandhotel/.test(e.chat) || "Strandhotel ohne Grund"] },

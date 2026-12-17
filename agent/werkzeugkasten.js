@@ -4467,13 +4467,30 @@ const Werkzeugkasten = {
     const t = String(text == null ? "" : text).trim().toLowerCase();
     if (!t) return null;
     let treffer = Object.keys(wirkung).find((c) => c.trim().toLowerCase() === t);
+    const geklickt = !!treffer;
     // Getippt statt geklickt: welchen Knopf das Modell darin gelesen hat (knopfFrageLesen, 09.12.2026)
     if (!treffer && kern.lauf.chipGewaehlt && Object.hasOwn(wirkung, kern.lauf.chipGewaehlt)) treffer = kern.lauf.chipGewaehlt;
     if (!treffer) return null;
     kern.lauf.chipGewaehlt = null;
     const felder = Object.fromEntries(Object.entries(wirkung[treffer] || {}).filter(([f]) => !f.startsWith("_")));
-    if (Object.keys(felder).length) this.chipMerken(kern, kern.lauf.chipThema || null, felder, null, t);
-    return this.werteUebernehmen(kern, kern.lauf.chipThema || null, wirkung[treffer], t, "chip_gelesen");
+    /* Vorrang nur fuer den echten Klick (17.12.2026, Tom: "4,7" wurde zu
+       4,5). Getippter Text, den das Modell nur einem Knopf zuordnet, ist
+       kein Klick: Der Knopf fuellt vor, aber was das Modell in der ersten
+       Lesung genauer gelesen hat (4,7 statt "Ab 4,5", 10 statt 7 Naechte),
+       gilt. Deshalb kein chipFest und kein Schutz als Kernwert. */
+    if (geklickt) {
+      if (Object.keys(felder).length) this.chipMerken(kern, kern.lauf.chipThema || null, felder, null, t);
+      return this.werteUebernehmen(kern, kern.lauf.chipThema || null, wirkung[treffer], t, "chip_gelesen");
+    }
+    const p0 = kern.lauf.profil || {};
+    const vorher = Object.fromEntries(Object.keys(wirkung[treffer] || {}).map((f) => [f, p0[f] === undefined ? undefined : JSON.parse(JSON.stringify(p0[f]))]));
+    const r = this.werteUebernehmen(kern, kern.lauf.chipThema || null, wirkung[treffer], t, "knopf_vorgefuellt");
+    if (r?.felder?.length) {
+      kern.lauf.selbstGelesen = (kern.lauf.selbstGelesen || []).filter((f) => !r.felder.includes(f));
+      // vorher: fuer den Aenderungssatz zaehlt der Stand vor dem Vorfuellen ("statt 4,5" hat die Person nie gesagt)
+      kern.lauf.knopfVorgefuellt = { felder: r.felder, text: t, vorher };
+    }
+    return r;
   },
 
   /* RANGFOLGE - wer Recht hat, wenn Kern und Modell sich unterscheiden
@@ -4562,6 +4579,13 @@ const Werkzeugkasten = {
     return null;
   },
 
+  // Das Vorfuellen gilt fuer genau die Nachricht, zu der es gehoert (vor dem Zug ist zugSeit noch leer)
+  knopfVorgefuelltJetzt(kern) {
+    const kv = kern?.lauf?.knopfVorgefuellt;
+    if (!kv) return null;
+    const du = [...(kern.lauf.gespraech || [])].reverse().find((n) => n.role === "user");
+    return String(du?.content || "").trim().toLowerCase() === kv.text ? kv : null;
+  },
   chipAktiv(kern) {
     const c = kern?.lauf?.chipFest;
     if (!c) return null;
@@ -5688,6 +5712,10 @@ const Werkzeugkasten = {
          bewirkt (`aenderungsSatz`). Eine flache Kopie reicht: Verglichen
          werden Werte, nicht Objekte. */
       const vorStand = { ...p };
+      {
+        const kv = Werkzeugkasten.knopfVorgefuelltJetzt(kern);
+        if (kv && kv.vorher) for (const [f, w] of Object.entries(kv.vorher)) { if (w === undefined) delete vorStand[f]; else vorStand[f] = w; }
+      }
       const geaendert = [];
       const setze = (feld, wert) => {
         if (wert === undefined || wert === null || wert === "") return;
@@ -7802,7 +7830,8 @@ const Werkzeugkasten = {
       // Was gerade neu hereinkam - der Kern prueft danach, ob das Modell
       // es auch aufgenommen hat
       if (typeof Absicherung !== "undefined") Absicherung.herkunftVermerken(kern, vorStand);
-      kern.lauf.zuletztGemerkt = [...new Set([...(kern.lauf.selbstGelesen || []), ...geaendert])];
+      const vorgefuellt = (Werkzeugkasten.knopfVorgefuelltJetzt(kern)?.felder || []).filter((f) => p[f] !== undefined);
+      kern.lauf.zuletztGemerkt = [...new Set([...(kern.lauf.selbstGelesen || []), ...vorgefuellt, ...geaendert])];
       /* Was von der Person kommt, ist unantastbar.
          ----------------------------------------------------------------
          Am 27.09.2026 sagte jemand "Mit Flug", nannte auf die Frage nach
@@ -8877,7 +8906,7 @@ const Werkzeugkasten = {
         const mitStichprobe = ohneStichprobe && !!kern.lauf.stichprobe;
         // Waehrend die Wunschfrage noch laeuft: Wuensche aendern die Liste nicht (11.12.2026)
         const wunschRundeOffen = !!neuerWunsch && !Werkzeugkasten.fahrplan(p, kern.lauf)?.fertig?.gewichtung;
-        let ganz = false, satzL = null;
+        let ganz = false, satzL = null, zahlL = null;
         if (mitStichprobe) {
           listeSchritt = "Trefferliste mit Stichprobe durchgesehen";
           ganz = true;
@@ -8903,10 +8932,11 @@ const Werkzeugkasten = {
           kern.phase("Prüft die Trefferzahl");
           listeSchritt = "Trefferzahl geprüft";
           await Werkzeuge.trefferZahlZeigen();
-          satzL = Werkzeugkasten.zahlSatz(kern.lauf.listeZahl, Werkzeuge.zustand().trefferGesamt ?? idsJetzt.length, p, kern.lauf.listeAus);
+          zahlL = Werkzeuge.zustand().trefferGesamt ?? idsJetzt.length;
+          satzL = Werkzeugkasten.zahlSatz(kern.lauf.listeZahl, zahlL, p, kern.lauf.listeAus);
           if (satzL && !Zeiger.abbruch) kern.sagen(satzL);
         }
-        kern.notieren("liste_regel", { ganz, wechsel: Math.round(wechsel * 1000) / 1000, vorher: vorher ? vorher.length : null, jetzt: idsJetzt.length, schonImZug: !!schonImZug, stichprobe: mitStichprobe, wunschRunde: listeSchritt === null, satz: !!satzL });
+        kern.notieren("liste_regel", { ganz, wechsel: Math.round(wechsel * 1000) / 1000, vorher: vorher ? vorher.length : null, jetzt: idsJetzt.length, schonImZug: !!schonImZug, stichprobe: mitStichprobe, wunschRunde: listeSchritt === null, satz: !!satzL, gleich: zahlL != null && zahlL === kern.lauf.listeZahl });
         if (!Zeiger.abbruch) {
           if (ganz) {
             kern.lauf.durchgangIds = idsJetzt;
@@ -13410,7 +13440,8 @@ const Werkzeugkasten = {
   // Schluessel der Vorgaben fuer eine Vorlage - gleiche Vorgaben, keine
   // zweite Vorlage derselben Haeuser
   vorlageSchluessel(p) {
-    return this.eckdatenSchluessel(p) + this.filterSchluessel(p) + JSON.stringify([p.sortierung || null]);
+    // Die Wuensche zaehlen fuer die Auswahl, nicht fuer die Filterspalte (17.12.2026)
+    return this.eckdatenSchluessel(p) + this.filterSchluessel(p) + JSON.stringify([p.sortierung || null, (p.kriterien || []).map((k) => k.id)]);
   },
 
   /* Was in der Filterspalte steht.
@@ -13429,8 +13460,14 @@ const Werkzeugkasten = {
   filterSchluessel(p) {
     // Die Himmelsrichtung gehoert dazu, seit sich mehrere Regionen
     // gleichzeitig anhaken lassen - sie steht dann in der Spalte
+    /* Ohne die Wuensche (`kriterien`, 17.12.2026, Tom: "Ansicht, wo er
+       arbeitet, obwohl er gar nichts arbeitet" bei Sauberkeit). Sie stehen
+       in keiner Filterspalte, sondern ordnen nur die Auswahl
+       (vorlageSchluessel). Hier liessen sie die Seite veraltet aussehen,
+       der Fahrplan erzwang eine Suche, und das Arbeitsfenster ging auf,
+       ohne dass sich auf der Seite etwas aendern konnte. */
     return JSON.stringify([p.maxPreis || null, p.maxStrand ?? null, p.mindestbewertung || null, p.mindestSterne || null,
-      (p.kriterien || []).map((k) => k.id), p.ausstattung || [], p.verpflegung || null,
+      p.ausstattung || [], p.verpflegung || null,
       p.wlanInklusive || false,
       // Das Budget fuer die Unterkunft ist ein Filter wie der Nachtpreis:
       // aendert es sich, wird neu gesucht (22.11.2026)
@@ -16855,7 +16892,13 @@ const Werkzeugkasten = {
     if (neu === alt) {
       const neuAus = (p.zieleAus || []).filter((id) => !(ausVorher || []).includes(id));
       const namen = neuAus.map((id) => (typeof ZIEL_NACH_ID !== "undefined" && ZIEL_NACH_ID[id]?.name) || null).filter(Boolean);
-      const grund = namen.length ? ` In ${namen.length > 1 ? `${namen.slice(0, -1).join(", ")} und ${namen[namen.length - 1]}` : namen[0]} war ohnehin ${this.seitenTyp(p) === "hotel" ? "keins" : "keine"} dabei.` : "";
+      /* Gleiche Zahl: schweigen (17.12.2026, Tom: "wenn sich nichts
+         aendert, dass er das dann auch nicht macht", in beiden Armen).
+         Ausnahme bleibt der Fall vom 12.12.: Die Person hat selbst ein
+         Ziel ausgeschlossen, und dort war ohnehin nichts - dann wuerde sie
+         sich sonst fragen, ob der Ausschluss angekommen ist. */
+      if (!namen.length) return null;
+      const grund = ` In ${namen.length > 1 ? `${namen.slice(0, -1).join(", ")} und ${namen[namen.length - 1]}` : namen[0]} war ohnehin ${this.seitenTyp(p) === "hotel" ? "keins" : "keine"} dabei.`;
       return `Das ändert nichts an der Liste: weiterhin ${zahl(neu)}.${grund}`;
     }
     return neu < alt ? `Jetzt noch ${zahl(neu)} statt ${alt}.` : `Jetzt ${zahl(neu)} statt ${alt}.`;

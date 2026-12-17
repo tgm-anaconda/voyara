@@ -240,7 +240,7 @@ const NACHLESEN = {
      Moeglichkeiten kommen nummeriert mit; geantwortet wird die Nummer. */
   auswahl: { frage: "Welche der folgenden Moeglichkeiten meint die Person mit ihrer Antwort?",
     json: '{"wahl": Nummer der Moeglichkeit oder 0}',
-    regeln: ["Waehle eine Nummer nur, wenn die Antwort diese Moeglichkeit eindeutig meint - auch in eigenen Worten, umgangssprachlich oder mit Tippfehlern.", "Ein einfaches Ja auf eine Frage nach genau einer Moeglichkeit meint diese Moeglichkeit.", "0: keine der Moeglichkeiten, etwas anderes, eine Gegenfrage oder unklar."],
+    regeln: ["Waehle eine Nummer nur, wenn die Antwort diese Moeglichkeit eindeutig meint - auch in eigenen Worten, umgangssprachlich oder mit Tippfehlern.", "Ein einfaches Ja auf eine Frage nach genau einer Moeglichkeit meint diese Moeglichkeit.", "0: keine der Moeglichkeiten, etwas anderes, eine Gegenfrage oder unklar.", "Nennt die Antwort einen eigenen Wert (Zahl, Note, Dauer, Anzahl), den keine Moeglichkeit genau so enthaelt - etwa einen Wert zwischen zwei Moeglichkeiten oder darueber -, dann 0. Nicht auf die naechstliegende Moeglichkeit runden."],
     unklar: "" },
   /* Frage oder Antwort? (17.12.2026, Tom: "mich interessiert ob man ueber
      feiertage fliegen kann" wurde als Antwort eingeordnet). Zweite Lesung,

@@ -149,7 +149,9 @@ async (page) => {
         ev(e, "haus_ueberflogen").length === 0 || `${ev(e, "haus_ueberflogen").length} feste Halte in den Listendurchgaengen`,
         ev(e, "liste_regel").filter((x) => x.ganz && x.vorher != null && !x.stichprobe).every((x) => x.wechsel >= 0.40) || "Durchgang unter 40 %: " + JSON.stringify(ev(e, "liste_regel")),
         ev(e, "liste_regel").filter((x) => x.ganz === false && x.vorher != null).every((x) => x.wechsel < 0.40 || x.schonImZug) || "nur Zahl trotz großer Änderung",
-        ev(e, "liste_regel").filter((x) => x.ganz === false && !x.wunschRunde && !x.vorlage).every((x) => x.satz) || "nur Zahl ohne Satz",
+        ev(e, "liste_regel").filter((x) => x.ganz === false && !x.wunschRunde && !x.vorlage).every((x) => x.satz || x.gleich) || "nur Zahl ohne Satz",
+        // 17.12.2026: gleiche Zahl ohne eigenen Ausschluss -> kein Satz
+        !/Das ändert nichts an der Liste: weiterhin [^.]*\.(?! In )/.test(e.chat) || "'Das ändert nichts' ohne Grund",
         /Das ändert nichts an der Liste|Jetzt noch \d+|Jetzt \d+ .* statt \d+/.test(e.chat) || "kein Satz zur neuen Zahl (z. B. nach 'ohne Tirol')",
       ],
       "A24 Schnellblick: über die Vorschlagsansicht von Haus zu Haus, Agent-Klicks getrennt, beim zweiten Mal aus dem Wissen": [
