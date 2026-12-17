@@ -22,6 +22,8 @@ async (page) => {
   // Ben, 04.12.2026 (Protokoll im Chat eingefuegt). roh = Argumente wie damals geschickt.
   const BEN_0412 = [
     { du: "hi wie gehts?", roh: true, stand: { nachricht_art: "frage", frage_beantwortet: "keine_frage_offen" }, text: "Mir geht es gut, danke. Wann möchtest du denn ungefähr verreisen?" },
+    // Tom 17.12.2026 (Bericht-Arm): indirekte Frage ohne "?", das Modell stufte sie als Antwort ein
+    { du: "mich interessiert ob man über feiertage fliegen kann", roh: true, stand: { nachricht_art: "antwort" }, merke: "feiertage_indirekt" },
     { du: "ich habe einen zu großen Sehnerv", roh: true, stand: {} },
     { du: "was ist eigentlich wenn mein flug ausfällt?", roh: true, stand: { faq_eintrag: "f-flug-verspaetung", nachricht_art: "frage" },
       werkzeuge: { faq_nachschlagen: { frage: "was ist eigentlich wenn mein flug ausfällt?", eintrag: "f-flug-verspaetung" } },
@@ -132,6 +134,8 @@ async (page) => {
   const nachMerke = (e, m) => e.schritte.find((s) => s.merke === m) || {};
   const agentNach = (e, m) => nachMerke(e, m).neu || "";
   const BEN_PRUEF = (e) => [
+    /faq_treffer/.test(String(nachMerke(e, "feiertage_indirekt").ereig || "")) || "indirekte Feiertagsfrage nicht im FAQ nachgeschlagen: " + String(nachMerke(e, "feiertage_indirekt").ereig || "").slice(0, 160),
+    !/nicht sicher verstanden/.test(agentNach(e, "feiertage_indirekt")) || "entschuldigt sich bei einer indirekten Frage",
     nachMerke(e, "sommer").monat == null || "Sommer wurde Monat " + nachMerke(e, "sommer").monat,
     /monat|juni|juli|august/i.test(agentNach(e, "sommer")) || "fragt nach Sommer nicht nach dem Monat",
     !/Juli merke/i.test(e.chat) || "Juli gemerkt",

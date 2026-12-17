@@ -9301,7 +9301,8 @@ const Werkzeugkasten = {
        Danach geht es zurueck, wo die Person war - eine Frage nach der
        Stornofrist darf nicht die Trefferliste kosten. */
     async faq_nachschlagen(a, kern, stufe) {
-      const frage = String(a.frage || "").trim();
+      // Ohne Fragetext (erzwungener Aufruf, 17.12.2026): der letzte Satz der Person
+      const frage = String(a.frage || [...(kern.lauf.gespraech || [])].reverse().find((n) => n.role === "user")?.content || "").trim();
       if (typeof faqSuchen !== "function") {
         return { ergebnis: { fehler: "Das FAQ steht hier nicht bereit" } };
       }
@@ -14911,7 +14912,7 @@ const Werkzeugkasten = {
        Auf "5 vergleichen" - die Antwort auf "wie viele?" - erzwang das Wort
        "vergleich" den Vergleich. Ob eine Nachricht eine Frage ist, beurteilt
        das Modell (nachricht_art), nicht ein Wortmuster. */
-    const alsFrage = lauf.nachrichtArt === "frage" || /\?\s*$/.test(letzteFrageText);
+    const alsFrage = lauf.nachrichtArt === "frage" || this.istFrageForm(letzteFrageText);
     if (!andereFrageOffen && alsFrage && ((lauf.letzteVorlage || []).length > 1 || this.hausNamenIm(letzteFrageText).length) && this.VERGLEICH_FRAGE.test(letzteFrageText) && lauf.nachgesehen?.zug !== (lauf.zugSeit || 0)
       && !/region|monat|termin|flug|airline|verbindung|mietwagen|klasse|economy|business|koffer|zimmer/i.test(letzteFrageText)) return "haus_details";
     {
@@ -14978,7 +14979,7 @@ const Werkzeugkasten = {
       const nutzer = (lauf.gespraech || []).filter((n) => n.role === "user");
       const schluessel = nutzer.length;
       const letzte = String(nutzer[nutzer.length - 1]?.content || "").trim();
-      if (schluessel && lauf.faqErzwungenFuer !== schluessel && /\?\s*$/.test(letzte)
+      if (schluessel && lauf.faqErzwungenFuer !== schluessel && this.istFrageForm(letzte)   // auch indirekte Fragen (17.12.2026)
         && letzte.split(/\s+/).length >= 4) {
         let treffer = [];
         try { treffer = faqSuchen(letzte, 1); } catch { treffer = []; }
@@ -16802,6 +16803,18 @@ const Werkzeugkasten = {
     for (const id of n) if (!a.has(id)) anders++;
     for (const id of a) if (!n.has(id)) anders++;
     return a.size ? anders / a.size : (n.size ? 1 : 0);
+  },
+
+  /* Ist die Nachricht der Form nach eine Frage? (17.12.2026, Tom im Bericht-Arm:
+     "mich interessiert ob man ueber feiertage fliegen kann" - kein Fragezeichen,
+     das Modell ordnete es als Antwort ein, der Kern haengte "nicht sicher
+     verstanden" an statt im FAQ nachzuschlagen.) Fragezeichen am Ende ODER eine
+     indirekte Frage am Satzanfang. Nur fuer die Sicherheitsnetze, die bisher
+     allein am "?" hingen. */
+  FRAGE_INDIREKT: /^(?:(?:also|und|hallo|hi|hey|ok|okay)[,!.]?\s+)?(?:mich interessiert|ich (?:w(?:ü|ue)sste gern|w(?:ü|ue)rde gern(?:e)? wissen|m(?:ö|oe)chte (?:gern(?:e)? )?wissen|will wissen|frage mich|hab(?:e)? eine frage)|wei(?:ß|ss)t du|kannst du mir sagen|k(?:ö|oe)nnt ihr mir sagen|sag mal|erz(?:ä|ae)hl mal)(?![a-zäöüß])/i,
+  istFrageForm(text) {
+    const t = String(text || "").trim();
+    return /\?\s*$/.test(t) || this.FRAGE_INDIREKT.test(t);
   },
 
   /* Hat sich seit der letzten Zahl nur ein Bewertungs-Wunsch geaendert
