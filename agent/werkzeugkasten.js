@@ -7917,6 +7917,7 @@ const Werkzeugkasten = {
       /* Seit dem 22.11.2026 sagt der Kern die Zahl erst NACH der sichtbaren
          Suche, wenn eine ansteht (Ben: "nach jeder Absprache direkt
          nachgucken"). Sucht der Fahrplan nicht, bleibt es hier. */
+      Werkzeugkasten.preisBasisMerken(kern, p);
       let sucheFolgt = false;
       try { sucheFolgt = Werkzeugkasten.fahrplan(p, kern.lauf).phase === "suche" && !!kern.lauf.gesuchtMit; } catch { sucheFolgt = false; }
       if (!sucheFolgt) Werkzeugkasten.preisZahlSagen(kern, p);
@@ -8334,6 +8335,15 @@ const Werkzeugkasten = {
             kern.sagen(lage + vorbehalt);
             kern.lauf.lageImZug = lage + vorbehalt;
             kern.notieren("lage_gesagt", { haeuser: liste.length });
+            /* Die Lage nennt die Zahl schon mit dem Preis (17.12.2026). Ohne
+               diese Marke kam der Preissatz einen Zug spaeter nach: In Bens
+               Nachspiel "25 buchbar" nach 10.000 €, dann nach "Ab 4,5"
+               "Mit 10.000 € ... bleiben 13" - der Rueckgang kam von der
+               Note, der Satz schrieb ihn dem Budget zu. */
+            {
+              const pf = p.maxPreis ? "maxPreis" : (p.budgetGesamt ? "budgetGesamt" : null);
+              if (pf && p.vonPerson?.[pf]) kern.lauf.preisGezaehlt = `${pf}:${p[pf]}`;
+            }
             /* Kein Blick in einzelne Haeuser an dieser Stelle.
                ----------------------------------------------------------
                Bis zum 27.09.2026 oeffnete der Agent hier zwei Hausseiten,
@@ -8921,6 +8931,15 @@ const Werkzeugkasten = {
           listeSchritt = "Geänderte Trefferliste durchgesehen";
           await Werkzeuge.listeUeberfliegen({ zielSek: 2.5 });   // ohne die zwei festen Halte (14.12.2026, Tom: "wirkt unrealistisch ... immer an den gleichen Stellen")
           ganz = true;
+          /* Auch nach dem Durchgang die neue Zahl (17.12.2026): Bis hierhin
+             sagte sie nach einem geklickten "Ab 4,5" nur der verspaetete
+             Preissatz - dem Budget zugeschrieben. Hat der Kern die Aenderung
+             schon erklaert (aenderungSatz wartet), nicht doppelt. */
+          if (!kern.lauf.aenderungSatz && Number.isFinite(kern.lauf.listeZahl)) {
+            zahlL = Werkzeuge.zustand().trefferGesamt ?? idsJetzt.length;
+            satzL = Werkzeugkasten.zahlSatz(kern.lauf.listeZahl, zahlL, p, kern.lauf.listeAus);
+            if (satzL && !Zeiger.abbruch) kern.sagen(satzL);
+          }
         } else if ((wunschRundeOffen && wechsel === 0) || Werkzeugkasten.nurWunschGeaendert(kern.lauf, suchJetzt, p, Werkzeuge.zustand().trefferGesamt ?? idsJetzt.length)) {
           /* 17.12.2026 (Tom): Ein Wunsch wie Sauberkeit oder Essen ist kein
              Filter - "logischerweise aendert sich die Anzahl der Haeuser
@@ -15800,10 +15819,36 @@ const Werkzeugkasten = {
      stuende die Zahl zweimal da. Gerufen aus stand_merken oder, wenn
      gleich gesucht wird, nach der Suche (22.11.2026). Gibt zurueck, ob
      etwas gesagt wurde. */
+  /* Die anderen Filter zum Zeitpunkt der Preisangabe (17.12.2026). Kam
+     seitdem ein anderer Filter dazu (Note, Verpflegung, Art, Ziel ...),
+     stammt ein Teil des Rueckgangs von ihm - dann waere "Mit 10.000 €
+     bleiben 13" eine falsche Zuschreibung. Der Monat zaehlt nicht dazu:
+     Auf ihn wartet der Satz absichtlich ("sobald die Zeit steht"). */
+  preisRest(p) {
+    return JSON.stringify([p.mindestbewertung || null, p.mindestSterne || null, p.ausstattung || [], p.verpflegung || null,
+      !!p.wlanInklusive, p.maxStrand ?? null, this.seitenTyp(p), this.zielListe(p).slice().sort(), p.flugKlasse || null, p.flugAb || null]);
+  },
+  preisBasisMerken(kern, p) {
+    const pf = p.maxPreis ? "maxPreis" : (p.budgetGesamt ? "budgetGesamt" : null);
+    if (!pf || !kern?.lauf) return;
+    const key = `${pf}:${p[pf]}`;
+    if (kern.lauf.preisBasis?.key !== key) { try { kern.lauf.preisBasis = { key, rest: this.preisRest(p) }; } catch { /* ohne Basis wie bisher */ } }
+  },
   preisZahlSagen(kern, p) {
     // Die Zahl erst, wenn die Liste mit diesem Preis vor der Person steht (04.12.2026)
     if (!this.seiteZeigtStand(p, kern?.lauf)) return false;
     const preisFeld = p.maxPreis ? "maxPreis" : (p.budgetGesamt ? "budgetGesamt" : null);
+    this.preisBasisMerken(kern, p);
+    {
+      const b = kern.lauf.preisBasis, key = preisFeld ? `${preisFeld}:${p[preisFeld]}` : null;
+      let rest = null;
+      try { rest = this.preisRest(p); } catch { rest = null; }
+      if (key && b?.key === key && rest != null && b.rest !== rest && kern.lauf.preisGezaehlt !== key) {
+        kern.lauf.preisGezaehlt = key;
+        kern.notieren("preis_zahl_ueberholt", { feld: preisFeld });
+        return false;
+      }
+    }
     let gesagt = false;
       if (preisFeld && p.vonPerson?.[preisFeld] && (p.monat || (p.von && p.bis))
         && kern.lauf.preisGezaehlt !== `${preisFeld}:${p[preisFeld]}`) {

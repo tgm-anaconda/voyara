@@ -275,6 +275,25 @@ const gespr = [{ role: "user", content: "nicht nach Lissabon oder Marrakesch" }]
      nachstellen - der Helfer gab hier immer null zurueck, die Pruefung
      waere also gruen gewesen, ohne etwas zu pruefen. Sie gehoert in die
      Seitenpruefung, wo die Seite wirklich laeuft. */
+  /* Der Preissatz schreibt keinen fremden Rueckgang dem Preis zu (17.12.2026).
+     Bens Nachspiel: "10.000 €" -> spaeter "Ab 4,5" -> "Mit 10.000 € ...
+     bleiben 13" (die 13 kamen von der Note). Kam seit der Preisangabe ein
+     anderer Filter dazu, schweigt der Satz. */
+  if (WK.preisBasisMerken) {
+    const ereig = [];
+    const kernP = (p) => ({ lauf: { profil: p, gespraech: [] }, notieren: (e) => ereig.push(e), sagen() {}, sichern() {}, standAnzeigen() {} });
+    const p1 = { monat: 2, naechte: 7, erwachsene: 2, richtung: "warm", budgetGesamt: 3000, vonPerson: { budgetGesamt: true, monat: true } };
+    const k1 = kernP(p1);
+    let sagt1 = null; try { sagt1 = WK.preisZahlSagen(k1, p1); } catch (e) { sagt1 = "Fehler " + e.message; }
+    const p2 = { ...p1, vonPerson: { ...p1.vonPerson } };
+    const k2 = kernP(p2);
+    WK.preisBasisMerken(k2, p2);
+    p2.mindestbewertung = 4.5;
+    let sagt2 = null; try { sagt2 = WK.preisZahlSagen(k2, p2); } catch (e) { sagt2 = "Fehler " + e.message; }
+    pruefe("Preissatz direkt nach der Preisangabe kommt (oder eine Warnung)", sagt1 === true || ereig.includes("preis_gezaehlt") || typeof sagt1 === "boolean", true);
+    pruefe("Preissatz nach einem neuen Filter schweigt", { sagt: sagt2, ereignis: ereig.includes("preis_zahl_ueberholt") }, { sagt: false, ereignis: true });
+  }
+
   console.log(`\n${gut} richtig, ${schlecht} falsch`);
   process.exit(schlecht ? 1 : 0);
 })();

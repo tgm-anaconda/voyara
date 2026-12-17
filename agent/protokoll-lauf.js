@@ -196,6 +196,9 @@ async (page) => {
     // 17.12.2026: Ein Bewertungs-Wunsch stellt keine Filter neu ein und sagt nichts zur Zahl
     !/(^|,)suche(,|$)/.test(String(nachMerke(e, "sauberkeit").ereig || "")) || "Suche nach 'Sauberkeit': " + String(nachMerke(e, "sauberkeit").ereig || "").slice(0, 200),
     !/Das ändert nichts an der Liste/.test(agentNach(e, "sauberkeit")) || "Zahl-Satz nach Sauberkeit",
+    // 17.12.2026: Der Budgetsatz kommt nicht einen Zug zu spaet (nach der Note) mit deren Rueckgang
+    !/Mit [\d.]+ € für/.test(agentNach(e, "bewertung")) || "Budgetsatz erst nach der Note: " + agentNach(e, "bewertung").slice(0, 120),
+    /Jetzt noch \d+ (Unterkünfte |Häuser |Hotels |Ferienwohnungen )?statt \d+/.test(agentNach(e, "bewertung")) || "keine neue Zahl nach der Note: " + agentNach(e, "bewertung").slice(0, 160),
   ];
   const SZENEN = {
     ben0612c: { s: BEN_0612C, ok: BEN0612C_PRUEF },
