@@ -351,7 +351,7 @@ function flugAbschnitt() {
     const ort = info.ort || (f && f.flug.fromCode) || "";
     const ab = Flug.flughaefen().map((h) => `<option value="${h.code}" ${h.code === ort ? "selected" : ""}>${h.name}</option>`).join("");
     const vor = f && f.gewaehlt && Flug.mitVorauswahl?.() && Flug.vorauswahl(entry.ziel)?.id === f.id;
-    const vorText = vor ? `<small class="kf-vorauswahl">Vorausgewählt: ${f.flug.stops ? "die günstigste Verbindung mit den wenigsten Umstiegen" : "der günstigste Direktflug"} ab ${f.flug.from}. Du kannst eine andere Verbindung wählen.</small>` : "";
+    const vorText = vor ? `<small class="kf-vorauswahl">Vorausgewählt: ${f.flug.stops ? "die günstigste Verbindung mit den wenigsten Umstiegen" : "der günstigste Direktflug"} ab ${f.flug.from}.</small>` : "";
     const text = f && f.gewaehlt
       ? `<strong>${f.flug.airline} · ${f.flug.depart}-${f.flug.arrive} · ${formatPrice(f.gesamt)}</strong>
          <small>${f.flug.stops === 0 ? "Direkt" : `${f.flug.stops} Stopp`} · ${Flug.KLASSEN[fs.klasse].label} · ${fs.koffer ? "mit Koffer" : "Handgepäck"}${f.flug.rueckAb ? ` · Rückflug ${f.flug.rueckAb}` : ""}</small>${vorText}`

@@ -10949,6 +10949,8 @@ const Werkzeugkasten = {
          des Modells, in der Mitte beschnitten, und ohne Hinweis, dass der
          Preis ueber dem Budget lag. Haus, Zeitraum, Zimmer und Preis
          stehen fest; dafuer braucht es kein Modell. */
+      const flugSatz = Werkzeugkasten.flugVorauswahlSatz(item);
+      if (flugSatz) kern.notieren("flug_vorauswahl_genannt", { satz: flugSatz });
       if (!kern.darf("buchen")) {
         const p0 = kern.lauf.profil || {};
         // Das Budget gilt fuer Unterkunft und Flug (09.12.2026, Ben: Variante A) - verglichen wird die Summe der Kasse
@@ -10964,6 +10966,7 @@ const Werkzeugkasten = {
            Pflichtangabe, keine Zusammenfassung. */
         const teile = [
           ueber ? `Die Reise liegt über deinem Budget von ${Politik.euro(p0.budgetGesamt)}.` : null,
+          flugSatz,
           Werkzeugkasten.ABSCHLUSS_FRAGE,
         ].filter(Boolean);
         kern.sagenUndMerken(teile.join(" "));
@@ -10979,6 +10982,7 @@ const Werkzeugkasten = {
       return {
         ergebnis: { vorbereitet: true, zusammenfassung: z, ausgefuellt: getan,
           hinweis: `${getan.length ? `Sag in einem kurzen Satz, was du ausgefuellt hast: ${getan.join(", ")}. Nur das - nichts, was du nicht selbst eingetragen hast. ` : ""}`
+            + (flugSatz ? `Sag dazu woertlich: "${flugSatz}" `: "")
             + (kern.darf("buchen")
               ? "Du darfst abschliessen: Nenn Haus, Zeitraum und Gesamtpreis und ruf buchung_abschliessen im selben Zug."
               : "Nenn Haus, Zeitraum und Gesamtpreis und frag, ob du abschliessen sollst. Erst nach einem klaren Ja buchung_abschliessen rufen.") },
@@ -17844,6 +17848,18 @@ const Werkzeugkasten = {
   KASSE_ZUSAGE_FRAGE: "Deine Kontaktdaten sind aus deinem Profil schon eingetragen. Soll ich die Buchung abschließen?",
   KASSE_ZUSAGE_CHIPS: ["Ja, abschließen", "Noch nicht"],
   /* Einmal nach dem Flug fragen, wenn vorher "ohne Flug" (Ben, 08.12.2026) */
+  /* Flug-Satz (Tom 18./19.12.2026): Die Vorauswahl wird ehrlich benannt,
+     aber nicht zur Aenderung aufgefordert. Nur wenn ein Flug dabei ist und
+     in der Kasse noch genau die Vorauswahl steht; in beiden Armen gleich. */
+  flugVorauswahlSatz(item) {
+    try {
+      if (!item || typeof Flug === "undefined" || !Flug.mitVorauswahl?.()) return null;
+      if (!(Flug.get?.() || Flug.lesen?.() || {}).mit) return null;
+      const v = Flug.vorauswahl(item.ziel), f = Flug.wahl(item.ziel);
+      if (!v || !f || f.id !== v.id || !v.from) return null;
+      return `Den Flug habe ich passend zu deinen Reisedaten eingestellt: ${v.stops ? "die günstigste Verbindung mit den wenigsten Umstiegen" : "der günstigste Direktflug"} ab ${v.from}.`;
+    } catch { return null; }
+  },
   FLUG_NACHFRAGE: "Du hattest am Anfang gesagt, dass du ohne Flug reisen möchtest. Soll es dabei bleiben, oder soll ich doch einen Flug dazu heraussuchen?",
   FLUG_NACHFRAGE_CHIPS: ["Ohne Flug", "Doch mit Flug"],
   // Was der Agent vor dem Abschluss prueft: nur, was im Gespraech feststeht
