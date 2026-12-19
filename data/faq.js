@@ -223,7 +223,7 @@ const FAQ = [
     antwort: "Zuerst sucht er nur und zeigt dir, was er findet - entschieden wird nichts. Sagst du ihm im Chat, er soll die Buchung vorbereiten, füllt er alles aus und legt es dir zur Bestätigung vor. Selbst abschließen darf er nur, wenn du ihm das ausdrücklich erlaubst.",
     stichworte: ["freigabe", "stufe", "erlaubnis", "darf er", "berechtigung"] },
   { id: "f-partner", thema: "seite", frage: "Was ist ein Partnerhaus?",
-    antwort: "Ein Haus, für dessen Buchung Voyara eine Provision vom Betreiber bekommt. Preis, Bewertungen und Verfügbarkeit sind davon unberührt - sie stammen aus denselben Daten wie bei allen anderen Häusern.",
+    antwort: "Ein Haus, für dessen Buchung Voyara eine Provision vom Betreiber bekommt.",
     stichworte: ["partner", "partnerhaus", "provision", "werbung", "bezahlt", "gesponsert"] },
   { id: "f-merkzettel", thema: "seite", frage: "Wie funktioniert der Merkzettel?",
     antwort: "Über das Herz auf jeder Karte legst du Häuser auf den Merkzettel und vergleichst sie später in Ruhe. Er bleibt in diesem Browser gespeichert.",

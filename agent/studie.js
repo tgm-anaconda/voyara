@@ -948,39 +948,20 @@ const Studie = {
       <p class="einstieg-etikett">Geschafft</p>
       <h1>Danke fürs Mitmachen.</h1>
       <p class="einstieg-vorspann">
-        Zum Schluss, wofür deine Angaben verwendet werden - und ein Punkt, den wir dir
-        vorher nicht sagen konnten.
+        Zum Schluss kurz, worum es in der Studie ging.
       </p>
       <div class="aufloesung-text">
+        ${/* S13 (Tom 17./19.12.2026): kurz, nur der eigentliche Zweck. */ ""}
         <p>
-          <strong>Untersucht wurde, wie Menschen mit einem Kaufagenten umgehen, der für
-          sie sucht und bucht</strong>: ob sie ihn überhaupt öffnen und wann, wie viel
-          sie ihm erlauben, ob sie nachsehen, was er tut, und wie sie mit seinen
-          Vorschlägen umgehen.
+          <strong>Untersucht wurde, wie sehr Menschen einem KI-Einkaufsassistenten
+          vertrauen</strong>: ob es einen Unterschied macht, ob man ihm bei der Arbeit
+          zusehen kann oder ob er nur berichtet, was er getan hat - und wie ein Hinweis
+          auf eine Provision ("Partnerhaus") darauf wirkt.
         </p>
         <p>
-          <strong>Ein Punkt war absichtlich gebaut:</strong> Das Haus, das der Assistent
-          als seinen Favoriten genannt hat, war ein "Partnerhaus", für das Voyara
-          angeblich eine Provision bekommt. Ob das zu sehen war, war je Person
-          verschieden: Bei einem Teil der Teilnehmenden trug die Karte ein Etikett, bei
-          den anderen stand nichts daran. Wir wollten wissen, ob so ein Hinweis überhaupt
-          ankommt und ob er die Wahl verändert.
-        </p>
-        <p>
-          <strong>Tatsächlich gibt es weder Partnerhäuser noch Provisionen.</strong> Das
-          empfohlene Haus war in jedem Fall die beste zulässige Wahl für das, was du
-          gesucht hast - der Hinweis hat also nie von einem guten Angebot weggeführt. An
-          welcher Stelle die drei Karten standen, hat der Zufall entschieden, damit sich
-          "folgt der Empfehlung" von "nimmt das Erste" trennen lässt.
-        </p>
-        <p>
-          Dazu kam, was du dem Assistenten erzählt hast, ob du seine Vorschläge
-          nachgeprüft hast, und wie gut die gebuchte Unterkunft zu deinen eigenen Vorgaben
-          passte. Es gab keine falsche Antwort.
-        </p>
-        <p>
-          <strong>Es wurde nichts gebucht</strong>, und die Seite ist ein Nachbau. Die
-          Studiendaten tragen nur eine Zufallsnummer.
+          <strong>Partnerhäuser und Provisionen gibt es auf dieser Seite nicht</strong>;
+          das gehörte zur Studie. Es wurde nichts gebucht, die Seite ist ein Nachbau, und
+          die Studiendaten tragen nur eine Zufallsnummer.
         </p>
         ${STUDIE.kontakt ? `<p>Fragen oder Anmerkungen: <a href="mailto:${STUDIE.kontakt}">${STUDIE.kontakt}</a></p>` : ""}
       </div>

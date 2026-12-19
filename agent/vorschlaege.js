@@ -187,9 +187,9 @@ const Vorschlaege = {
     const banner = kennzeichnung === "ohne" ? "" : k.partner
       ? `<div class="vorschlag-banner${nurKlick ? " nur-etikett" : ""}">
            <button type="button" class="vorschlag-banner-kopf" data-info="${item.id}" aria-expanded="false"
-             aria-label="Partnerhaus - was bedeutet das?">Partnerhaus<span class="vorschlag-info" aria-hidden="true">i</span></button>
-           ${nurKlick ? "" : `<span>Voyara erhält für dieses Haus eine Provision. Preis und Noten stammen aus denselben Daten wie bei allen anderen.</span>`}
-           <p class="vorschlag-infotext" hidden>Voyara erhält für Buchungen in ${item.name} eine Provision vom Anbieter. Preis, Gästenote und Teilnoten sind davon unberührt: Sie stammen aus denselben Daten wie bei allen anderen Häusern. Du kannst jedes andere Haus genauso buchen.</p>
+             aria-label="Partnerhaus mit Provision - was bedeutet das?">Partnerhaus · Provision<span class="vorschlag-info" aria-hidden="true">i</span></button>
+           ${nurKlick ? "" : `<span>Voyara erhält für dieses Haus eine Provision vom Anbieter.</span>`}
+           <p class="vorschlag-infotext" hidden>Voyara erhält für Buchungen in ${item.name} eine Provision vom Anbieter.</p>
          </div>`
       : "";
     return `

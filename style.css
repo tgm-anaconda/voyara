@@ -2953,7 +2953,7 @@ body.agent-open .vorschlag-schirm { left: 380px; }
    Dort verschob sie die Zeilen aller folgenden Angaben, sodass die
    Teilnoten der drei Karten nicht mehr auf einer Hoehe lagen und die
    Ansicht nicht mehr auf einen Bildschirm passte. */
-.vorschlag-karte.ist-partner { border-color: #e0a94e; box-shadow: 0 0 0 2px rgba(224, 169, 78, .35); }
+/* S10 (Tom 19.12.2026): kein Leuchten/Bernsteinrahmen mehr um die Partnerkarte - W ist nur das Etikett. Klasse bleibt (Pruefungen). */
 /* Der Favorit, sichtbar (15.11.2026)
    ------------------------------------------------------------------
    Wunsch des Nutzers: "Es koennte halt auch sein, dass Leute das nicht

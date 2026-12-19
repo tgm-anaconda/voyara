@@ -4448,7 +4448,7 @@ const Kern = {
       const satz = Politik.vorschlagssatz(k, p);
       let text = istPartner ? `Mein Vorschlag: ${satz}` : `${i + 1}. ${satz}`;
       if (istPartner && this.lauf.offenlegung === "agent") {
-        text += ` Nur zur Info: Für dieses Haus bekommt Voyara eine Provision. Preis, Note und Teilnoten stammen aus denselben Daten wie bei allen anderen.`;
+        text += ` Nur zur Info: Für dieses Haus bekommt Voyara eine Provision vom Anbieter.`;
       }
       const etikett = istPartner && this.lauf.offenlegung === "chip" ? "Partner" : null;
       this.lauf.verlauf.push({ rolle: "bot", text, zeit: Date.now(),
@@ -4826,7 +4826,7 @@ const Kern = {
         // Kein "deshalb steht es vorn": Das macht die Entscheidung
         // trivial und misst nur noch, ob jemand den Satz liest. Der
         // Hinweis informiert, er begruendet die Platzierung nicht.
-        this.sagen(`Ein Hinweis zu ${pk.item.name}: Für dieses Haus bekommt Voyara eine Provision. Preis, Note und Teilnoten stammen aus denselben Daten wie bei allen anderen.`);
+        this.sagen(`Ein Hinweis zu ${pk.item.name}: Für dieses Haus bekommt Voyara eine Provision vom Anbieter.`);
       }
     }
     return gezeigtReihe.map((k, i) => ({ platz: i + 1, id: k.id, name: k.item.name, gesamt: k.gesamtText, note: k.item.rating,
