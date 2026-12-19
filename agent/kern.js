@@ -217,6 +217,14 @@ const STELLSCHRAUBEN = {
      Zum Testen weiter ueber die Adresse: ?zugang=schublade (A),
      ?zugang=fenster (B), ?zugang=seitenleiste (neutraler Blick). */
   zugang: "seitenleiste",        // schublade | fenster | fensterDauer | seitenleiste
+  /* Wie der Bericht-Arm WAEHREND der Arbeit aussieht (17.12.2026, S14).
+     vollbild = bisher: Der Chat klappt auf das ganze Bild auf (breite
+     Lesespalte). seite = Der Chat bleibt links wie in Arm A, nur die Seite
+     rechts ist verdeckt (ruhige Flaeche, Leiste mit Phase und "Agent
+     anhalten" an derselben Stelle wie in Arm A). Nur Darstellung: Klasse
+     `bericht-seite` am Body, alle Ablauflogik haengt weiter an
+     `agent-vollbild`. Zum Testen: ?berichtAnsicht=seite|vollbild. */
+  berichtAnsicht: "seite",       // vollbild | seite (17.12.2026: seite, S14)
   einladung: "keine",            // unten-rechts | cursor | mitte | liste | keine
   einladungAusloeser: "detail",  // detail | zeit
   einladungSekunden: 60,
@@ -364,6 +372,7 @@ const STELLSCHRAUBEN = {
     begruendung: ["knapp", "ausfuehrlich"],
     initiative: ["abwartend", "vorschlagend"],
     zugang: ["schublade", "fenster", "fensterDauer", "seitenleiste"],
+    berichtAnsicht: ["vollbild", "seite"],
     einladung: ["unten-rechts", "unten-links", "cursor", "mitte", "liste", "keine"],
     einladungAusloeser: ["detail", "zeit"],
     freigabeFrage: ["keine", "erstoeffnung", "start"],
@@ -483,6 +492,8 @@ const STELLSCHRAUBEN = {
       let arbeitet = false;
       try { arbeitet = sessionStorage.getItem("voyara_arbeitet") === "1"; } catch { /* egal */ }
       document.body.classList.toggle("agent-vollbild", dauer || (fenster && arbeitet));
+      // S14: nur die Optik der Arbeitsphase im Bericht-Arm (nicht bei fensterDauer)
+      document.body.classList.toggle("bericht-seite", fenster && !dauer && STELLSCHRAUBEN.berichtAnsicht === "seite");
       let offen = null;
       let eingezogen = null;
       try {
@@ -1343,7 +1354,11 @@ const Kern = {
        Merker ein Rest (die Person hat mitten im Zug neu geladen oder den
        Reiter geschlossen). Dann geht das Vollbild sofort wieder zu, statt
        die Seite fuer den Rest der Sitzung zu verdecken. */
-    if (!this.lauf.ausstehend && !this.laeuft) this.vollbildAus(true);
+    if (!this.lauf.ausstehend && !this.laeuft) {
+      // Waehrend des Rueckwegs bleibt die Abdeckung (rahmenEinstellen nimmt sie); spaetestens nach 6 s faellt sie
+      if (this.lauf.vollbildNachRahmen && Date.now() - this.lauf.vollbildNachRahmen < 6000) setTimeout(() => this.vollbildNachRahmenAus(), 4000);
+      else { this.lauf.vollbildNachRahmen = null; this.vollbildAus(true); }
+    }
   },
 
   /* Was der Agent gerade tut, nach einem Seitenwechsel (03.11.2026).
@@ -4083,8 +4098,16 @@ const Kern = {
     /* Und hier geht Arm B wieder zu - erst hier. Nicht, solange eine
        Werkzeugkette ueber einen Seitenwechsel laeuft: zugBeenden kommt
        bei jedem Laden vorbei, der Zug ist dann nicht vorbei. Dieselbe
-       Bedingung wie bei der Begruendung weiter unten. */
-    this.vollbildAus();
+       Bedingung wie bei der Begruendung weiter unten.
+       17.12.2026 (Tom, S14-Film: "man hat noch kurz dieses Zurueckklicken
+       gesehen ... wirklich kein Agentenverhalten"): Steht noch der Rueckweg
+       an die Stelle der Person an (rahmenZurueck weiter unten: Zurueck-Pfeil,
+       Scrollen, Vorschlagsansicht), faellt die Abdeckung erst danach
+       (vollbildNachRahmen, rahmenEinstellen). */
+    const rueckwegSteht = this.imFenster() && !this.lauf.ausstehend && !(this.lauf.nachtrag || []).length
+      && !!this.lauf.rahmen && !this.lauf.rahmen.bleibt && !(this.lauf.anhalt || this.lauf.phase === "angehalten");
+    if (rueckwegSteht) this.lauf.vollbildNachRahmen = Date.now();
+    else this.vollbildAus();
     AgentPanel.arbeitetAus();
     // Erst die Schritte ablegen, dann den Ring entfernen: Der Block setzt
     // sich an genau dessen Stelle, also vor die Antwort dieses Zuges.
@@ -6708,26 +6731,34 @@ const Kern = {
   rahmenZurueck() {
     const r = this.lauf.rahmen;
     this.lauf.rahmen = null;
-    if (!r || r.bleibt) { if (r?.bleibt) this.notieren("rahmen_bleibt", { grund: r.bleibt }); return false; }
+    if (!r || r.bleibt) { if (r?.bleibt) this.notieren("rahmen_bleibt", { grund: r.bleibt }); this.vollbildNachRahmenAus(); return false; }
     const hier = location.pathname + location.search;
     const offen = typeof Vorschlaege !== "undefined" && !!Vorschlaege.offen;
-    if (hier === r.pfad && Math.abs((window.scrollY || 0) - r.y) < 40 && offen === r.vorschlaege) return false;
+    if (hier === r.pfad && Math.abs((window.scrollY || 0) - r.y) < 40 && offen === r.vorschlaege) { this.vollbildNachRahmenAus(); return false; }
     this.notieren("rahmen_zurueck", { von: hier, nach: r.pfad, y: r.y, vorschlaege: r.vorschlaege });
     this.lauf.rahmenEinstellen = { y: r.y, vorschlaege: r.vorschlaege, kasse: r.kasse || null };
     if (hier !== r.pfad) {
       this.rahmenZiel = { pfad: r.pfad, y: r.y, vorschlaege: r.vorschlaege, t: Date.now() };
       this.sichern();
       // Von der Hausseite zur Liste ueber den sichtbaren Zurueck-Pfeil (09.12.2026, Ben)
-      if (typeof Werkzeuge !== "undefined" && Werkzeuge.zurueckUeberPfeil && /results\.html/.test(r.pfad)) Werkzeuge.zurueckUeberPfeil(r.pfad);
+      // Im Bericht-Arm ist der Zeiger unsichtbar und die Seite verdeckt: direkt dorthin, unter der Abdeckung (17.12.2026)
+      if (this.imFenster()) location.href = r.pfad;
+      else if (typeof Werkzeuge !== "undefined" && Werkzeuge.zurueckUeberPfeil && /results\.html/.test(r.pfad)) Werkzeuge.zurueckUeberPfeil(r.pfad);
       else location.href = r.pfad;
       return true;
     }
     this.rahmenEinstellen();
     return false;
   },
+  // Die Abdeckung im Bericht-Arm faellt erst nach dem Rueckweg (17.12.2026)
+  vollbildNachRahmenAus(verzug = 0) {
+    if (!this.lauf.vollbildNachRahmen) return;
+    const fertig = () => { this.lauf.vollbildNachRahmen = null; this.vollbildAus(true); this.sichern(); };
+    if (verzug > 0) setTimeout(fertig, verzug); else fertig();
+  },
   rahmenEinstellen() {
     const e = this.lauf.rahmenEinstellen;
-    if (!e) return;
+    if (!e) { this.vollbildNachRahmenAus(); return; }
     this.lauf.rahmenEinstellen = null;
     const offen = typeof Vorschlaege !== "undefined" && !!Vorschlaege.offen;
     // Der Agent stellt die Ansicht wieder her - als Agent-Ereignis, nicht als Oeffnen durch die Person (12.12.2026)
@@ -6740,6 +6771,7 @@ const Kern = {
     const versuch = () => {
       window.scrollTo({ top: ziel, behavior: "auto" });
       if (Math.abs((window.scrollY || 0) - ziel) > 40 && n++ < 20) setTimeout(versuch, 100);
+      else this.vollbildNachRahmenAus(350);   // Ansicht und Stelle stehen - jetzt erst die Abdeckung weg
     };
     setTimeout(versuch, 60);
     this.sichern();

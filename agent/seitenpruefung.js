@@ -660,7 +660,21 @@ const Seitenpruefung = {
       && k.right >= window.innerWidth - 1 && k.bottom >= window.innerHeight - 1;
     const main = document.querySelector(".app-main");
 
-    if (vollbild) {
+    /* S14 (17.12.2026): Mit `bericht-seite` bleibt der Chat links, und eine
+       Flaeche (body::after) deckt die Seite rechts davon. Geprueft wird dann,
+       dass Chat und Flaeche zusammen das ganze Fenster decken. */
+    const seite = document.body.classList.contains("bericht-seite") && window.matchMedia("(min-width: 1041px)").matches;
+    if (vollbild && seite) {
+      const f = getComputedStyle(document.body, "::after");
+      const links = parseFloat(f.left);
+      const ok = f.content && f.content !== "none" && f.position === "fixed" && Number.isFinite(links)
+        && Math.abs(links - k.right) <= 2 && parseFloat(f.top) <= 1 && parseFloat(f.right) <= 1 && parseFloat(f.bottom) <= 1;
+      if (!ok) this.befund("Arm B", "Die Flaeche neben dem Chat deckt die Seite waehrend der Arbeit nicht vollstaendig", { chatRechts: Math.round(k.right), flaeche: { content: f.content, left: f.left, top: f.top, right: f.right, bottom: f.bottom } });
+      else this.bestanden();
+      if (!main) this.befund("Arm B", "Kein .app-main gefunden - die Abschirmung kann nicht greifen");
+      else if (!main.hasAttribute("inert")) this.befund("Arm B", "Die Seite hinter der Flaeche ist nur verdeckt, nicht stillgelegt (kein inert) - sie nimmt weiter Tastaturfokus");
+      else this.bestanden();
+    } else if (vollbild) {
       // 1. Waehrend der Arbeit: deckt das ganze Fenster
       if (!deckt) {
         this.befund("Arm B", "Der Chat deckt das Fenster waehrend der Arbeit nicht vollstaendig - die Seite scheint durch", {
