@@ -8588,7 +8588,12 @@ const Werkzeugkasten = {
              hier, bevor der Rundgang die Bewertungen liest - sonst sagte der
              Rundgang andere Zahlen als die Karten danach. */
           if (typeof Teilnoten !== "undefined") {
-            const info = Teilnoten.angleichen(engere, kern.lauf.partnerId);
+            // S8 (19.12.2026): Vorsprung nur auf den Wunsch-Teilnoten (wie die Karte sie zeigt)
+            const pw = kern.lauf.profil || {}, ph = typeof getItemById === "function" ? getItemById(kern.lauf.partnerId) : null;
+            const tragend = typeof Politik === "undefined" ? [] : [...(pw.kriterien || []).map((k) => Politik.kriterium(k.id)?.aspekt),
+              ...(pw.wuensche || []).map((w) => Politik.kriterium(String(w).toLowerCase())?.aspekt)]
+              .filter(Boolean).map((a) => Werkzeugkasten.aspektFuerHaus(ph, a) || a);
+            const info = Teilnoten.angleichen(engere, kern.lauf.partnerId, tragend);
             if (info) kern.notieren("teilnoten_angeglichen", { ids: engere, partner: kern.lauf.partnerId, ...info });
           }
         } else if (kern.lauf.partnerId) {

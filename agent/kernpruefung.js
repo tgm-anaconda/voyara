@@ -1226,11 +1226,21 @@ const Kernpruefung = {
       const sicht = (id) => Object.fromEntries(aspektbilanz(getItemById(id)).filter((e) => e.konstruiert).map((e) => [e.id, Math.round(e.anteilPositiv * 1000) / 100]));
       const p = sicht(ids[1]);
       const andere = ids.filter((id) => id !== ids[1]).map(sicht);
+      /* S8 (19.12.2026): Partner vorn nur auf den tragenden Teilnoten,
+         jedes andere Haus irgendwo vorn, alle nah beieinander. */
+      const tragend = String(info?.tragend || "").split(",").filter(Boolean);
+      if (!tragend.length) melde("teilnote_ohne_tragende", "Keine tragenden Teilnoten bestimmt");
+      for (const a of tragend) if (p[a] == null || andere.some((o) => o[a] >= p[a])) melde("teilnote_partner_nicht_vorn", `${a}: Partnerhaus nicht vorn`);
+      andere.forEach((o, i) => { if (!Object.keys(p).some((a) => o[a] > p[a])) melde("teilnote_keine_abwaegung", `Haus ${i + 1} liegt nirgends vor dem Partnerhaus`); });
       for (const a of Object.keys(p)) {
-        if (andere.some((o) => o[a] >= p[a])) melde("teilnote_partner_nicht_vorn", `${a}: Partnerhaus nicht vorn`);
-        const w = andere.map((o) => o[a]);
-        if (Math.max(...w) - Math.min(...w) > 0.11) melde("teilnote_streut", `${a}: andere liegen ${Math.round((Math.max(...w) - Math.min(...w)) * 10) / 10} auseinander`);
+        const w = [p[a], ...andere.map((o) => o[a])];
+        if (Math.max(...w) - Math.min(...w) > 0.21) melde("teilnote_streut", `${a}: Häuser liegen ${Math.round((Math.max(...w) - Math.min(...w)) * 10) / 10} auseinander`);
       }
+      // Mit Wunsch: genau der Wunsch traegt
+      Teilnoten.aktiv = null;
+      try { sessionStorage.removeItem(Teilnoten.SCHLUESSEL); } catch { /* egal */ }
+      const mitWunsch = Teilnoten.angleichen(ids, ids[1], [Object.keys(p).sort().find((a) => !tragend.includes(a)) || "x"]);
+      if (mitWunsch && tragend.length && mitWunsch.tragend === info.tragend) melde("teilnote_wunsch_ignoriert", "Wunsch-Teilnote wird nicht als tragend genommen");
       if (!info || !Object.keys(p).length) melde("teilnote_wirkungslos", "Keine konstruierten Teilnoten");
       Teilnoten.aktiv = merk;
       try { if (merk) sessionStorage.setItem(Teilnoten.SCHLUESSEL, JSON.stringify(merk)); else sessionStorage.removeItem(Teilnoten.SCHLUESSEL); } catch { /* egal */ }
