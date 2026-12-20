@@ -2165,7 +2165,35 @@ body.startschirm-offen { overflow: hidden; }
 
 /* Fragebogen */
 .einstieg-fragen .einstieg-blatt { max-width: 700px; }
-.einstieg-fragen-lang .einstieg-blatt { max-width: 720px; }
+.einstieg.fragen-lang .einstieg-blatt { max-width: 720px; }
+/* Ein fester Rahmen fuer alle Teile des Bogens (20.12.2026, Tom): gleiche
+   Breite und Hoehe, Kopf oben und Knopf unten bleiben stehen, nur der
+   Inhalt dazwischen wechselt. Was nicht passt, scrollt im Inneren. */
+.einstieg.fragen-lang .einstieg-blatt {
+  display: flex; flex-direction: column; width: 100%; box-sizing: border-box;
+  height: min(860px, calc(100vh - 48px)); height: min(860px, calc(100dvh - 48px));
+  overflow: hidden;
+}
+.einstieg.fragen-lang .einstieg-blatt > * { flex: none; }
+.einstieg.fragen-lang .einstieg-blatt h1 { font-size: 1.5rem; }
+.einstieg.fragen-lang .einstieg-vorspann { max-width: none; margin: 0 0 6px; }
+.einstieg.fragen-lang .fb-seite-zahl { margin: 0; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.einstieg.fragen-lang .fb-form {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; align-content: start;
+  margin: 0; padding: 10px 8px 2px 0; scrollbar-gutter: stable;
+}
+.einstieg.fragen-lang .fb-block { border-top: none; padding-top: 0; }
+.fb-mehr {
+  position: absolute; left: 0; right: 0; bottom: 100%; padding: 30px 0 8px; pointer-events: none;
+  font-size: .8rem; font-weight: 600; color: var(--brand-700);
+  background: linear-gradient(rgba(255,255,255,0), #fff 62%);
+}
+.fb-mehr[hidden] { display: none; }
+.einstieg.fragen-lang .einstieg-fuss { position: relative; padding-top: 12px; border-top: 1px solid var(--line); }
+.einstieg.fragen-lang .einstieg-fuss .einstieg-knopf { min-width: 180px; }
+@media (max-width: 640px) {
+  .einstieg.fragen-lang .einstieg-blatt { height: 100vh; height: 100dvh; }
+}
 .fb-entwurf {
   display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 100px;
   background: var(--accent-100); color: var(--accent-600);

@@ -844,9 +844,10 @@ const Studie = {
       <h1>Ein paar Fragen zu deiner Buchung und zu dir</h1>
       <p class="einstieg-vorspann">Etwa vier Minuten, ${alleFragen.length} Fragen. Es gibt keine
         richtigen oder falschen Antworten.</p>
+      <p class="fb-hinweis fb-seite-zahl"></p>
       <form id="fragebogenForm" class="fb-form" novalidate>
-        ${bloecke.map((b) => `
-          <section class="fb-block">
+        ${bloecke.map((b, i) => `
+          <section class="fb-block" data-seite="${i}" ${i ? "hidden" : ""}>
             <h3>${b.titel}</h3>
             ${b.hinweis ? `<p class="fb-hinweis">${b.hinweis}</p>` : ""}
             ${Fragebogen.html(b.fragen)}
@@ -854,8 +855,44 @@ const Studie = {
         <p class="konto-fehler" hidden>Ein paar Fragen sind noch offen - sie sind markiert.</p>
       </form>
       <div class="einstieg-fuss">
-        <button type="submit" form="fragebogenForm" class="einstieg-knopf">Absenden</button>
+        <span class="fb-mehr" hidden aria-hidden="true">↓ Weiter unten gibt es noch Fragen</span>
+        <button type="submit" form="fragebogenForm" class="einstieg-knopf">Weiter</button>
       </div>`);
+
+    /* Ein Block je Seite, nur vorwaerts (20.12.2026, Tom).
+       ----------------------------------------------------------------
+       Die Person soll nicht vorab alle Fragen sehen - sonst faerbt etwa
+       die Provisionsfrage in Teil 6 auf die Urteile davor ab.
+       Jeder Block schaltet erst frei, wenn er beantwortet ist; einen
+       Zurueck-Knopf gibt es bewusst nicht. Alle Bloecke bleiben im
+       Formular (nur verborgen), damit Lesen, Entwurf und Export
+       unveraendert bleiben. Die erreichte Seite liegt in
+       sessionStorage, ein Neuladen springt also nicht an den Anfang. */
+    const SEITE = "voyara_fb_seite";
+    let seite = 0;
+    try { seite = Math.min(bloecke.length - 1, Math.max(0, +sessionStorage.getItem(SEITE) || 0)); } catch { seite = 0; }
+    /* Passt ein Teil nicht in den Rahmen, steht ueber dem Knopf ein
+       Hinweis, bis die Person unten angekommen ist. */
+    const mehrPruefen = () => {
+      const f = el.querySelector("#fragebogenForm");
+      el.querySelector(".fb-mehr").hidden = f.scrollHeight - f.clientHeight - f.scrollTop < 12;
+    };
+    el.querySelector("#fragebogenForm").addEventListener("scroll", mehrPruefen, { passive: true });
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(mehrPruefen).observe(el.querySelector("#fragebogenForm"));
+    const seiteZeigen = (n) => {
+      seite = n;
+      el.querySelectorAll(".fb-block").forEach((sec) => { sec.hidden = +sec.dataset.seite !== n; });
+      const zahl = el.querySelector(".fb-seite-zahl");
+      if (zahl) zahl.textContent = `Teil ${n + 1} von ${bloecke.length}`;
+      el.querySelector('.einstieg-fuss [type="submit"]').textContent = n === bloecke.length - 1 ? "Absenden" : "Weiter";
+      el.querySelector(".konto-fehler").hidden = true;
+      try { sessionStorage.setItem(SEITE, String(n)); } catch { /* egal */ }
+      el.scrollTop = 0;
+      el.querySelector("#fragebogenForm").scrollTop = 0;   // gescrollt wird im festen Rahmen
+      Fragebogen.markieren(el.querySelector("#fragebogenForm"), []);   // neuer Teil, nichts rosa
+      mehrPruefen();
+    };
+    seiteZeigen(seite);
 
     /* Ein Neuladen darf den Bogen nicht loeschen (15.11.2026).
        ----------------------------------------------------------------
@@ -890,6 +927,10 @@ const Studie = {
           const v = form0.querySelector(`[name="${f.id}"]:checked`)?.value;
           if (v != null) stand[f.id] = v;
         }
+        if (f.freitext) {   // freies Feld zu "Sonstiges" (20.12.2026)
+          const t = form0.querySelector(`[name="${f.id}_text"]`)?.value;
+          if (t) stand[`${f.id}_text`] = t;
+        }
       }
       try { sessionStorage.setItem(LAGER, JSON.stringify(stand)); } catch { /* egal */ }
     };
@@ -919,11 +960,24 @@ const Studie = {
     el.querySelector("#fragebogenForm").addEventListener("submit", (e) => {
       e.preventDefault();
       const form = e.target;
+      if (seite < bloecke.length - 1) {
+        const offen = Fragebogen.lesen(form, bloecke[seite].fragen).fehlend;
+        if (offen.length) { Fragebogen.markieren(form, offen); form.querySelector(".konto-fehler").hidden = false; return; }
+        this.notieren?.("fragebogen_seite", { seite: seite + 1, block: bloecke[seite].titel });
+        seiteZeigen(seite + 1);
+        return;
+      }
       const { antworten, fehlend } = Fragebogen.lesen(form, alleFragen);
-      if (fehlend.length) { Fragebogen.markieren(form, fehlend); form.querySelector(".konto-fehler").hidden = false; return; }
+      if (fehlend.length) {
+        /* Sollte nicht vorkommen (jede Seite wurde geprueft); falls doch,
+           zur ersten Seite mit offener Frage. */
+        const erste = bloecke.findIndex((b) => b.fragen.some((f) => fehlend.includes(f.id)));
+        if (erste >= 0 && erste !== seite) seiteZeigen(erste);
+        Fragebogen.markieren(form, fehlend); form.querySelector(".konto-fehler").hidden = false; return;
+      }
       this.daten.fragebogen = antworten;
       this.daten.beendet = Date.now();
-      try { sessionStorage.removeItem(LAGER); } catch { /* egal */ }
+      try { sessionStorage.removeItem(LAGER); sessionStorage.removeItem(SEITE); } catch { /* egal */ }
       this.sichern();
       this.senden("ende");
       // Die Verlosung kommt jetzt auf dem letzten Bildschirm (06.12.2026)
@@ -1018,9 +1072,87 @@ const Studie = {
      trennen laesst.
      ================================================================== */
 
+  /* Tab-Wechsel protokollieren (20.12.2026, Auftrag Tom)
+     ------------------------------------------------------------------
+     Wer waehrend der Agentenarbeit in einen anderen Tab geht, hat ihm
+     weder zugesehen noch gewartet. Gemessen wird nur visibilityState
+     "hidden", unsichtbar fuer die Person.
+
+     Drei Fallen:
+     - Ein Seitenwechsel innerhalb von Voyara loest kurz vor dem Entladen
+       auch "hidden" aus. Folgt pagehide binnen 0,1 s auf das Verbergen,
+       wird der Eintrag wieder entfernt; kommt "hidden" erst nach
+       pagehide (so die Reihenfolge laut Spezifikation), zaehlt es nicht.
+     - Der Agent wechselt die Seite, waehrend der Tab verborgen ist. Der
+       offene Wechsel liegt deshalb in sessionStorage und wird von der
+       naechsten Seite weitergefuehrt (sie laedt dann selbst "hidden").
+     - Die Arbeit endet, waehrend der Tab verborgen ist. Ein Sekundentakt
+       haelt den Zeitpunkt fest; die Zeit bis dahin zaehlt als
+       Arbeitszeit (arbeitMs), die ganze Zeit als verborgenMs. */
+  tabWechselAnbinden() {
+    const LAGER = "voyara_tab_verborgen";
+    // laeuft: auch die Denkzeit vor dem ersten Werkzeug ist Arbeit
+    const arbeitet = () => !!document.getElementById("agentSperre") || !!this.kern?.laeuft
+      || (this.kern?.lauf || (typeof Kern !== "undefined" ? Kern.lauf : null))?.phase === "arbeitet";
+    const lesen = () => { try { return JSON.parse(sessionStorage.getItem(LAGER) || "null"); } catch { return null; } };
+    const schreiben = (o) => { try { o ? sessionStorage.setItem(LAGER, JSON.stringify(o)) : sessionStorage.removeItem(LAGER); } catch { /* egal */ } };
+    let takt = null;
+    let entladen = false;   // nach pagehide zaehlt kein "hidden" mehr
+    const taktStarten = () => {
+      clearInterval(takt);
+      takt = setInterval(() => {
+        const o = lesen();
+        if (!o) { clearInterval(takt); return; }
+        if (o.arbeit && !o.arbeitEnde && !arbeitet()) { o.arbeitEnde = Date.now(); schreiben(o); }
+      }, 1000);
+    };
+    const verborgen = () => {
+      if (entladen || !this.aktiv() || lesen()) return;
+      const a = arbeitet();
+      const t = Date.now();
+      schreiben({ t, arbeit: a, arbeitEnde: null });
+      this.notieren("tab_verborgen", { agentArbeitet: a, phase: this.daten?.phase || null });
+      if (a) taktStarten();
+    };
+    const sichtbar = () => {
+      const o = lesen();
+      clearInterval(takt);
+      if (!o) return;
+      schreiben(null);
+      if (!this.daten) return;
+      const jetzt = Date.now();
+      const verborgenMs = jetzt - o.t;
+      const ende = o.arbeit ? (o.arbeitEnde || jetzt) : null;
+      this.notieren("tab_sichtbar", { agentArbeitet: arbeitet(), verborgenMs,
+        arbeitMs: o.arbeit ? Math.max(0, ende - o.t) : 0 });
+    };
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") verborgen(); else sichtbar();
+    });
+    window.addEventListener("pageshow", () => { entladen = false; });
+    window.addEventListener("pagehide", () => {
+      entladen = true;
+      const o = lesen();
+      if (!o || Date.now() - o.t > 100) return;   // echter Wechsel: weiterfuehren
+      schreiben(null);
+      clearInterval(takt);
+      const ev = this.daten?.ereignisse || [];
+      for (let i = ev.length - 1; i >= 0; i--) {
+        if (ev[i].ereignis === "tab_verborgen" && Math.abs(ev[i].t - o.t) < 50) { ev.splice(i, 1); break; }
+      }
+      this.sichern();
+    });
+    // Neue Seite: laedt sie sichtbar, endet ein offener Wechsel hier;
+    // laedt sie verborgen, laeuft er weiter.
+    // Ohne offenen Wechsel beginnt er hier.
+    if (document.visibilityState === "hidden") { if (!lesen()) verborgen(); else if (lesen().arbeit) taktStarten(); }
+    else sichtbar();
+  },
+
   messungenAnbinden() {
     if (this.angebunden) return;
     this.angebunden = true;
+    this.tabWechselAnbinden();
 
     // Fenster und Geraet: einmal sofort, danach bei jeder Groessenaenderung
     this.umgebungNotieren();
@@ -1786,6 +1918,29 @@ const Studie = {
     if (richtig) {
       const wert = d.fragebogen?.[richtig.id];
       spalten.f_aufmerksamOk = wert == null ? "" : (wert === richtig.richtig ? 1 : 0);
+    }
+    /* Umgekehrt gepolte Items (20.12.2026: neigung1) bekommen eine
+       umgepolte Spalte daneben (Stufen + 1 - Wert). Der Rohwert bleibt
+       unveraendert in f_<id>. */
+    for (const f of FRAGEBOGEN.flatMap((b) => b.fragen)) {
+      if (!f.umgekehrt || !f.skala) continue;
+      const w = d.fragebogen?.[f.id];
+      spalten[`f_${f.id}_umgepolt`] = Number.isFinite(w) && w > 0 ? f.skala.stufen + 1 - w : "";
+    }
+    /* Tab-Wechsel (20.12.2026), je Person ueber alle Seiten.
+       ------------------------------------------------------------------
+       Nur echte Wechsel weg vom Tab (visibilityState "hidden"), keine
+       Seitenwechsel innerhalb von Voyara (siehe tabWechselAnbinden).
+       Arbeit = der Agent arbeitete beim Verbergen; dazu zaehlt nur die
+       Zeit bis zum Arbeitsende, der Rest nur zur Gesamtzeit. Gesamt
+       umfasst alle Wechsel und die ganze verborgene Zeit. */
+    {
+      const sicht = (d.ereignisse || []).filter((e) => e.ereignis === "tab_sichtbar");
+      const verb = (d.ereignisse || []).filter((e) => e.ereignis === "tab_verborgen");
+      spalten.tabWechselGesamt = verb.length;
+      spalten.tabWechselArbeit = verb.filter((e) => e.agentArbeitet).length;
+      spalten.tabVerborgenSekGesamt = Math.round(sicht.reduce((n, e) => n + (e.verborgenMs || 0), 0) / 1000);
+      spalten.tabVerborgenSekArbeit = Math.round(sicht.reduce((n, e) => n + (e.arbeitMs || 0), 0) / 1000);
     }
     return spalten;
   },

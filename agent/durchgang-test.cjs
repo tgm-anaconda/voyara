@@ -1026,46 +1026,37 @@ const liesReisende = async (text, felder, urteil = "ja") => {
   }
 
   /* ==================================================================
-     Die drei Mechanismus-Bloecke im Fragebogen (15.11.2026)
+     Der Fragebogen in der Fassung vom 20.12.2026
      ================================================================== */
   if (FB && FBLISTE) {
     const alleFragen = FBLISTE.flatMap((b) => b.fragen);
     const ids = alleFragen.map((f) => f.id);
-    for (const id of ["p_absicht", "p_eigeninteresse", "p_nachvollzug",
-      "p_nichts_verschwiegen", "p_angaben_verlass",
-      "p_unbehagen", "p_misstrauen", "p_leicht_uebergehen",
-      "m_etikett", "m_optik"]) {
-      pruefe(`Fragebogen hat ${id}`, ids.includes(id) ? "ja" : "fehlt", "ja");
-    }
+    const soll = ["m_k1", "m_k2", "m_i1", "m_i2", "m_w1", "m_w2", "v1", "v2", "pruefbeduerfnis",
+      "wn_hilfe", "wn_buchen", "zufrieden_unterkunft", "warten", "aufmerksam", "mx1", "fehler_gesehen",
+      "grund_andere", "label_bemerkt", "verkaufsabsicht", "neigung1", "neigung2", "neigung3",
+      "p_alter", "p_geschlecht", "reisen_online", "ki_nutzung", "p_taetigkeit", "p_offen"];
+    pruefe("Fragebogen: genau die 28 Fragen in der vereinbarten Reihenfolge", ids.join(","), soll.join(","));
     pruefe("Keine Kennung doppelt", ids.length, new Set(ids).size);
-    /* Kein Item nennt die Provision - sonst liesse es sich in der Gruppe
-       ohne Kennzeichnung nicht stellen, und beide Gruppen brauchen
-       dieselben Items. */
-    const neue = alleFragen.filter((f) => /^p_(absicht|eigeninteresse|nachvollzug|nichts_verschwiegen|angaben_verlass|unbehagen|misstrauen|leicht_uebergehen)$/.test(f.id));
-    pruefe("Die neuen Bloecke zaehlen acht Items", neue.length, 8);
-    const verraeter = neue.filter((f) => /provision|partner|bezahlt|werbung|kennzeich/i.test(f.text));
-    pruefe("Kein neues Item nennt die Provision", verraeter.map((f) => f.id).join(",") || "keins", "keins");
-    // Alle siebenstufig und zustimmungsbasiert
-    const falscheSkala = neue.filter((f) => f.skala?.stufen !== 7);
-    pruefe("Alle neuen Items siebenstufig", falscheSkala.map((f) => f.id).join(",") || "alle", "alle");
-    // Je Block genau ein umgekehrt gepoltes Item dort, wo es hingehoert
-    pruefe("p_nachvollzug ist umgekehrt gepolt",
-      !!alleFragen.find((f) => f.id === "p_nachvollzug")?.umgekehrt, true);
-    pruefe("p_leicht_uebergehen ist umgekehrt gepolt",
-      !!alleFragen.find((f) => f.id === "p_leicht_uebergehen")?.umgekehrt, true);
-    /* Der Satz "Der Assistent geht ehrlich mit mir um" steht schon als
-       v_ehrlich im TiA-Block. Dieselbe Aussage zweimal im Bogen waere
+    /* Bis einschliesslich Block 5 faellt kein Wort zur Provision, auch
+       nicht in Ueberschrift oder Antwort - sonst faerbt es das Urteil. */
+    const vorher = FBLISTE.slice(0, 5);
+    const verrat = vorher.flatMap((b) => [b.titel, ...b.fragen.flatMap((f) => [typeof f.text === "function" ? String(f.text) : f.text, ...(f.optionen || [])])])
+      .filter((t) => /provision|partner|bezahlt|werbung|kennzeich|verdien/i.test(t));
+    pruefe("Vor Block 6 kein Wort zur Provision", verrat.join(" | ") || "keins", "keins");
+    pruefe("Ueberschrift von Block 6 verraet nichts", FBLISTE[5].titel, "Die Vorschläge");
+    const falscheSkala = alleFragen.filter((f) => f.skala && f.skala.stufen !== 7);
+    pruefe("Alle Skalen siebenstufig", falscheSkala.map((f) => f.id).join(",") || "alle", "alle");
+    pruefe("Nur neigung1 ist umgekehrt gepolt", alleFragen.filter((f) => f.umgekehrt).map((f) => f.id).join(","), "neigung1");
+    pruefe("Nur Block 1 wird gemischt", FBLISTE.filter((b) => b.mischen).map((b) => b.titel).join(","), "Der Assistent");
+    /* Dieselbe Aussage zweimal im Bogen waere
        ein Fehler, der sich in der Reliabilitaet versteckt. */
-    const texte = alleFragen.map((f) => f.text.toLowerCase().replace(/[^a-zäöüß ]/g, "").trim());
+    const texte = alleFragen.map((f) => String(f.text).toLowerCase().replace(/[^a-zäöüß ]/g, "").trim());
     const doppelte = texte.filter((t, i) => texte.indexOf(t) !== i);
     pruefe("Keine Aussage steht zweimal im Bogen", doppelte.join(" | ") || "keine", "keine");
     // Die Manipulationskontrolle braucht "Weiss nicht"
-    const mk = alleFragen.find((f) => f.id === "m_etikett");
+    const mk = alleFragen.find((f) => f.id === "label_bemerkt");
     pruefe("Manipulationskontrolle mit Weiss nicht",
-      (mk?.optionen || []).join(","), "Ja,Nein,Weiß nicht");
-    // Die Optikfrage rechnet ihre Optionen erst zur Laufzeit
-    const ok = alleFragen.find((f) => f.id === "m_optik");
-    pruefe("Optikfrage holt ihre Namen zur Laufzeit", typeof ok?.optionen, "function");
+      (mk?.optionen || []).join(","), "Ja,Nein,Weiß nicht mehr");
     pruefe("Optionen einer Funktion werden aufgeloest",
       typeof FB.optionenVon === "function"
         && Array.isArray(FB.optionenVon({ optionen: () => ["A", "B"] })) ? "ja" : "nein", "ja");
@@ -1133,7 +1124,7 @@ const liesReisende = async (text, felder, urteil = "ja") => {
      jede Markierung - sonst koennte seit dem gruenen Band jeder
      wahrheitsgemaess "ja" ankreuzen. */
   if (FB && FBLISTE) {
-    const mk = FBLISTE.flatMap((b) => b.fragen).find((f) => f.id === "m_etikett");
+    const mk = FBLISTE.flatMap((b) => b.fragen).find((f) => f.id === "label_bemerkt");
     pruefe("Manipulationskontrolle nennt das Mitverdienen",
       /mitverdient|provision|verdient/i.test(mk?.text || "") ? "ja" : `nein: ${mk?.text}`, "ja");
     pruefe("Manipulationskontrolle fragt nicht nach jeder Markierung",
@@ -4139,6 +4130,22 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     pruefe("Preisbezug: '40 euro' bei 3 Personen fragt nach dem Bezug", frage("40 euro pro nacht"), true);
     pruefe("Preisbezug: Knopf 'Bis 270 €' des Kerns fragt nicht", frage("Bis 270 €", { chipWirkung: { "Bis 270 €": { maxPreis: 270 } } }), false);
     pruefe("Preisbezug: einmal 'fuer alle' geklaert, gilt weiter", frage("300 euro pro nacht", { preisBezug: "alle" }), false);
+  }
+  // 20.12.2026: Laedt die naechste Seite langsam, erreicht die alte noch
+  // zugBeenden. Die Schrittliste darf dann nicht halb abgelegt werden -
+  // sonst fehlen darin die Zeilen "Hausseite geprueft".
+  {
+    const abgelegt = (ausstehend) => {
+      const altLauf = KN.lauf, altAblegen = KN.schritteAblegen, altLaeuft = KN.laeuft;
+      let n = 0;
+      KN.lauf = { ...KN.leererLauf(), ausstehend, schritteVon: 0 };
+      KN.schritteAblegen = () => { n++; };
+      try { KN.zugBeenden(); } catch { /* ohne Seite; es zaehlt nur das Ablegen */ }
+      KN.lauf = altLauf; KN.schritteAblegen = altAblegen; KN.laeuft = altLaeuft;
+      return n;
+    };
+    pruefe("Schrittliste: mitten in einer Werkzeugkette wird nicht abgelegt, am Ende des Zugs einmal",
+      [abgelegt({ calls: [], i: 0, stufe: 1 }), abgelegt(null)], [0, 1]);
   }
 
   console.log(`\n${gut} richtig, ${schlecht} falsch`);

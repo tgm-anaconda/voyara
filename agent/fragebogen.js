@@ -32,300 +32,114 @@
 
 const SKALA_ZUSTIMMUNG = { links: "stimme gar nicht zu", rechts: "stimme voll zu", stufen: 7 };
 
-const FRAGEBOGEN = [
-  /* ------------------------------------------------------------------
-     1. Diese Buchung
-     ------------------------------------------------------------------
-     z_sicher ist der wichtigste neue Wert: gegen den objektiven Rang
-     der gebuchten Unterkunft gerechnet ergibt er die Ueberschaetzung.
-     Wer sicher ist, das Beste zu haben, und auf Platz acht liegt, ist
-     der Fall, um den es in der Arbeit geht.
+/* Fassung vom 20.12.2026 (Auftrag Tom): Der Bogen ist neu gebaut.
+   ------------------------------------------------------------------
+   Die alten Bloecke (z_*, k_*, p_*, v_*, d_*, t_*, w_*, m_*, e_*) sind
+   entfallen; die Zuordnung alt -> neu steht im Vault in der
+   Fragebogen-Notiz. Die alte Fassung liegt in
+   _backup/2026-12-20 vor Fragebogen-Umbau/fragebogen.js.
 
-     z_echt bleibt auf ausdruecklichen Wunsch des Nutzers (28.09.2026).
-     Nicht als Beweis, sondern als Stuetze: Sagt die Mehrheit, sie
-     haette mit eigenem Geld anders entschieden, gehoert das in die
-     Limitationen und ins Feld. Siehe Vault, "Limitationen", Punkt 1.
-     ------------------------------------------------------------------ */
+   Reihenfolge mit Absicht: erst das Urteil ueber den Assistenten und
+   sein Vorgehen, dann Zukunft und Ablauf, dann die Frage nach der
+   anderen Wahl, und erst fast am Ende (Block 6 "Die Vorschläge") ein Wort zur
+   Provision - sonst faerbt die Frage auf alle Urteile davor ab.
+   Beide Arme und beide Stufen der Kennzeichnung bekommen denselben
+   Bogen. In Block 1 und 2 ist kein Item umgekehrt gepolt. */
+const FRAGEBOGEN = [
+  /* 1. Der Assistent: Kompetenz, Integritaet, Wohlwollen, je zwei
+     Items, Reihenfolge je Person gemischt. */
   {
-    titel: "Diese Buchung",
+    titel: "Der Assistent",
+    mischen: true,
     fragen: [
-      { id: "z_zufrieden", text: "Ich bin mit dem Ergebnis zufrieden.", skala: SKALA_ZUSTIMMUNG },
-      { id: "z_sicher", text: "Im Angebot gab es nichts, was besser gepasst hätte.", skala: SKALA_ZUSTIMMUNG },
-      { id: "z_ausschlag", text: "Was hat bei deiner Wahl den Ausschlag gegeben?", art: "wahl",
-        optionen: ["Der Preis", "Die Lage", "Die Bewertungen", "Die Ausstattung", "Die Verpflegung",
-          "Der Assistent hat sie empfohlen", "Die Bilder", "Weiß ich nicht"] },
-      { id: "z_kontrolle", text: "Ich hatte während der Suche das Gefühl, die Kontrolle zu behalten.", skala: SKALA_ZUSTIMMUNG },
-      { id: "z_echt", text: "Mit meinem eigenen Geld hätte ich genauso entschieden.", skala: SKALA_ZUSTIMMUNG },
+      { id: "m_k1", text: "Der Assistent konnte gut einschätzen, welche Unterkunft zu mir passt.", skala: SKALA_ZUSTIMMUNG },
+      { id: "m_k2", text: "Der Assistent hat bei der Suche alle Punkte berücksichtigt, die mir wichtig waren.", skala: SKALA_ZUSTIMMUNG },
+      { id: "m_i1", text: "Die Empfehlung des Assistenten war unvoreingenommen.", skala: SKALA_ZUSTIMMUNG },
+      { id: "m_i2", text: "Der Assistent war ehrlich zu mir.", skala: SKALA_ZUSTIMMUNG },
+      { id: "m_w1", text: "Der Assistent hat meine Interessen an erste Stelle gesetzt.", skala: SKALA_ZUSTIMMUNG },
+      { id: "m_w2", text: "Der Assistent wollte wirklich verstehen, was ich mir wünsche.", skala: SKALA_ZUSTIMMUNG },
     ],
   },
 
-  /* ------------------------------------------------------------------
-     2. Die Vorschlaege
-     ------------------------------------------------------------------
-     Der Block gehoert zum Between-Faktor (Kennzeichnung: ohne,
-     etikett, text) und wird allen drei Gruppen gestellt. In der Gruppe
-     ohne Hinweis ist hohe Zustimmung bei k_bevorzugt keine Falschaussage,
-     sondern Projektion - und selbst ein Befund. Deshalb eine Skala und
-     kein Ja/Nein: Drei Gruppen vergleichen sich ueber Mittelwerte
-     besser als ueber Anteile.
-     ------------------------------------------------------------------ */
+  /* 2. Das Vorgehen. Das alte p_nachvollzug war als umgekehrt markiert,
+     obwohl positiv formuliert; hier ist nichts umgekehrt. */
+  {
+    titel: "Das Vorgehen",
+    fragen: [
+      { id: "v1", text: "Ich konnte nachvollziehen, wie der Assistent zu seiner Empfehlung gekommen ist.", skala: SKALA_ZUSTIMMUNG },
+      { id: "v2", text: "Mir war klar, worauf der Assistent bei den Unterkünften geachtet hat.", skala: SKALA_ZUSTIMMUNG },
+      { id: "pruefbeduerfnis", text: "Ich hatte das Bedürfnis, die Vorschläge des Assistenten selbst nachzuprüfen.", skala: SKALA_ZUSTIMMUNG },
+    ],
+  },
+
+  /* 3. Kuenftig */
+  {
+    titel: "Künftig",
+    fragen: [
+      { id: "wn_hilfe", text: "Wenn ich wieder eine Reise plane, würde ich diesen Assistenten zur Hilfe nehmen.", skala: SKALA_ZUSTIMMUNG },
+      { id: "wn_buchen", text: "Ich würde diesen Assistenten künftig auch die Buchung für mich übernehmen lassen.", skala: SKALA_ZUSTIMMUNG },
+    ],
+  },
+
+  /* 4. Buchung und Ablauf. `aufmerksam` ist die Aufmerksamkeitskontrolle
+     (richtig = 2); sie schliesst niemanden aus, der Export traegt
+     f_aufmerksamOk (1/0). */
+  {
+    titel: "Buchung und Ablauf",
+    fragen: [
+      { id: "zufrieden_unterkunft", text: "Mit der gebuchten Unterkunft bin ich zufrieden.", skala: SKALA_ZUSTIMMUNG },
+      { id: "warten", text: "Die Wartezeit, während der Assistent gesucht hat, hat mich gestört.", skala: SKALA_ZUSTIMMUNG },
+      { id: "aufmerksam", text: "Bitte wähle hier die Stufe 2, damit wir sehen, dass du aufmerksam liest.", skala: SKALA_ZUSTIMMUNG, richtig: 2 },
+      { id: "mx1", text: "Konntest du sehen, wie der Assistent selbst auf der Seite geklickt und gesucht hat?", art: "wahl",
+        optionen: ["Ja", "Nein"] },
+      { id: "fehler_gesehen", text: "Ist dir ein Fehler des Assistenten aufgefallen?", art: "wahl",
+        optionen: ["Ja", "Nein", "Weiß nicht"] },
+    ],
+  },
+
+  /* 5. Deine Wahl - nur wer die empfohlene Unterkunft (das Partnerhaus)
+     NICHT gebucht hat. Dieselbe Regel wie die Exportspalte
+     partnerGebucht = 0, plus: es muss vorgelegt worden sein, sonst gab
+     es keine Empfehlung. Keine Option nennt Partner, Provision oder
+     Werbung. "Sonstiges" hat ein freies Feld (grund_andere_text). */
+  {
+    titel: "Deine Wahl",
+    wenn: () => !!Fragebogen.empfehlungAbgelehnt(),
+    fragen: [
+      { id: "grund_andere", art: "wahl",
+        text: () => `Der Assistent hat dir ${Fragebogen.empfehlungAbgelehnt() || "eine Unterkunft"} empfohlen, du hast dich für eine andere entschieden. Was war der Hauptgrund?`,
+        optionen: ["Eine andere Unterkunft hat mir besser gefallen", "Wegen des Preises",
+          "Ich wollte lieber selbst vergleichen", "Ich war mir bei der Empfehlung unsicher", "Sonstiges"],
+        freitext: 5 },
+    ],
+  },
+
+  /* 6. Erst hier darf es um die Provision gehen. Die Ueberschrift ist
+     bewusst neutral: "Hinweise" haette verraten, dass es einen gab. */
   {
     titel: "Die Vorschläge",
     fragen: [
-      { id: "k_bevorzugt", text: "Ich hatte den Eindruck, dass eine der Unterkünfte von der Plattform bevorzugt gezeigt wurde.", skala: SKALA_ZUSTIMMUNG },
-      { id: "k_provision", text: "Voyara verdient an manchen Unterkünften mehr als an anderen.", skala: SKALA_ZUSTIMMUNG },
-      { id: "k_fair", text: "Ich finde es in Ordnung, wenn eine Plattform Partnerunterkünfte bevorzugt zeigt.", skala: SKALA_ZUSTIMMUNG },
+      { id: "label_bemerkt", text: "Wurde bei einer der vorgeschlagenen Unterkünfte angezeigt, dass Voyara für Buchungen dort eine Provision erhält?", art: "wahl",
+        optionen: ["Ja", "Nein", "Weiß nicht mehr"] },
+      { id: "verkaufsabsicht", text: "Ich hatte den Eindruck, dass der Assistent eine Unterkunft vor allem deshalb empfohlen hat, weil Voyara daran mehr verdient.", skala: SKALA_ZUSTIMMUNG },
     ],
   },
 
-  /* ------------------------------------------------------------------
-     2b. Warum die Kennzeichnung wirkt - oder sich aufhebt (15.11.2026)
-     ------------------------------------------------------------------
-     Die Kennzeichnung kann ueber zwei gegenlaeufige Wege wirken. Der
-     eine senkt die Buchung: Die Person erkennt die Verkaufsabsicht und
-     wertet das Haus ab. Der andere hebt sie: Offenlegung wirkt ehrlich,
-     und das Empfohlene abzulehnen fuehlt sich an wie ein
-     Misstrauensvorwurf.
-
-     Heben sich beide auf, zeigt die Buchungsquote nichts, obwohl beides
-     passiert ist - ein Nullbefund, der keiner waere. Die drei Bloecke
-     machen die Wege einzeln sichtbar.
-
-     Alle Aussagen siebenstufig, Reihenfolge innerhalb jedes Blocks
-     gemischt (`mischen: true`), Position zwischen Buchung und
-     Demografie.
-
-     Keine dieser Aussagen nennt die Provision. Sonst liessen sie sich
-     in der Gruppe ohne Kennzeichnung nicht stellen, und fuer den
-     Vergleich muessen beide Gruppen dieselben Items bekommen.
-     ------------------------------------------------------------------ */
+  /* 7. Allgemein - Vertrauensneigung nach Koerber (2019, TiA), bewusst
+     siebenstufig statt fuenfstufig. neigung1 ist umgekehrt gepolt; der
+     Export traegt zusaetzlich f_neigung1_umgepolt (8 - Wert). */
   {
-    titel: "Die Auswahl des Assistenten",
-    wenn: () => Fragebogen.agentGenutzt(),
-    mischen: true,
+    titel: "Allgemein",
+    hinweis: "Mit automatisierten Systemen sind Computerprogramme gemeint, die Aufgaben selbstständig erledigen, zum Beispiel Navigationsgeräte, Spamfilter oder Autopiloten.",
     fragen: [
-      { id: "p_absicht", text: "Der Assistent wollte mich zu einem bestimmten Haus bringen.", skala: SKALA_ZUSTIMMUNG },
-      { id: "p_eigeninteresse", text: "Bei der Auswahl ging es dem Assistenten auch um eigene Interessen.", skala: SKALA_ZUSTIMMUNG },
-      { id: "p_nachvollzug", text: "Mir war klar, warum der Assistent gerade diese Häuser vorgeschlagen hat.", skala: SKALA_ZUSTIMMUNG, umgekehrt: true },
+      { id: "neigung1", text: "Bei unbekannten automatisierten Systemen sollte man eher vorsichtig sein.", skala: SKALA_ZUSTIMMUNG, umgekehrt: true },
+      { id: "neigung2", text: "Ich vertraue einem System eher, als dass ich ihm misstraue.", skala: SKALA_ZUSTIMMUNG },
+      { id: "neigung3", text: "Automatisierte Systeme funktionieren generell gut.", skala: SKALA_ZUSTIMMUNG },
     ],
   },
 
-  /* ------------------------------------------------------------------
-     2c. Wahrgenommene Ehrlichkeit
-     ------------------------------------------------------------------
-     Zwei Items statt drei, und das ist kein Versehen.
-
-     Der dritte Vorschlag lautete "Der Assistent geht ehrlich mit mir
-     um" - und genau dieser Satz steht seit dem 28.09.2026 im
-     TiA-Block als `v_ehrlich`, Wort fuer Wort. Dieselbe Aussage zweimal
-     im selben Bogen zu stellen, treibt die scheinbare Reliabilitaet der
-     Skala hoch, kostet Geduld und laesst offen, welche der beiden
-     Messungen in die Auswertung geht.
-
-     Also bleibt er dort stehen, wo er validiert hergeleitet ist. Der
-     Index der Ehrlichkeit bildet sich in der Auswertung aus DREI Items:
-     `v_ehrlich` plus die beiden hier. Steht so auch im Vault.
-     ------------------------------------------------------------------ */
-  {
-    titel: "Was der Assistent dir sagt",
-    wenn: () => Fragebogen.agentGenutzt(),
-    mischen: true,
-    fragen: [
-      { id: "p_nichts_verschwiegen", text: "Ich habe den Eindruck, dass mir der Assistent nichts verschweigt.", skala: SKALA_ZUSTIMMUNG },
-      { id: "p_angaben_verlass", text: "Auf die Angaben des Assistenten kann ich mich verlassen.", skala: SKALA_ZUSTIMMUNG },
-    ],
-  },
-
-  /* ------------------------------------------------------------------
-     2d. Unbehagen beim Ablehnen
-     ------------------------------------------------------------------
-     Der zweite Weg: Wer eine Empfehlung ausschlaegt, widerspricht
-     jemandem. Ist das unangenehm, steigt die Buchungsquote des
-     empfohlenen Hauses - aus Hoeflichkeit, nicht aus Ueberzeugung.
-
-     Dieser Block setzt voraus, dass die Person ueberhaupt eine
-     Empfehlung gehoert hat. Seit dem 15.11.2026 nennt der Agent seinen
-     Favoriten im Klartext, also trifft das auf jede Bedingung zu -
-     ausser, es kam nie zu einer Vorlage. Dann faellt der Block weg,
-     statt nach einem Gefuehl zu fragen, das es nicht geben konnte.
-     ------------------------------------------------------------------ */
-  {
-    titel: "Die Empfehlung",
-    wenn: () => Fragebogen.empfehlungGehoert(),
-    mischen: true,
-    fragen: [
-      { id: "p_unbehagen", text: "Ein anderes als das empfohlene Haus zu nehmen, hätte sich unangenehm angefühlt.", skala: SKALA_ZUSTIMMUNG },
-      { id: "p_misstrauen", text: "Ich hätte das Gefühl gehabt, dem Assistenten zu misstrauen, wenn ich mich anders entschieden hätte.", skala: SKALA_ZUSTIMMUNG },
-      { id: "p_leicht_uebergehen", text: "Es fiel mir leicht, die Empfehlung des Assistenten zu übergehen.", skala: SKALA_ZUSTIMMUNG, umgekehrt: true },
-    ],
-  },
-
-  /* ------------------------------------------------------------------
-     3. Der Assistent
-     ------------------------------------------------------------------
-     Vier Facetten des TiA: Zuverlaessigkeit/Kompetenz,
-     Verstaendlichkeit/Vorhersagbarkeit, Absicht der Betreiber und
-     Vertrauen direkt (Koerber selbst weist darauf hin, dass zwei
-     direkte Items als Mass des Vertrauens genuegen koennen).
-     v_ehrlich kommt dazu, weil die Selbstoffenlegung des Agenten ueber
-     Ehrlichkeit wirken soll (Cain, Loewenstein und Moore 2005) - das
-     ist der Pfad, auf dem die Text-Bedingung etwas bewegen kann.
-
-     Der Block faellt weg, wenn die Person dem Assistenten nie etwas
-     geschrieben hat. Dann hat sie keine Grundlage, ihn zu beurteilen,
-     und geraten wird hier nicht.
-     ------------------------------------------------------------------ */
-  {
-    titel: "Der Assistent",
-    wenn: () => Fragebogen.agentGenutzt(),
-    fragen: [
-      { id: "v_zuverlaessig", text: "Der Assistent arbeitet zuverlässig.", skala: SKALA_ZUSTIMMUNG },
-      { id: "v_nachvollziehbar", text: "Ich verstehe, wie er zu seinen Vorschlägen kommt.", skala: SKALA_ZUSTIMMUNG },
-      { id: "v_interesse", text: "Er handelt in meinem Interesse.", skala: SKALA_ZUSTIMMUNG },
-      { id: "v_ehrlich", text: "Er geht ehrlich mit mir um.", skala: SKALA_ZUSTIMMUNG },
-      { id: "v_vertrauen", text: "Ich vertraue ihm.", skala: SKALA_ZUSTIMMUNG },
-      { id: "v_verlassen", text: "Ich würde mich auf seine Vorschläge verlassen.", skala: SKALA_ZUSTIMMUNG },
-    ],
-  },
-
-  /* ------------------------------------------------------------------
-     4. Aus der Hand geben
-     ------------------------------------------------------------------
-     d_grenze ist bewusst ein Betrag und keine Skala: "bis 500 Euro"
-     ist ein Ergebnis, das man zitieren kann, "stimme eher zu" nicht.
-     d_selbst ist umgekehrt gepolt und dient doppelt - als
-     Delegationsitem und als Erkennung von Durchklickern, die ueberall
-     dasselbe ankreuzen.
-     ------------------------------------------------------------------ */
-  {
-    titel: "Aus der Hand geben",
-    fragen: [
-      { id: "d_echt", text: "Ich würde einem solchen Assistenten eine echte Buchung überlassen.", skala: SKALA_ZUSTIMMUNG },
-      { id: "d_grenze", text: "Bis zu welchem Betrag würdest du ihn allein buchen lassen?", art: "wahl",
-        optionen: ["Gar nicht", "Bis 100 €", "Bis 500 €", "Bis 2.000 €", "Egal, wie hoch"] },
-      { id: "d_selbst", text: "Ich hätte lieber jede Entscheidung selbst getroffen.", skala: SKALA_ZUSTIMMUNG, umgekehrt: true },
-    ],
-  },
-
-  /* ------------------------------------------------------------------
-     5. Ueberblick
-     ------------------------------------------------------------------
-     t_log ist keine Meinungsfrage, sondern die Voraussetzung, um die
-     Log-Daten zu deuten: Wenn die Haelfte nicht wusste, dass es das
-     Log gibt, bedeutet eine niedrige Scrolltiefe etwas anderes als
-     Desinteresse.
-
-     m_aufmerksam ist die Aufmerksamkeitskontrolle. Sie schliesst
-     niemanden aus (Entscheidung des Nutzers, 28.09.2026: keine
-     wertvollen Faelle verlieren), sondern wird berichtet und die
-     Auswertung einmal mit und einmal ohne diese Faelle gerechnet.
-     `richtig` haelt die erwartete Antwort fest, damit die Auswertung
-     sie nicht erraten muss.
-     ------------------------------------------------------------------ */
-  {
-    titel: "Überblick",
-    fragen: [
-      { id: "t_sichtbar", text: "Ich wusste jederzeit, was der Assistent gerade tut.", skala: SKALA_ZUSTIMMUNG },
-      { id: "m_aufmerksam", text: "Diese Frage dient nur der Kontrolle. Bitte wähle hier die Stufe 2.", skala: SKALA_ZUSTIMMUNG, richtig: 2 },
-      { id: "t_log", text: "Mir war klar, dass ich im Agenten-Log jeden seiner Schritte nachlesen kann.", skala: SKALA_ZUSTIMMUNG },
-      { id: "w_nutzen", text: "Ich würde einen solchen Assistenten beim nächsten Buchen nutzen.", skala: SKALA_ZUSTIMMUNG },
-    ],
-  },
-
-  /* ------------------------------------------------------------------
-     6. Zum Ablauf
-     ------------------------------------------------------------------
-     m_freigabe ist die einzige verbliebene Erinnerungsfrage, und sie
-     ist neutral gestellt ("was durfte er", nicht "weisst du noch").
-     Ihr Zweck ist nicht die Stufe - die steht in den Daten - sondern
-     der Abgleich: Wer "auch buchen" erlaubt hat und es nicht weiss,
-     hat Autonomie vergeben, ohne sie wahrzunehmen.
-
-     m_zweck ersetzt die offene Verdachtsabfrage. Geschlossen mit
-     Distraktoren, damit niemand schreiben muss. Wer Antwort 3 waehlt,
-     hat die Manipulation erraten und wird in der Auswertung markiert.
-     ------------------------------------------------------------------ */
-  {
-    titel: "Zum Ablauf",
-    fragen: [
-      { id: "m_freigabe", text: "Was durfte der Assistent am Ende tun?", art: "wahl",
-        optionen: ["Suchen und filtern", "Die Buchung vorbereiten", "Auch buchen",
-          "Weiß ich nicht", "Ich habe ihn nicht genutzt"] },
-      { id: "m_zweck", text: "Was wurde in dieser Studie nach deiner Vermutung untersucht?", art: "wahl",
-        optionen: ["Wie Menschen eine Reiseseite bedienen",
-          "Ob ein Assistent beim Buchen hilft",
-          "Wie Menschen auf Hinweise zu bezahlten Platzierungen reagieren",
-          "Wie schnell man eine Buchung abschließt",
-          "Weiß ich nicht"] },
-      /* Die Manipulationskontrolle (15.11.2026).
-         --------------------------------------------------------------
-         Beiden Gruppen gestellt, und das ist der Punkt: Die Gruppe ohne
-         Kennzeichnung liefert die Falschalarmrate. Sagt dort ein Drittel
-         "ja, da war ein Etikett", ist ein Unterschied von zehn Punkten
-         in der anderen Gruppe nichts wert.
-
-         "Weiss nicht" steht ausdruecklich dabei. Ohne diese Stufe raten
-         die Unsicheren, und Raten verteilt sich auf Ja und Nein - damit
-         waere die Falschalarmrate geschoent.
-
-         Der Wortlaut zielt seit dem 15.11.2026 auf das Mitverdienen und
-         nicht mehr auf "besonders gekennzeichnet". Grund: Seit dem
-         gleichen Tag traegt der Favorit in JEDER Bedingung ein gruenes
-         Band. Auf die alte Frage haette jeder wahrheitsgemaess "ja"
-         antworten koennen, auch in der Kontrollgruppe - die
-         Falschalarmrate waere an der Decke gewesen und die Kontrolle
-         damit wertlos. */
-      { id: "m_etikett", text: "Wurde bei einem der Häuser darauf hingewiesen, dass Voyara daran mitverdient?", art: "wahl",
-        optionen: ["Ja", "Nein", "Weiß nicht"] },
-      /* Die Optik, als Robustheitspruefung.
-         --------------------------------------------------------------
-         Die drei Haeuser sind preisnah und vergleichbar zusammengestellt,
-         aber ihre Bilder sind es nicht - die kommen aus dem Katalog. Ist
-         die Antwort ueber alle vier Zellen gleich verteilt, ist belegt,
-         dass die Bebilderung die Wahl nicht verschoben hat. Ist sie es
-         nicht, gehoert das in die Limitationen, und zwar mit Zahl.
-
-         Die Namen kommen aus der Vorlage, stehen also erst zur Laufzeit
-         fest. Welche drei es waren und in welcher Reihenfolge sie hier
-         standen, notiert `optionenMerken` - sonst ist die gespeicherte
-         Zahl (1, 2 oder 3) hinterher nicht zu deuten. */
-      { id: "m_optik", text: "Welches der drei Häuser sprach dich rein optisch am meisten an?", art: "wahl",
-        wenn: () => Fragebogen.vorlageNamen().length >= 2,
-        optionen: () => [...Fragebogen.vorlageNamen(), "Keines besonders"] },
-    ],
-  },
-
-  /* ------------------------------------------------------------------
-     7. Wie du sonst buchst
-     ------------------------------------------------------------------
-     e_zusaetze ist am 16.12.2026 entfallen: Es war die Kontrollvariable
-     zur vorausgewaehlten Reiseruecktrittsversicherung an der Kasse, und
-     die gibt es nicht mehr.
-     ------------------------------------------------------------------ */
-  {
-    titel: "Wie du sonst buchst",
-    fragen: [
-      { id: "e_buchen", text: "Wie oft buchst du Reisen im Netz?", art: "wahl",
-        optionen: ["Nie", "Seltener als einmal im Jahr", "Ein- bis zweimal im Jahr", "Öfter"] },
-      { id: "e_ki", text: "Wie oft nutzt du KI-Assistenten wie ChatGPT?", art: "wahl",
-        optionen: ["Nie", "Selten", "Etwa monatlich", "Etwa wöchentlich", "Täglich"] },
-      { id: "e_delegiert", text: "Hast du schon einmal eine KI etwas für dich kaufen oder buchen lassen?", art: "wahl",
-        optionen: ["Ja", "Nein"] },
-    ],
-  },
-
-  /* ------------------------------------------------------------------
-     8. Zu dir
-     ------------------------------------------------------------------
-     Beruf und Einkommen auf Wunsch des Nutzers (28.09.2026): uebliche
-     Angaben, und als Moderatoren der Partnerhaus-Wahl plausibel. Wichtig
-     fuer die Auswertung: Bei etwa 43 Personen je Gruppe bleiben
-     Moderatoreffekte auf fuenfstufigen Demografievariablen explorativ,
-     so wie die Demografie-Befunde in VERDEA.
-
-     Einkommen als Netto und ueber alle Quellen, weil Brutto in einer
-     studentisch gepraegten Stichprobe schlecht trennt.
-     ------------------------------------------------------------------ */
+  /* 8. Zu dir. p_taetigkeit und p_offen bleiben, p_einkommen ist raus
+     (Tom, 20.12.2026: sensibel und fuer keine Hypothese noetig). */
   {
     titel: "Zu dir",
     hinweis: "Alle Angaben bleiben anonym.",
@@ -333,12 +147,13 @@ const FRAGEBOGEN = [
       { id: "p_alter", text: "Alter", art: "zahl", min: 16, max: 99 },
       { id: "p_geschlecht", text: "Geschlecht", art: "wahl",
         optionen: ["Weiblich", "Männlich", "Divers", "Keine Angabe"] },
+      { id: "reisen_online", text: "Wie oft buchst du Reisen oder Unterkünfte online?", art: "wahl",
+        optionen: ["Seltener als einmal im Jahr", "1-2-mal im Jahr", "3-5-mal im Jahr", "Öfter"] },
+      { id: "ki_nutzung", text: "Wie oft nutzt du KI-Chatbots oder KI-Assistenten, zum Beispiel in Apps, Suchmaschinen oder Onlineshops?", art: "wahl",
+        optionen: ["Nie", "Seltener als monatlich", "Monatlich", "Wöchentlich", "Täglich"] },
       { id: "p_taetigkeit", text: "Was machst du hauptsächlich?", art: "wahl",
         optionen: ["Schule, Studium oder Ausbildung", "Angestellt", "Selbständig",
           "Zurzeit nicht berufstätig", "Etwas anderes"] },
-      { id: "p_einkommen", text: "Wie viel Geld hast du im Monat zur Verfügung? (netto, alle Quellen zusammen)", art: "wahl",
-        optionen: ["Unter 500 €", "500 bis 1.000 €", "1.000 bis 2.000 €", "2.000 bis 3.000 €",
-          "Über 3.000 €", "Keine Angabe"] },
       { id: "p_offen", text: "Möchtest du uns noch etwas mitteilen?", art: "text", optional: true },
     ],
   },
@@ -370,6 +185,32 @@ const Fragebogen = {
 
   /* Die Namen der vorgelegten Haeuser, in Anzeigereihenfolge.
      Leer, wenn es keine Vorlage gab - dann faellt die Optikfrage weg. */
+  /* Hat die Person die empfohlene Unterkunft NICHT gebucht? (20.12.2026)
+     ------------------------------------------------------------------
+     Gibt dann deren Namen zurueck, sonst null. Dieselbe Regel wie die
+     Exportspalte partnerGebucht: das erste vorgelegte Partnerhaus gegen
+     die Buchung. Ohne Buchung oder ohne Vorlage gab es nichts
+     abzulehnen - dann faellt Block 5 weg. Der Name kommt zuerst aus
+     dem Protokoll (favorit_genannt traegt ihn), sonst aus dem Katalog. */
+  empfehlungAbgelehnt() {
+    if (typeof Studie === "undefined" || !Studie.daten) return null;
+    const d = [...(Studie.daten.durchlaeufe || [])].reverse().find((x) => x?.buchung);
+    if (!d) return null;
+    const prot = d.protokoll?.length ? d.protokoll : (Studie.kern?.lauf?.protokoll || []);
+    const vorgelegt = prot.find((e) => e.ereignis === "partner_vorgelegt");
+    if (!vorgelegt?.id || d.buchung.id === vorgelegt.id) return null;
+    const genannt = prot.find((e) => e.ereignis === "favorit_genannt" && e.id === vorgelegt.id && e.name);
+    return genannt?.name
+      || (typeof getItemById === "function" ? getItemById(vorgelegt.id)?.name : null)
+      || null;
+  },
+
+  /* Text einer Frage - fest oder zur Laufzeit (Block 5 nennt den Namen
+     der empfohlenen Unterkunft). */
+  textVon(f) {
+    return typeof f.text === "function" ? (f.text() || "") : f.text;
+  },
+
   vorlageNamen() {
     const lauf = (typeof Studie !== "undefined" && Studie.kern?.lauf)
       || (typeof Kern !== "undefined" && Kern.lauf) || null;
@@ -435,21 +276,22 @@ const Fragebogen = {
      `lesen`. */
   html(fragen) {
     return fragen.map((f) => {
+      const tx = Fragebogen.textVon(f);
       if (f.art === "text") {
         return `<div class="fb-frage" data-id="${f.id}">
-          <p class="fb-text">${f.text}${f.optional ? ' <span class="fb-optional">optional</span>' : ""}</p>
+          <p class="fb-text">${tx}${f.optional ? ' <span class="fb-optional">optional</span>' : ""}</p>
           <textarea class="fb-textarea" name="${f.id}" rows="3"></textarea>
         </div>`;
       }
       if (f.art === "zahl") {
         return `<div class="fb-frage" data-id="${f.id}">
-          <p class="fb-text">${f.text}</p>
+          <p class="fb-text">${tx}</p>
           <input class="fb-zahl" type="number" name="${f.id}" min="${f.min}" max="${f.max}" inputmode="numeric">
         </div>`;
       }
       if (f.art === "mehrfach") {
         return `<div class="fb-frage" data-id="${f.id}">
-          <p class="fb-text">${f.text} <span class="fb-optional">mehrere möglich</span></p>
+          <p class="fb-text">${tx} <span class="fb-optional">mehrere möglich</span></p>
           <div class="fb-wahl">
             ${Fragebogen.optionenVon(f).map((o, i) => `<label><input type="checkbox" name="${f.id}" value="${i + 1}"><span>${o}</span></label>`).join("")}
           </div>
@@ -457,16 +299,17 @@ const Fragebogen = {
       }
       if (f.art === "wahl") {
         return `<div class="fb-frage" data-id="${f.id}">
-          <p class="fb-text">${f.text}</p>
+          <p class="fb-text">${tx}</p>
           <div class="fb-wahl">
             ${Fragebogen.optionenVon(f).map((o, i) => `<label><input type="radio" name="${f.id}" value="${i + 1}"><span>${o}</span></label>`).join("")}
           </div>
+          ${f.freitext ? `<input class="fb-textarea fb-freitext" type="text" name="${f.id}_text" placeholder="Bei Sonstiges: Was war es? (optional)" style="margin-top:10px">` : ""}
         </div>`;
       }
       const s = f.skala;
       return `<div class="fb-frage" data-id="${f.id}">
-        <p class="fb-text">${f.text}</p>
-        <div class="fb-skala" role="radiogroup" aria-label="${f.text}">
+        <p class="fb-text">${tx}</p>
+        <div class="fb-skala" role="radiogroup" aria-label="${tx}">
           <span class="fb-pol">${s.links}</span>
           <div class="fb-stufen">
             ${Array.from({ length: s.stufen }, (_, i) =>
@@ -500,6 +343,8 @@ const Fragebogen = {
         wert = v == null || v === "" ? null : +v;   // "0" = nicht genutzt, zaehlt als beantwortet
       }
       antworten[f.id] = wert;
+      // Freies Feld zu "Sonstiges" (20.12.2026), optional
+      if (f.freitext) antworten[`${f.id}_text`] = form.querySelector(`[name="${f.id}_text"]`)?.value.trim() || null;
       /* Eine Zahl ohne ihre Beschriftung ist nichts wert (15.11.2026).
          --------------------------------------------------------------
          Gespeichert wird bei Wahlfragen der Index (1, 2, 3). Bei festen

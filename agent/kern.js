@@ -4111,7 +4111,11 @@ const Kern = {
     AgentPanel.arbeitetAus();
     // Erst die Schritte ablegen, dann den Ring entfernen: Der Block setzt
     // sich an genau dessen Stelle, also vor die Antwort dieses Zuges.
-    this.schritteAblegen();
+    // Nicht, solange eine Werkzeugkette ueber einen Seitenwechsel laeuft
+    // (20.12.2026): Laedt die naechste Seite langsam, kommt die alte noch
+    // bis hierher, legte die Liste halb ab und loeschte `schritteVon` - alle
+    // Zeilen "Hausseite geprueft" danach fehlten im Block.
+    if (!this.lauf.ausstehend) this.schritteAblegen();
     if (!this.lauf.ausstehend) this.lauf.zugSeit = null;
     // Grundsaetze pruefen, wenn der Zug wirklich vorbei ist (nicht beim Seitenwechsel)
     if (!this.lauf.ausstehend && !(this.lauf.nachtrag || []).length && typeof Waechter !== "undefined") Waechter.abschliessen(this);
