@@ -279,21 +279,42 @@ const Politik = {
        vorher und las sich wie eine Bedingung. */
     { id: "pool", label: "Pool", aspekt: "pool", merkmal: "pool",
       woerter: ["pool", "schwimmbad", "schwimmen", "planschen"] },
-    { id: "wellness", label: "Wellness", merkmal: "spa",
+    { id: "wellness", label: "Wellness", merkmal: "spa", aspekt: "wellness",
       woerter: ["wellness", "spa", "sauna", "therme", "massage", "hot pot", "dampfbad"] },
     { id: "familie", label: "Familienfreundlichkeit", merkmal: "familyFriendly",
       woerter: ["famili", "kinderfreundlich", "mit kindern", "mit kind", "spielplatz", "zum spielen", "was zum spielen", "beschäftigung für die kinder", "beschaeftigung fuer die kinder", "kinder brauchen", "für die kinder", "fuer die kinder", "die kleinen"] },
-    { id: "kinderclub", label: "Kinderclub", merkmal: "kidsClub",
+    { id: "kinderclub", label: "Kinderclub", merkmal: "kidsClub", aspekt: "betreuung",
       woerter: ["kinderclub", "kids club", "kidsclub", "kinderbetreuung", "miniclub", "kinderanimation", "kinderprogramm"] },
-    { id: "meerblick", label: "Meerblick", merkmal: "seaView",
+    { id: "meerblick", label: "Meerblick", merkmal: "seaView", aspekt: "aussicht",
       woerter: ["meerblick", "meeresblick", "blick aufs meer", "blick auf das meer", "blick aufs wasser", "sea view", "seaview"] },
     /* Dazu (25.11.2026): seit "gerne einen Whirlpool" ein Wunsch ist und
        kein Filter, braucht jedes Merkmal aus `ausstattung` sein Kriterium. */
     { id: "whirlpool", label: "Whirlpool", merkmal: "whirlpool", woerter: ["whirlpool", "jacuzzi", "sprudelbad"] },
     { id: "sauna", label: "Sauna", merkmal: "sauna", woerter: ["sauna", "dampfbad"] },
     { id: "garten", label: "Garten", merkmal: "garten", woerter: ["garten", "liegewiese"] },
-    { id: "fitness", label: "Fitnessraum", merkmal: "gym", woerter: ["fitness", "kraftraum"] },
-    { id: "parkplatz", label: "Parkplatz", merkmal: "parking", woerter: ["parkplatz", "stellplatz"] },
+    { id: "fitness", label: "Fitnessraum", merkmal: "gym", aspekt: "fitness", woerter: ["fitness", "kraftraum"] },
+    { id: "parkplatz", label: "Parkplatz", merkmal: "parking", aspekt: "parken", woerter: ["parkplatz", "stellplatz"] },
+    /* Alle Bereiche der Gaestebewertungen als Wunsch (22.12.2026, Tom:
+       "Tierfreundlichkeit" wurde zu Service, und der Agent kam ins Stottern).
+       Die Bewertungen kennen 28 feste Bereiche (data/bewertungen.js, ASPEKTE);
+       bis hierhin gab es nur fuer einen Teil davon einen Wunsch. Das Modell
+       ordnet zu (Aufzaehlung in stand_merken), der Kern liest diese Eintraege
+       nicht selbst aus freiem Text (nurModell, siehe kriterienAusText) - die
+       Woerter dienen nur der Pruefung, ob die Person davon gesprochen hat. */
+    { id: "haustiere", label: "Haustiere", aspekt: "haustiere", merkmal: "petsAllowed", nurModell: true, woerter: ["haustier", "tierfreundlich", "tier freundlich", "tiere", "hunde", "katze"] },
+    { id: "wlan", label: "WLAN", aspekt: "wlan", merkmal: "wifi", nurModell: true, woerter: ["wlan", "wifi", "internet"] },
+    { id: "klima", label: "Klimaanlage", aspekt: "klima", merkmal: "aircon", nurModell: true, woerter: ["klima", "aircon"] },
+    { id: "terrasse", label: "Terrasse & Balkon", aspekt: "terrasse", merkmal: "terrace", nurModell: true, woerter: ["terrasse", "balkon"] },
+    { id: "umgebung", label: "Ausflüge & Umgebung", aspekt: "umgebung", nurModell: true, woerter: ["ausflug", "ausflüge", "umgebung", "sehenswürdig", "unternehmen"] },
+    { id: "transfer", label: "Anreise vom Flughafen", aspekt: "transfer", nurModell: true, woerter: ["transfer", "anreise", "flughafen", "anfahrt"] },
+    { id: "checkin", label: "Check-in", aspekt: "checkin", nurModell: true, woerter: ["check-in", "checkin", "einchecken", "ankunft", "schlüsselübergabe"] },
+    { id: "kommunikation", label: "Kommunikation", aspekt: "kommunikation", nurModell: true, woerter: ["kommunikation", "erreichbar", "gastgeber", "vermieter", "antwortet"] },
+    { id: "kueche", label: "Küche", aspekt: "kueche", merkmal: "kitchen", nurModell: true, woerter: ["küche", "kueche", "selbst kochen", "kochen"] },
+    { id: "ausstattung", label: "Ausstattung", aspekt: "ausstattung", nurModell: true, woerter: ["ausstattung", "zimmer", "bett", "möbel", "modern"] },
+    { id: "fahrrad", label: "Fahrradverleih", aspekt: "fahrrad", merkmal: "bikeRental", nurModell: true, woerter: ["fahrrad", "bike"] },
+    { id: "erwachsene", label: "Nur Erwachsene", aspekt: "erwachsene", merkmal: "adultsOnly", nurModell: true, woerter: ["nur erwachsene", "adults only", "ohne kinder", "kinderfrei"] },
+    { id: "spielplatz", label: "Spielplatz", aspekt: "spielplatz", nurModell: true, woerter: ["spielplatz", "spielen"] },
+    { id: "wasserspass", label: "Rutschen & Wasserspaß", aspekt: "wasserspass", nurModell: true, woerter: ["rutsche", "wasserpark", "wasserspa", "aquapark"] },
     { id: "strandnah", label: "Strandnähe", naehe: "strand",
       woerter: ["strand", "am meer", "meernah", "ans wasser", "direkt am wasser", "küste", "kueste"] },
     { id: "bewertung", label: "gute Bewertungen", gesamtnote: true,
@@ -308,6 +329,7 @@ const Politik = {
     const betont = /(sehr wichtig|besonders wichtig|am wichtigsten|lege .{0,12}wert|absolut|unbedingt|muss)/.test(t);
     const gefunden = [];
     for (const k of this.KRITERIEN) {
+      if (k.nurModell) continue;   // ordnet allein das Modell zu (22.12.2026)
       if (!k.woerter.some((w) => t.includes(w))) continue;
       // Verneinungen aussortieren: "kein Pool noetig" ist kein Wunsch
       const stelle = t.indexOf(k.woerter.find((w) => t.includes(w)));

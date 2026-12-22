@@ -118,6 +118,12 @@ const letzteFrage = () => [...gesagt].reverse().find((x) => x.wer === "bot")?.s 
   pruefe("Wunsch: Entfernung zum Strand -> strandnah", WK.wunschZuordnen("entfernung zum strand"), "strandnah");
   pruefe("Wunsch: Alkohol -> getraenke", WK.wunschZuordnen("alkohol"), "getraenke");
   pruefe("Wunsch: Weinfeld bleibt unbekannt", WK.wunschZuordnen("nähe zu einem weinfeld"), null);
+  /* 22.12.2026, Toms Lauf: "Tierfreundlichkeit" wurde zu Service ("freundlich" steckt darin) */
+  pruefe("Wunsch: Tier freundlichkeit -> haustiere, nicht service", [WK.wunschZuordnen("Tier freundlichkeit"), WK.wunschZuordnen("tierfreundlichkeit")], ["haustiere", "haustiere"]);
+  pruefe("Wunsch: freundliches Personal -> service", WK.wunschZuordnen("freundliches Personal"), "service");
+  const POL = vm.runInContext("Politik", ctx);
+  pruefe("Wunschliste: Haustiere und Wellness lesen ihren Bewertungsbereich", [POL.kriterium("haustiere")?.aspekt, POL.kriterium("wellness")?.aspekt], ["haustiere", "wellness"]);
+  pruefe("Kern liest neue Wuensche nicht selbst ('hundert Euro', 'mit Hund')", [POL.kriterienAusText("bis hundert euro").map((k) => k.id), POL.kriterienAusText("wir kommen mit hund").map((k) => k.id)], [[], []]);
 
   /* 3. Zitate: Kritik nie aus einem Wunsch, kein Satz zweimal */
   const it = (id) => KAT.find((h) => h.id === id) || vm.runInContext(`getItemById("${id}")`, ctx);

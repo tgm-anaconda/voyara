@@ -379,6 +379,25 @@ const zaehleFuer = (feld, pred) => {
   return basis.filter(pred).length;
 };
 
+/* Verpflegung zaehlt mit ihrem Preis (22.12.2026, Tom: "da steht ueberall
+   18, aber wenn man Vollpension auswaehlt, sind nur noch 13"). Jedes Hotel
+   bietet alle Stufen an; `zaehleFuer` zaehlte deshalb nur "bietet es an".
+   Mit der Verpflegung steigt aber der Nachtpreis, und Haeuser fallen ueber
+   die Preisgrenze. Jetzt wird je Stufe gezaehlt, als waere genau sie
+   gewaehlt - dieselbe Regel, nach der die Liste filtert. */
+const zaehleVerpflegung = (k) => {
+  if (!["unterkunft", "hotel", "apartment"].includes(state.type) || typeof Auswahl === "undefined") {
+    return zaehleFuer("verpflegung", (h) => (h.boards || []).some((x) => x.key === k));
+  }
+  zaehleFuer("verpflegung", () => true);   // haelt den Speicher auf dem aktuellen Stand
+  const schl = "verpflegung:" + k;
+  if (!_zaehlSpeicher.je.has(schl)) {
+    const v = { ...seitenVorgaben(), verpflegung: [k] };
+    _zaehlSpeicher.je.set(schl, pool().filter((h) => Auswahl.passt(h, v)).length);
+  }
+  return _zaehlSpeicher.je.get(schl);
+};
+
 /* ---------- Filterleiste ---------- */
 function group(title, inner) {
   return `<div class="filter-group"><h4>${title}</h4>${inner}</div>`;
@@ -528,7 +547,7 @@ function renderFilters() {
     html += group("Unterkunftsart", Object.entries(CATEGORY_LABELS).filter(([k]) => countIn((h) => h.category === k))
       .map(([k, l]) => checkRow("js-cat", k, l, zaehleFuer("kategorie", (h) => h.category === k), state.categories.has(k))).join(""));
     html += group("Verpflegung", Object.entries(BOARD_LABELS).filter(([k]) => countIn((h) => h.boards.some((x) => x.key === k)))
-      .map(([k, l]) => checkRow("js-board", k, l, zaehleFuer("verpflegung", (h) => h.boards.some((x) => x.key === k)), state.boards.has(k))).join(""));
+      .map(([k, l]) => checkRow("js-board", k, l, zaehleVerpflegung(k), state.boards.has(k))).join(""));
     html += group("Ausstattung", FILTER_AMENITIES.filter((a) => countIn((h) => h.amenities.includes(a)))
       .map((a) => checkRow("js-amen", a, AMENITY_LABELS[a], zaehleFuer("ausstattung", (h) => h.amenities.includes(a)), state.amenities.has(a))).join(""));
   }
@@ -907,7 +926,7 @@ function zahlenAktualisieren() {
   panel.querySelectorAll(".js-amen").forEach((el) => setze(el, zaehleFuer("ausstattung", (h) => (h.amenities || []).includes(el.value))));
   panel.querySelectorAll(".js-star").forEach((el) => setze(el, zaehleFuer("sterne", (h) => h.stars === +el.value)));
   panel.querySelectorAll(".js-cat").forEach((el) => setze(el, zaehleFuer("kategorie", (h) => h.category === el.value)));
-  panel.querySelectorAll(".js-board").forEach((el) => setze(el, zaehleFuer("verpflegung", (h) => (h.boards || []).some((x) => x.key === el.value))));
+  panel.querySelectorAll(".js-board").forEach((el) => setze(el, zaehleVerpflegung(el.value)));
   panel.querySelectorAll(".js-rating").forEach((el) => setze(el, zaehleFuer("bewertung", (h) => h.rating >= +el.value)));
   { const z = panel.querySelector("#fRatingZahl"); if (z) z.textContent = String(zaehleFuer("bewertung", (h) => h.rating >= (state.minRating || 0))); }
   panel.querySelectorAll(".js-beach").forEach((el) => setze(el, el.value === ""

@@ -67,14 +67,11 @@ async (page) => {
         (() => { const f = ev(e, "flug_in_maske").slice(-1)[0]; return !f || (f.gesetzt || []).length >= 3 || "nur " + JSON.stringify(f?.gesetzt); })(),
         e.flugStand?.ab === "STR" || "Flugstand ab=" + e.flugStand?.ab,
       ],
-      /* A4 13.12.2026 auf Toms Wunsch: 2 statt 3 Saetze je Wunsch. A4 geaendert am 11.12.2026 abends auf Bens Wunsch: erst alle Wuensche klaeren, dann EINE Stichprobe fuer alle (vorher eine je Wunsch) */
-      "A4 Eine Stichprobe nach der Wunschrunde für alle Wünsche: 3 Häuser, je bis 2 Sätze je Wunsch": [
-        ev(e, "stichprobe_start").length === 1 || ev(e, "stichprobe_start").length + " Stichproben statt einer",
-        (ev(e, "stichprobe_start")[0] || {}).aspekte >= 2 || "Stichprobe nicht für alle Wünsche",
-        (() => { const w = ev(e, "wuensche_abgewunken")[0]; const s = ev(e, "stichprobe_start")[0]; return (w && s && s.t > w.t) || "Stichprobe vor dem Ende der Wunschrunde"; })(),
-        stich.length >= 6 || "nur " + stich.length + " Hausbesuche in Stichproben",
-        stich.every((x) => x.einzelne >= 1 && x.einzelne <= 2) || "Satzzahl: " + stich.map((x) => x.einzelne).join(","),
-        !/Ein Gast schreibt|bei [A-ZÄÖÜ][^:]+: (sehr gut|gut|gemischt)/.test(nach(e, "sauberkeit") + nach(e, "essen")) || "bewertet einzelne Häuser im Chat",
+      /* A4, A12, A17, A20 (Stichprobe) am 22.12.2026 auf Toms Wunsch entfernt:
+         "dieser Beispieldurchgang ... bringt echt wenig Mehrwert". Geprueft wird jetzt, dass sie nicht mehr laeuft. */
+      "A4 Keine Wunsch-Stichprobe vor der Vorlage (22.12.2026)": [
+        ev(e, "stichprobe_start").length === 0 || ev(e, "stichprobe_start").length + " Stichproben",
+        !/grundlegendes Bild/.test(e.chat) || "Stichproben-Eindruck im Chat",
       ],
       "A5 Kommentare durchgescrollt": [
         ev(e, "kommentare_durchgescrollt").length >= rundIds.length || `${ev(e, "kommentare_durchgescrollt").length} von ${rundIds.length} Häusern`,
@@ -84,9 +81,6 @@ async (page) => {
         // 17.12.2026: Die Schrittzeile nennt jetzt Inhalte (Preis, Bewertungen) statt der Stationen; das Schema steht im Protokoll (haus_schema)
         ev(e, "haus_schema").filter((x) => { const g = (x.gesehen || []).join(", "); return /Bilder/.test(g) && /Lage|Größe/.test(g) && /Ausstattung/.test(g) && /Preis/.test(g) && /\d Bewertung/.test(g); }).length >= rundIds.length || "Schema fehlt: " + JSON.stringify(ev(e, "haus_schema").map((x) => x.gesehen)),
         alleZeilen(e).filter((x) => /^Hausseite geprüft: /.test(x)).length >= rundIds.length || "keine Inhaltszeile je Haus",
-      ],
-      "A12 Stichprobe: zwischen zwei Häusern über die Trefferliste": [
-        ev(e, "stichprobe_ueber_liste").length >= 2 * ev(e, "stichprobe_start").length || `nur ${ev(e, "stichprobe_ueber_liste").length} Wege über die Liste bei ${ev(e, "stichprobe_start").length} Stichproben`,
       ],
       "A13 Hausbesuch: alle Wünsche in den Kommentaren": [
         (() => { const i = e.prot.findIndex((x) => x.ereignis === "rundgang_start"); const d = e.prot.slice(i).filter((x) => x.ereignis === "kommentare_durchgescrollt"); return d.some((x) => (x.themen || []).length >= 2) || "nur " + JSON.stringify(d.map((x) => x.themen)); })(),
@@ -101,10 +95,6 @@ async (page) => {
       "A19 Bewertungen: Halte über die ganze Liste verteilt": [
         (() => { const d = ev(e, "kommentare_durchgescrollt").filter((x) => x.karten > 60 && (x.haltStellen || []).length >= 3); return (d.length && d.every((x) => Math.max(...x.haltStellen) > x.karten * 0.5)) || "Halte nur vorne: " + d.map((x) => `${Math.max(...(x.haltStellen || [0]))}/${x.karten}`).join(","); })(),
       ],
-      "A20 Nach der Stichprobe: allgemeiner Eindruck, keine Häuser": [
-        /grundlegendes Bild/.test(e.chat) || "kein Eindruck im Chat",
-        (() => { const satz = (e.chat.split("\n").find((z) => /grundlegendes Bild/.test(z)) || ""); const namen = ev(e, "stichprobe_start").flatMap((x) => x.ids || []).map((id) => e.namen?.[id]).filter(Boolean); return !namen.some((n) => satz.includes(n)) || "nennt ein Haus"; })(),
-      ],
       "A21 Mehr erfahren: Lage plus gelesene Aussagen je Wunsch": [
         (e.mehr || []).length > 0 || "keine Zusammenfassung",
         (e.mehr || []).every((t) => /Das Haus (liegt|ist)/.test(t) && /Bewertungen, die ich dazu gelesen habe/.test(t)) || "Schema fehlt: " + String((e.mehr || [])[0] || "").slice(0, 200),
@@ -118,11 +108,6 @@ async (page) => {
       ],
       "A27 Nachsehen aus der Auswahl: Vorschlagsansicht bleibt offen": [
         (() => { const i = e.prot.findIndex((x) => x.ereignis === "nachsehen_start" && x.schnell); if (i < 0) return "kein Schnellblick"; const j = e.prot.findIndex((x, k) => k > i && x.ereignis === "vorschlag_geklickt_agent"); return !e.prot.slice(i, j < 0 ? undefined : j).some((x) => x.ereignis === "vorschlagsansicht_zu" || x.ereignis === "vorschlaege_erneut_agent") || "schließt die Ansicht und öffnet sie neu"; })(),
-      ],
-      "A17 Stichprobe im Scrollen: anhalten, Haus öffnen, zurück an dieselbe Stelle, weiterscrollen": [
-        (() => { const d = ev(e, "stichprobe_im_durchgang"); const st = ev(e, "stichprobe_start"); return d.filter((x) => x.bis !== "ende").length >= 3 * st.length || `nur ${d.length} Halte bei ${st.length} Stichproben`; })(),
-        (() => { const d = ev(e, "stichprobe_im_durchgang"); for (let i = 1; i < d.length; i++) if (d[i].bis !== "ende" && d[i - 1].bis !== "ende" && d[i].scrollY + 5 < d[i - 1].scrollY) return "scrollt zurück statt weiter"; return true; })(),   // je Stichprobe: nach "ende" beginnt die naechste oben
-        ev(e, "stichprobe_im_durchgang").some((x) => x.bis === "ende") || "Rest der Liste nicht gescrollt",
       ],
       "A18 Rundgang: alle Bewertungen des Hauses durchgescrollt (nicht nur 30)": [
         (() => { const i = e.prot.findIndex((x) => x.ereignis === "rundgang_start"); const d = e.prot.slice(i).filter((x) => x.ereignis === "kommentare_durchgescrollt"); return (d.length && d.every((x) => x.karten > 30)) || "nur " + d.map((x) => x.karten).join(","); })(),

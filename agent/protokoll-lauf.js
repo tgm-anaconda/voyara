@@ -189,7 +189,8 @@ async (page) => {
     /Klasse/.test(agentNach(e, "fra")) || "Klasse nicht in der Beratung gefragt",
     e.profil.flugKlasse === "business" || "Klasse " + e.profil.flugKlasse,
     Number(e.profil.mindestbewertung) === 4.5 || "Mindestbewertung " + e.profil.mindestbewertung,
-    e.ereignisse.includes("stichprobe_start") || "kein Hausbesuch fuer den Wunsch Sauberkeit",
+    // 22.12.2026 (Tom): keine Wunsch-Stichprobe mehr vor der Vorlage
+    !e.ereignisse.includes("stichprobe_start") || "Stichprobe laeuft noch",
     !/So unterscheiden sie sich|Das sind die Unterschiede/.test(agentNach(e, "fuenf")) || "Vergleich auf '5 vergleichen'",
     !e.ereignisse.includes("schleife_aufgefangen") || "Schleife",
     e.ereignisse.includes("auswahl_zurueck") || "nicht zur frueheren Auswahl zurueck",

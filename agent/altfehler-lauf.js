@@ -26,7 +26,8 @@ async (page) => {
     monat_offen: { am: "17.11.", s: [{ du: "weiß ich ehrlich gesagt noch nicht so genau", stand: V({ frage_beantwortet: "nein", monat: 12 }) }],
       ok: (p, c) => [p.monat !== 12 || "Dezember uebernommen"] },
     tage_70: { am: "17.11.", s: [{ du: "Gerne in ungefähr 70 Tagen", stand: V({}) }],
-      ok: (p, c) => [p.monat === 2 || "Monat " + p.monat] },
+      // 22.12.2026: erwarteter Monat aus dem heutigen Datum (am 17.11. war es Februar, ab dem 22.12. ist es Maerz)
+      ok: (p, c) => [p.monat === new Date(Date.now() + 70 * 864e5).getMonth() + 1 || "Monat " + p.monat] },
     lappland_dazu_19grad: { am: "17.11.", s: [{ du: "im Oktober", stand: V({ monat: 10 }) }, { du: "flexibel", stand: V({}) }, { du: "9", stand: V({ naechte: 9 }) }, ZWEI, { du: "Beides zeigen", stand: V({ artEgal: true }) }, { du: "Eher warm", stand: V({ richtung: "warm" }) }, { du: "ich würde gerne mit 19 Grad bleiben aber ich würde doch gerne Lappland noch mit dazu nehmen", stand: V({ zieleAuswahl: ["lappland"], mindestGrad: 19 }) }],
       ok: (p, c) => [(p.zieleAuswahl || []).includes("lappland") || "Lappland fehlt " + JSON.stringify(p.zieleAuswahl), (p.zieleAuswahl || []).length >= 4 || "warme Regionen weg " + JSON.stringify(p.zieleAuswahl), p.zielId !== "lappland" || "nur Lappland"] },
     /* Bens Lauf vom 26.11.2026: warm ohne Monat, Dezember-Vorschlag, Silvester, "erst ab 22", Lappland */

@@ -352,6 +352,15 @@ const Absicherung = {
       /* Was der Kern aus freiem Text mitlas, ist keine zweite Stimme: Aus "zwei
          Wochen, minus zwei Tage" lasen Kern und Modell beide 14. */
       if (kernHat || (!geliefert && x.gefragt !== th)) continue;
+      /* Steht fuer dieses Thema schon eine Rueckfrage (22.12.2026, Tom: "1,
+         5wochen" - Kern 35, Modell 10, gefragt "10 oder 35?", und die zweite
+         Lesung trug trotzdem 11 ein: "11 Naechte merke ich mir"), entscheidet
+         die Person. Die zweite Lesung setzt dann nichts mehr ein. */
+      const lk = kern.lauf.leseKonflikt;
+      if (lk && lk.zug === kern.lauf.zugSeit && (lk.thema === th || this.GRUPPE[th].includes(lk.feld) || (th === "reisende" && lk.feld === "personen"))) {
+        kern.notieren("nachgelesen_wartet", { thema: th, feld: lk.feld });
+        continue;
+      }
       const z = await Promise.race([prom, uhr]);
       if (!z || typeof z !== "object") continue;
       this.vergleichen(th, a, z, kern, x, geliefert);
@@ -427,6 +436,21 @@ const Absicherung = {
     };
     if (z.unklar === true) {
       if (!geliefert || (l.unklarGefragt || {})[th]) return;                          // einmal je Thema, danach gilt die erste Lesung
+      /* Kern und Modell haben denselben Wert gelesen (22.12.2026, Tom: "5" auf
+         "Wie viele seid ihr insgesamt?" -> "Habe ich dich richtig verstanden:
+         5 Personen?"). Die zweite Lesung fragt fest nach Erwachsenen UND
+         Kindern; nach "ich und meine Jungs" ist die Aufteilung offen, also
+         "unklar" - die Gesamtzahl war es nicht. Lesen zwei Leser dasselbe,
+         gilt der Wert; die Aufteilung fragt der Fahrplan ohnehin. */
+      const kl = l.kernLesung;
+      const mw = (f) => {
+        if (f !== "personen") return a[f];
+        return a.personenGesamt != null ? a.personenGesamt : a.erwachsene != null ? Number(a.erwachsene) + Number(a.kinder || 0) : null;
+      };
+      const zweiGleich = (kl && kl.zug === l.zugSeit && kl.thema === th
+          && Object.entries(kl.werte || {}).some(([f, w]) => w != null && mw(f) != null && Number(mw(f)) === Number(w)))
+        || (l.gleichGelesen || []).some((f) => this.GRUPPE[th].includes(f) || (th === "reisende" && f === "personen"));
+      if (zweiGleich) { kern.notieren("nachgelesen_unklar_uebergangen", { thema: th }); return; }
       const neu = this.GRUPPE[th].some((f) => a[f] != null && JSON.stringify(a[f]) !== JSON.stringify(p[f === "personenGesamt" ? "personen" : f] ?? null));
       if (!neu || Array.isArray(a.monate)) return;
       (l.unklarGefragt ||= {})[th] = true;

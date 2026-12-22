@@ -180,6 +180,22 @@ const merke = async (text, args, frage, vor = {}) => {
   pruefe("G19: Vergleich mit dem Wunsch Lage", zeilen.includes("Lage"), true);
   pruefe("G19: Vergleich mit weiteren Teilnoten", zeilen.filter((z) => !["Gesamt", "Pro Nacht", "Strand", "Flughafen", "Gästenote", "Pool", "Spa & Wellness", "Kinderclub"].includes(z)).length >= 3, true);
 
+  /* 22.12.2026, Toms Lauf: die zweite Lesung (Absicherung.nachlesenAbwarten) */
+  if (AB) {
+    const nl = async (lauf, a, je) => {
+      const k = { lauf: { zugSeit: 1, profil: {}, selbstGelesen: [], ...lauf }, notieren() {} };
+      AB.lesung = { roh: lauf.roh || "x", gefragt: Object.keys(je)[0], je: Object.fromEntries(Object.entries(je).map(([t, w]) => [t, Promise.resolve(w)])) };
+      await AB.nachlesenAbwarten(a, k);
+      return a;
+    };
+    const d1 = await nl({ roh: "gerne 1, 5wochen", leseKonflikt: { feld: "naechte", thema: "dauer", kern: 35, modell: 10, zug: 1 } }, {}, { dauer: { naechte: 11, unklar: false } });
+    pruefe("Zweite Lesung: bei offener Rueckfrage '10 oder 35?' traegt sie nichts ein", d1.naechte ?? null, null);
+    const d2 = await nl({ roh: "5", kernLesung: { thema: "reisende", werte: { personen: 5 }, zug: 1 } }, { personenGesamt: 5 }, { reisende: { erwachsene: null, kinder: null, unklar: true } });
+    pruefe("Zweite Lesung: 'unklar' raeumt nicht, wenn Kern und Modell beide 5 lesen", d2.personenGesamt ?? null, 5);
+    const d3 = await nl({ roh: "ein paar freunde" }, { personenGesamt: 4 }, { reisende: { erwachsene: null, kinder: null, unklar: true } });
+    pruefe("Zweite Lesung: 'unklar' raeumt weiter, wenn nur das Modell liest", d3.personenGesamt ?? null, null);
+  }
+
   console.log(`\n${gut} richtig, ${schlecht} falsch`);
   process.exit(schlecht ? 1 : 0);
 })();

@@ -320,7 +320,7 @@ const Werkzeugkasten = {
              nie etwas zu sehen. */
           wunsch_unbekannt: { type: "array", items: { type: "string" },
             description: "Wuensche oder Ausstattung, die die Person nennt und die in wuensche UND ausstattung nicht vorkommen (z.B. 'Hollywood-Schaukel', 'Weinberg in der Naehe', 'Billardtisch'). Woertlich, so kurz wie moeglich. Sonst leer lassen." },
-          wuensche: { type: "array", items: { type: "string", enum: ["pool", "strand", "strandnah", "meerblick", "kinderclub", "familie", "wellness", "ruhe", "essen", "sauberkeit", "lage", "service", "preis", "bewertung", "getraenke", "whirlpool", "sauna", "garten", "fitness", "parkplatz"] }, description: "Was der Person wichtig ist (alle bisher genannten, nicht nur die neuen). whirlpool = auch Jacuzzi. getraenke = Alkohol, Drinks, Bar, gute Getraenke; ruhe = auch Entspannung, Erholung." },
+          wuensche: { type: "array", items: { type: "string", enum: ["pool", "strand", "strandnah", "meerblick", "kinderclub", "familie", "wellness", "ruhe", "essen", "sauberkeit", "lage", "service", "preis", "bewertung", "getraenke", "whirlpool", "sauna", "garten", "fitness", "parkplatz", "haustiere", "wlan", "klima", "terrasse", "umgebung", "transfer", "checkin", "kommunikation", "kueche", "ausstattung", "fahrrad", "erwachsene", "spielplatz", "wasserspass"] }, description: "Was der Person wichtig ist (alle bisher genannten, nicht nur die neuen). Ordne jeden Wunsch dem passenden Eintrag zu, auch wenn sie es anders sagt: whirlpool = auch Jacuzzi. getraenke = Alkohol, Drinks, Bar, gute Getraenke; ruhe = auch Entspannung, Erholung. wellness = Spa, Sauna-Bereich, Massage. haustiere = Hund, Katze, Tierfreundlichkeit. wlan = Internet. klima = Klimaanlage. terrasse = Balkon. umgebung = Ausfluege, Sehenswuertes. transfer = Weg vom Flughafen. checkin = Ankunft, Schluesseluebergabe. kommunikation = Erreichbarkeit des Gastgebers. kueche = selbst kochen in der Wohnung. ausstattung = Zimmer, Betten, Einrichtung. erwachsene = nur Erwachsene, ohne Kinder im Haus. wasserspass = Rutschen, Wasserpark. Nur was in keinen Eintrag passt, gehoert in wunsch_unbekannt." },
           /* "wifi" stand hier bis zum 29.09.2026 und war nicht einstellbar:
              Alle 184 Hotels und alle 160 Ferienwohnungen haben WLAN, also
              gibt es in der Spalte bewusst keinen Haken dafuer. Ein Wert im
@@ -687,6 +687,7 @@ const Werkzeugkasten = {
      Liste, dort je drei Saetze zum Wunsch (10.12.2026). */
   stichprobePlanen(kern, wuensche) {
     if (typeof document === "undefined" || typeof Zeiger === "undefined") return;
+    if (typeof STELLSCHRAUBEN !== "undefined" && STELLSCHRAUBEN.stichprobe === false) return;   // 22.12.2026: aus (Tom)
     const neueAspekte = wuensche.filter((w) => !(kern.lauf.stichprobeWuensche || []).includes(w))
       .map((w) => ({ wunsch: w, aspekt: typeof Politik !== "undefined" ? Politik.kriterium(w)?.aspekt : null }))
       .filter((x) => x.aspekt);
@@ -4457,7 +4458,11 @@ const Werkzeugkasten = {
     ["pool", /pool|schwimmbad/i],
     ["kinderclub", /kinderclub|kinderbetreuung|miniclub/i],
     ["wellness", /wellness|spa\b/i],
-    ["service", /service|personal\b|freundlich/i],
+    /* Nur ganze Woerter (22.12.2026, Tom: "Tierfreundlichkeit" wurde zu
+       Service - "freundlich" steckt darin). Zuordnen soll das Modell
+       (Aufzaehlung wuensche); das hier faengt nur eindeutige Woerter auf. */
+    ["haustiere", /\b(haustier\w*|tier\s*freundlich\w*|tiere?|hunde?|katzen?)\b/i],
+    ["service", /\b(service|personal)\b/i],
   ],
   wunschZuordnen(w) {
     const t = String(w || "");
@@ -7350,7 +7355,7 @@ const Werkzeugkasten = {
       // Nur reduzierte Haeuser - ein Wunsch wie jeder andere, kein "egal"
       if (a.wlanInklusive !== undefined) { if (p.wlanInklusive !== !!a.wlanInklusive) geaendert.push("wlanInklusive"); p.wlanInklusive = !!a.wlanInklusive; }
       if (Array.isArray(a.wuensche)) {
-        const ALIAS = { strand: "strandnah", meer: "strandnah", beach: "strandnah", kids: "kinderclub", kinder: "familie", spa: "wellness", bewertungen: "bewertung", essen: "essen",
+        const ALIAS = { strand: "strandnah", meer: "strandnah", beach: "strandnah", kids: "kinderclub", kinder: "familie", spa: "wellness", tiere: "haustiere", hund: "haustiere", haustier: "haustiere", internet: "wlan", balkon: "terrasse", bewertungen: "bewertung", essen: "essen",
           alkohol: "getraenke", drinks: "getraenke", bar: "getraenke", "getränke": "getraenke", entspannung: "ruhe", erholung: "ruhe",
           // 21.11.2026: "den alkohol und die kinderfreundlichkeit" - das
           // Modell schickte "kinderfreundlichkeit", das hier fehlte
@@ -8030,7 +8035,7 @@ const Werkzeugkasten = {
       kern.lauf.wunschOhneFeld = null;
       return { ergebnis: { gemerkt: geaendert.length ? geaendert : "nichts Neues", stand: kern.standKurz(),
         ...(zweiterMonat && typeof MONATSNAMEN !== "undefined" ? { nurEinMonat: `Die Person hat zwei Monate genannt. Die Seite sucht immer nur in einem. Sag in einem Halbsatz, dass du mit ${MONATSNAMEN[p.monat - 1]} anfaengst und ${MONATSNAMEN[zweiterMonat - 1]} danach ansehen kannst - verschweige es NICHT.` } : {}),
-        ...(wunschOffen ? { wunschOhneFeld: `Dafuer gibt es auf dieser Seite kein Merkmal: ${wunschOffen.join(", ")}. Sag in einem Halbsatz, dass du danach nicht filtern kannst - nicht uebergehen, nichts erfinden.` } : {}),
+        ...(wunschOffen ? { wunschOhneFeld: `Dafuer gibt es auf dieser Seite kein Merkmal und in den Bewertungen keinen eigenen Bereich: ${wunschOffen.join(", ")}. Sag in einem kurzen Satz offen, dass du danach nicht gezielt suchen kannst, und nenn zwei oder drei Bereiche, auf die du in den Bewertungen stattdessen achten kannst (zum Beispiel Lage, Ruhe, Service) - nicht uebergehen, nichts erfinden.` } : {}),
         ...(frage ? { zuerst: `Die Person hat gefragt: "${frage}". Beantworte das zuerst - geht es um das Angebot der Seite (Haeuser, Regionen, Preise), ruf suchen oder regionen_zaehlen und antworte mit Zahlen; geht es um Klima oder Reisetipps, aus deinem Wissen. Dann erst das Thema.${Werkzeugkasten.frageBezug(kern.lauf)}` } : {}),
         ...Werkzeugkasten.fahrplanFuerModell(fp, p, kern.lauf) } };
     },
@@ -9165,6 +9170,12 @@ const Werkzeugkasten = {
       const bilanz = items.map((it) => (typeof aspektbilanz === "function" ? aspektbilanz(it) || [] : []));
       const wunschIds = [...new Set([...(p.kriterien || []).map((k) => Politik.kriterium(k.id)?.aspekt),
         ...(p.wuensche || []).map((w) => Politik.kriterium(String(w).toLowerCase())?.aspekt || String(w).toLowerCase())].filter(Boolean))];
+      /* Wonach gerade gefragt wurde, steht zuerst (22.12.2026): Es gibt
+         hoechstens vier Zeilen, und "Welches hat das beste Spa?" kam als
+         fuenfter Wunsch dazu - die gefragte Zeile fiel weg. */
+      const zuletztGefragt = String([...(kern.lauf.gespraech || [])].reverse().find((n) => n.role === "user")?.content || "").toLowerCase();
+      const gefragt = (asp) => { const k = Politik.KRITERIEN.find((x) => x.aspekt === asp); return !!k && [k.label.toLowerCase(), ...(k.woerter || [])].some((w) => w && zuletztGefragt.includes(w)); };
+      wunschIds.sort((x, y) => Number(gefragt(y)) - Number(gefragt(x)));
       const gezeigt = new Set();
       const teilnotenZeile = (aspekt, label) => {
         const werte = items.map((it, i) => { const a2 = Werkzeugkasten.aspektFuerHaus(it, aspekt); return a2 ? bilanz[i].find((b) => b.id === a2) : null; });
@@ -15117,6 +15128,13 @@ const Werkzeugkasten = {
          bleiben beim Vergleich mit Seitenbesuch (nachsehen). */
       const alleGemeint = /\balle[n]?\b|s[äa]mtlich|vorschl[äa]ge|empfehlungen/i.test(text) && lauf.letzteVorlage.length >= 3 && this.hausNamenIm(text).length < 2;
       if (du && alleGemeint && lauf.vergleichFuer !== nr && /vergleich|unterschied|gegen[üu]berstell/i.test(text)) { lauf.vergleichFuer = nr; return "haeuser_vergleichen"; }
+      /* "Welches ist das beste bei X?" ueber alle Vorschlaege (22.12.2026,
+         Tom: Spa-Frage - der Agent las ein einziges Haus und nannte es "das
+         beste Hotel"). Ein Urteil ueber mehrere Haeuser braucht den
+         Vergleich aller, nicht eines. Genannte Haeuser bleiben beim
+         gezielten Nachsehen. */
+      const besteFrage = /\b(welche[sr]?|wo)\b[^.!]*\b(beste[nrs]?|am besten|am meisten|besser)\b/i.test(text) && this.hausNamenIm(text).length < 2;
+      if (du && besteFrage && lauf.vergleichFuer !== nr) { lauf.vergleichFuer = nr; return "haeuser_vergleichen"; }
     }
 
     // Fragt die Person nach Bewertungen zu einem Haus, das der Agent in

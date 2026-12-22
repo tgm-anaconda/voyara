@@ -314,7 +314,10 @@ const STELLSCHRAUBEN = {
   // hinein (Zimmer, Verpflegung, keine Bewertungen)? Kostet zwei
   // Seitenwechsel und macht aus "184 Haeuser gefunden" eine Aussage,
   // die er auf der Seite nachgesehen hat.
-  stichprobe: true,              // true | false
+  // 22.12.2026 aus (Tom: "dieser Beispieldurchgang ... bringt echt wenig
+  // Mehrwert", rund 75 s). Die Wunsch-Stichprobe vor der Vorlage entfaellt;
+  // Bewertungen zu den Wuenschen liest er im Rundgang. Wieder an: true.
+  stichprobe: false,             // true | false
   // Stellt der Agent die Liste sichtbar auf jeden Monat einer Jahreszeit
   // um, wenn ihm die Wahl ueberlassen wird? false = er rechnet still im
   // Katalog und nennt nur das Ergebnis mit Begruendung.
@@ -2715,7 +2718,7 @@ const Kern = {
           const thema = this.themaVerfehlt(text);
           let hinweis = null;
           if (fremd.length) { this.notieren("zahl_ungedeckt", { zahlen: fremd }); hinweis = `Deine letzte Antwort enthielt die Zahl ${fremd.join(" und ")}, die in keinem Werkzeugergebnis und keiner Nachricht der Person vorkommt. Schreib die Antwort neu: nur belegte Zahlen, oder lass die Zahl weg. Wenn du die Zahl brauchst, ruf das passende Werkzeug.`; }
-          else if (fragen > 1) { this.notieren("zwei_fragen", { fragen }); hinweis = `Deine letzte Antwort enthielt ${fragen} Fragen. Schreib sie neu mit genau einer Frage - die wichtigste zuerst, die andere kommt spaeter. Chips nur zu dieser einen Frage.`; }
+          else if (fragen > 1) { this.notieren("zwei_fragen", { fragen }); hinweis = `Deine letzte Antwort enthielt ${fragen} Fragen. Schreib sie neu mit genau einer Frage - die wichtigste zuerst, die andere kommt spaeter. Behalte alles andere, was du geschrieben hast (Antworten, Erklaerungen), vollstaendig. Chips nur zu dieser einen Frage.`; }
           else if (thema) { this.notieren("thema_verfehlt", { thema: thema.id }); hinweis = `Deine Frage passt nicht zum Thema, das laut FAHRPLAN dran ist: ${thema.id}. ${thema.frage} Schreib die Antwort neu - erst die Antwort auf das, was die Person gesagt oder gefragt hat, dann genau diese eine Frage.`; }
           if (hinweis) {
             const zweiter = await Modell.agent(
@@ -2724,7 +2727,19 @@ const Kern = {
               Werkzeugkasten.definitionen(this.freigabe()), this.standFuerModell());
             if (zweiter) {
               this.kostenMerken(zweiter.verbrauch);
+              /* Die Erklaerung bleibt (22.12.2026, Tom: Verpflegung im FAQ
+                 nachgeschlagen, im Chat stand nur die Frage). Beim Neuschreiben
+                 wegen zweier Fragen liess das Modell die ganze Antwort weg.
+                 Besteht der neue Text nur noch aus Fragen, kommen die Saetze
+                 ohne Frage aus dem ersten Text wieder davor. */
+              const ohneFrage = (x) => Werkzeugkasten.saetze(x || "").filter((z) => !/\?\s*$/.test(z));
+              const alt = fragen > 1 && !fremd.length ? ohneFrage(text) : [];
               text = zweiter.text || "";
+              if (alt.length && text && !ohneFrage(text).length) {
+                text = `${alt.join(" ")} ${text}`.trim();
+                zweiter.text = text;
+                this.notieren("erklaerung_behalten", { saetze: alt.length });
+              }
               antwort.chips = zweiter.chips;
               nachricht.content = text || null;
               if (zweiter.tool_calls?.length) nachricht.tool_calls = zweiter.tool_calls.map((c) => ({ id: c.id, type: "function", function: { name: c.function.name, arguments: c.function.arguments || "{}" } }));
@@ -6278,7 +6293,7 @@ const Kern = {
        das pro Nacht fuer alle oder pro Person gilt. Die Lesart "pro Nacht"
        stand stillschweigend da; diese Stelle haette sagen sollen, dass 70 €
        fuer die ganze Reise nicht reichen, und nachfragen. */
-    const gesamtGefragt = /ganze reise|insgesamt|gesamt|mit flug|inklusive flug|inkl\.? flug|flug (und [a-zäöüß]+ )?(sind |ist )?(schon )?mit drin|gemeint ist die unterkunft/i.test(letzteBot) && this.lauf.gefragt === "preis";
+    const gesamtGefragt = /ganze reise|insgesamt|gesamt|alles zusammen|und flug\b|mit flug|inklusive flug|inkl\.? flug|flug (und [a-zäöüß]+ )?(sind |ist )?(schon )?mit drin|gemeint ist die unterkunft/i.test(letzteBot) && this.lauf.gefragt === "preis";
     const gesamtGesagt = Werkzeugkasten.GESAMT_WORT.test(satz) && !Werkzeugkasten.FUER_ALLE_WORT.test(satz);
     const nachtGesagt = Werkzeugkasten.PRO_NACHT_WORT.test(satz);
     const personGesagt = Werkzeugkasten.PRO_PERSON_WORT.test(satz);
