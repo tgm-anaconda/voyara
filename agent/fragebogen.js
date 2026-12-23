@@ -87,11 +87,12 @@ const FRAGEBOGEN = [
   {
     titel: "Buchung und Ablauf",
     fragen: [
-      { id: "zufrieden_unterkunft", text: "Mit der gebuchten Unterkunft bin ich zufrieden.", skala: SKALA_ZUSTIMMUNG },
+      { id: "zufrieden_unterkunft", text: "Mit der gebuchten Unterkunft bin ich zufrieden.", skala: SKALA_ZUSTIMMUNG,
+        wenn: () => Fragebogen.hatGebucht() },   // nur nach einer Buchung (23.12.2026)
       { id: "warten", text: "Die Wartezeit, während der Assistent gesucht hat, hat mich gestört.", skala: SKALA_ZUSTIMMUNG },
       { id: "aufmerksam", text: "Bitte wähle hier die Stufe 2, damit wir sehen, dass du aufmerksam liest.", skala: SKALA_ZUSTIMMUNG, richtig: 2 },
       { id: "mx1", text: "Konntest du sehen, wie der Assistent selbst auf der Seite geklickt und gesucht hat?", art: "wahl",
-        optionen: ["Ja", "Nein"] },
+        optionen: ["Ja", "Nein", "Weiß nicht mehr"] },
       { id: "fehler_gesehen", text: "Ist dir ein Fehler des Assistenten aufgefallen?", art: "wahl",
         optionen: ["Ja", "Nein", "Weiß nicht"] },
     ],
@@ -168,6 +169,11 @@ const Fragebogen = {
       || (typeof Kern !== "undefined" && Kern.lauf?.verlauf) || null;
     if (!verlauf) return true;
     return verlauf.some((n) => n.rolle === "user");
+  },
+
+  hatGebucht() {
+    return typeof Studie === "undefined" || !Studie.daten
+      || (Studie.daten.durchlaeufe || []).some((x) => x?.buchung);
   },
 
   /* Hat die Person ueberhaupt eine Empfehlung gehoert? (15.11.2026)

@@ -405,6 +405,9 @@ const Studie = {
       case "aufloesung":
         this.aufloesungZeigen();
         return true;
+      case "abgebrochen":
+        this.abbruchZeigen();
+        return true;
       default:
         return false;
     }
@@ -607,6 +610,9 @@ const Studie = {
     });
   },
 
+  // Steht im Aufgabenblatt und im Reiter "Aufgabe", woertlich gleich (23.12.2026, Tom)
+  ASSISTENT_SATZ: "Starte deine Suche mit dem Reise-Assistenten links im Chat. Du kannst dich auch selbst auf der Seite umsehen. Welche Unterkunft du buchst, entscheidest du.",
+
   aufgabeZeigen() {
     /* Freie Aufgabe ohne Eckpunkte: erst die drei Fragen - sofern der
        Bildschirm ueberhaupt noch vorgesehen ist (STELLSCHRAUBEN.eckpunkte). */
@@ -638,7 +644,7 @@ const Studie = {
         <span class="einstieg-merker-symbol">${Startbildschirm.SYMBOL.hinweis}</span>
         <span>
           Such auf Voyara eine Unterkunft, die dazu passt, und buche sie - so, wie du es
-          zu Hause tun würdest. Es gibt kein Zeitlimit; schau dich in Ruhe um. Die
+          zu Hause tun würdest. ${this.ASSISTENT_SATZ} Es gibt kein Zeitlimit; schau dich in Ruhe um. Die
           Aufgabe kannst du jederzeit über den Reiter <strong>"Aufgabe"</strong> am
           rechten Rand wieder öffnen.
         </span>
@@ -718,8 +724,13 @@ const Studie = {
     const frei = this.daten?.reihenfolge?.[this.daten.aktuelle] === "frei" && !this.daten?.eckpunkte;
     const inhalt = frei
       ? `<p>Such dir eine Reise aus, die du wirklich machen würdest, und buche sie.</p>
-         <p>Ziel, Zeitraum und Mitreisende wählst du selbst.</p>`
-      : this.aufgabeHtml(a, this.daten.aktuelle + 1);
+         <p>Ziel, Zeitraum und Mitreisende wählst du selbst.</p>
+         <p>${this.ASSISTENT_SATZ}</p>`
+      : `${this.aufgabeHtml(a, this.daten.aktuelle + 1)}<p>${this.ASSISTENT_SATZ}</p>`;
+    /* Studie abbrechen (23.12.2026, Tom): Wer schon eine Empfehlung gesehen
+       hat, kann den Fragebogen auch ohne Buchung sinnvoll beantworten.
+       Vorher gibt es nichts zu beurteilen. */
+    const gesehen = this.empfehlungGesehen();
     const el = document.createElement("div");
     el.className = "aufgabe-fenster";
     el.innerHTML = `
@@ -730,13 +741,17 @@ const Studie = {
         </div>
         <div class="modal-body">${inhalt}</div>
         <div class="modal-foot" data-fuss>
-          <button type="button" class="aufgabe-abschliessen" data-abschliessen>Ohne Buchung beenden</button>
+          <button type="button" class="aufgabe-abschliessen" data-abschliessen>Studie abbrechen</button>
           <button type="button" class="btn btn-primary" data-schliessen>Zurück zur Seite</button>
         </div>
         <div class="modal-foot" data-nachfrage hidden>
-          <p class="aufgabe-frage">Wirklich ohne Buchung beenden? Das ist in Ordnung, wenn du nichts Passendes gefunden hast oder nicht buchen möchtest.</p>
-          <button type="button" class="aufgabe-abschliessen" data-ja>Ja, beenden</button>
-          <button type="button" class="btn btn-primary" data-nein>Weitersuchen</button>
+          ${gesehen
+            ? `<p class="aufgabe-frage">Du möchtest nichts buchen? Das ist in Ordnung. Deine Eindrücke helfen uns trotzdem. Wenn du noch die Fragen beantwortest, kannst du an der Verlosung teilnehmen.</p>
+          <button type="button" class="btn btn-primary" data-fragen>Zu den Fragen</button>
+          <button type="button" class="aufgabe-abschliessen" data-ja>Ganz abbrechen</button>`
+            : `<p class="aufgabe-frage">Möchtest du die Studie wirklich abbrechen? Du kommst dann nicht zum Fragebogen und nimmst nicht an der Verlosung teil.</p>
+          <button type="button" class="aufgabe-abschliessen" data-ja>Ja, abbrechen</button>`}
+          <button type="button" class="btn ${gesehen ? "btn-ghost" : "btn-primary"}" data-nein>Weitersuchen</button>
         </div>
       </div>`;
     document.body.appendChild(el);
@@ -746,10 +761,41 @@ const Studie = {
     el.addEventListener("click", (e) => { if (e.target === el) el.remove(); });
     el.querySelector("[data-abschliessen]").addEventListener("click", () => umschalten(true));
     el.querySelector("[data-nein]").addEventListener("click", () => umschalten(false));
+    el.querySelector("[data-fragen]")?.addEventListener("click", () => {
+      el.remove();
+      this.aufgabeAbschliessen("abgebrochen");   // ohne Buchung, aber mit Fragebogen
+    });
     el.querySelector("[data-ja]").addEventListener("click", () => {
       el.remove();
-      this.aufgabeAbschliessen("abgebrochen");
+      this.studieAbbrechen();
     });
+  },
+
+  // Dieselbe Regel wie die Spalte vorlageVorhanden
+  empfehlungGesehen() {
+    return this.auswahlLage(this.durchlauf()).auswahlen.length > 0;
+  },
+
+  /* Die ganze Studie abbrechen: kein Fragebogen, keine Verlosung. Der
+     Datensatz geht trotzdem raus, damit sich Abbrueche je Gruppe zaehlen
+     lassen. */
+  studieAbbrechen() {
+    const d = this.durchlauf();
+    if (!d || d.beendet) return;
+    // Arbeitet der Agent gerade, hoert er auf
+    if (this.kern?.laeuft || this.kern?.lauf?.ausstehend) this.kern.anhalten?.("abbruch");
+    this.daten.abbruch = { t: Date.now(), vorEmpfehlung: !this.empfehlungGesehen(),
+      nachS: Math.round((Date.now() - d.gestartet) / 1000) };
+    this.aufgabeAbschliessen("studie_abgebrochen");
+  },
+
+  abbruchZeigen() {
+    this.blatt("aufloesung", `
+      <h1>Du hast die Studie beendet.</h1>
+      <div class="aufloesung-text">
+        <p>Danke, dass du dabei warst. Du kannst dieses Fenster jetzt schließen.</p>
+        ${this.daten.abbruch?.vorEmpfehlung ? "" : this.AUFLOESUNG}
+      </div>`);
   },
 
   /* ==================================================================
@@ -838,6 +884,12 @@ const Studie = {
        Speicherpunkt bleibt: Wer den Fragebogen abbricht, soll uns die
        Aufgabe trotzdem hinterlassen haben. */
     this.sichern();
+    if (this.daten.abbruch) {
+      this.phaseSetzen("abgebrochen");
+      this.senden("abbruch");
+      this.abbruchZeigen();
+      return;
+    }
     this.senden(`aufgabe${this.daten.aktuelle + 1}`);
 
     if (this.daten.aktuelle < this.daten.reihenfolge.length - 1) {
@@ -1022,15 +1074,9 @@ const Studie = {
      ist das nicht optional.
      ================================================================== */
 
-  aufloesungZeigen() {
-    const el = this.blatt("aufloesung", `
-      <p class="einstieg-etikett">Geschafft</p>
-      <h1>Danke fürs Mitmachen.</h1>
-      <p class="einstieg-vorspann">
-        Zum Schluss kurz, worum es in der Studie ging.
-      </p>
-      <div class="aufloesung-text">
-        ${/* S13 (Tom 17./19.12.2026): kurz, nur der eigentliche Zweck. */ ""}
+  // S13 (Tom 17./19.12.2026): kurz, nur der eigentliche Zweck. Steht auch nach
+  // "Ganz abbrechen" (abbruchZeigen).
+  AUFLOESUNG: `
         <p>
           <strong>Untersucht wurde, wie sehr Menschen einem KI-Einkaufsassistenten
           vertrauen</strong>: ob es einen Unterschied macht, ob man ihm bei der Arbeit
@@ -1041,7 +1087,17 @@ const Studie = {
           <strong>Partnerhäuser und Provisionen gibt es auf dieser Seite nicht</strong>;
           das gehörte zur Studie. Es wurde nichts gebucht, die Seite ist ein Nachbau, und
           die Studiendaten tragen nur eine Zufallsnummer.
-        </p>
+        </p>`,
+
+  aufloesungZeigen() {
+    const el = this.blatt("aufloesung", `
+      <p class="einstieg-etikett">Geschafft</p>
+      <h1>Danke fürs Mitmachen.</h1>
+      <p class="einstieg-vorspann">
+        Zum Schluss kurz, worum es in der Studie ging.
+      </p>
+      <div class="aufloesung-text">
+        ${this.AUFLOESUNG}
         ${STUDIE.kontakt ? `<p>Fragen oder Anmerkungen: <a href="mailto:${STUDIE.kontakt}">${STUDIE.kontakt}</a></p>` : ""}
       </div>
       ${/* Die Verlosung erst hier (Ben, 06.12.2026): Wer abgeschlossen hat,
@@ -1427,11 +1483,16 @@ const Studie = {
     // Ohne Serverfunktion (lokaler Dateiserver) fuer diesen Seitenaufruf
     // gar nicht erst anklopfen - sonst steht die Konsole voller 501er
     if (this.ablageFehlt) return false;
+    /* `keepalive` laesst die Anfrage das Schliessen des Fensters ueberleben,
+       erlaubt aber hoechstens 64 KB. Darueber lehnt der Browser sie sofort
+       ab - volle Datensaetze waeren nie angekommen (gemessen 23.12.2026). */
+    const text = JSON.stringify(koerper);
+    const klein = new Blob([text]).size < 60000;
     for (let i = 0; i < versuche; i++) {
       try {
         const r = await fetch(this.PFAD_DATEN, {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(koerper), keepalive: true,
+          body: text, keepalive: klein,
         });
         if (r.ok) return true;
         // 404/501: keine Serverfunktion (lokaler Dateiserver) - nicht
@@ -1455,6 +1516,10 @@ const Studie = {
       aktualisiert: new Date().toISOString(),
       punkt,
       phase: d.phase,
+      // Ganze Studie abgebrochen (Fragebogen ohne Buchung zaehlt nicht dazu)
+      abbruch: d.abbruch ? 1 : 0,
+      abbruchVorEmpfehlung: d.abbruch ? (d.abbruch.vorEmpfehlung ? 1 : 0) : "",
+      abbruchNachS: z(d.abbruch?.nachS),
       zweiteTeilnahme: (d.teilnahmeNr || 1) > 1 ? 1 : 0,
       reihenfolge: d.reihenfolge.join("-"),
       hinweisSekunden: z(d.einstieg.hinweisSekunden),

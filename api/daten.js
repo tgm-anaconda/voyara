@@ -22,6 +22,11 @@ export const config = { maxDuration: 20 };
 
 const MAX_BYTES = 400_000;      // ein vollstaendiger Datensatz liegt bei 50-150 KB
 const VERSUCHE = 3;
+/* Eine Zelle in Google Sheets fasst 50.000 Zeichen; mehr laesst das ganze
+   Schreiben scheitern. Der Rest des Protokolls geht deshalb in json_2,
+   json_3 ... - das Apps Script legt neue Spalten selbst an. Zum Auswerten
+   die Teile in dieser Reihenfolge aneinanderhaengen (23.12.2026). */
+const ZELLE = 45_000;
 
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ ok: false, fehler: "Nur POST." });
@@ -43,12 +48,15 @@ export default async function handler(req, res) {
   } else {
     const json = koerper.json && typeof koerper.json === "object" ? { ...koerper.json } : {};
     if (json.konto) json.konto = { vorhanden: true };
+    const ganz = JSON.stringify(json);
+    const spalten = koerper.spalten && typeof koerper.spalten === "object" ? { ...koerper.spalten } : {};
+    for (let i = 1; i * ZELLE < ganz.length; i++) spalten[`json_${i + 1}`] = ganz.slice(i * ZELLE, (i + 1) * ZELLE);
     nutzlast = {
       art: "daten",
       teilnehmerId: String(koerper.teilnehmerId || ""),
       punkt: String(koerper.punkt || ""),
-      spalten: koerper.spalten && typeof koerper.spalten === "object" ? koerper.spalten : {},
-      json: JSON.stringify(json),
+      spalten,
+      json: ganz.slice(0, ZELLE),
     };
     if (!nutzlast.teilnehmerId) return res.status(400).json({ ok: false, fehler: "Keine Teilnehmer-Nummer." });
   }
