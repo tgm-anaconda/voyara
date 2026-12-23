@@ -364,7 +364,13 @@ const Absicherung = {
       if (th === "dauer" && lk && lk.zug === kern.lauf.zugSeit && lk.feld === "naechte" && !lk.halb) {
         const z = await Promise.race([prom, uhr]);
         const r = z && typeof z === "object" && z.unklar !== true && a.nachricht_art !== "frage" ? this.dauerZwei(z, x, kern) : null;
-        if (!r || r.streit) continue;
+        if (!r || r.streit || r.fehlt) continue;
+        /* Fehlte der ersten Lesung die Ausgangsdauer, zaehlt die zweite nur,
+           wenn sie diese in der Nachricht gefunden hat (24.12.2026). */
+        if (lk.fehlt) {
+          if (r.naechte && r.ausText) { kern.lauf.zweitGelesen = kern.lauf.zugSeit; a.naechte = r.naechte; kern.lauf.leseKonflikt = null; kern.notieren("nachgelesen_ersatz", { thema: th, werte: { naechte: r.naechte } }); }
+          continue;
+        }
         kern.lauf.zweitGelesen = kern.lauf.zugSeit;   // sie hat gearbeitet: der Kern fragt nicht noch einmal
         const gilt = r.naechte != null && [lk.kern, lk.modell].map(Number).includes(r.naechte);
         kern.notieren("nachgelesen_schiedsrichter", { thema: th, zur_wahl: [lk.modell, lk.kern], zweite: r, gilt });
@@ -377,7 +383,7 @@ const Absicherung = {
       }
       const z = await Promise.race([prom, uhr]);
       if (!z || typeof z !== "object") continue;
-      if (th === "dauer" && z.unklar !== true && (z.naechte != null || z.wochen != null)) kern.lauf.zweitGelesen = kern.lauf.zugSeit;
+      if (th === "dauer" && z.unklar !== true && (z.naechte != null || z.wochen != null || z.dauer_aenderung != null)) kern.lauf.zweitGelesen = kern.lauf.zugSeit;
       this.vergleichen(th, a, z, kern, x, geliefert);
     }
   },
@@ -431,7 +437,7 @@ const Absicherung = {
   },
   // Die Dauer der zweiten Lesung: dieselbe Rechnung wie bei der ersten (23.12.2026)
   dauerZwei(z, x, kern) {
-    return Werkzeugkasten.dauerAusAngabe(z, { text: x.roh, frage: x.frage || "", stand: kern.lauf.profil?.naechte || null });
+    return Werkzeugkasten.dauerAusAngabe(z, { text: x.roh, frage: x.frage || "", stand: Werkzeugkasten.dauerStand(kern) });
   },
   vergleichen(th, a, z, kern, x, geliefert) {
     const l = kern.lauf, p = l.profil || {};
@@ -499,6 +505,13 @@ const Absicherung = {
     const FELD = { zeit: "monat", dauer: "naechte" }[th];
     if (FELD) {
       const dz = th === "dauer" ? this.dauerZwei(z, x, kern) : null;
+      if (dz?.fehlt) {
+        // Eine Aenderung ohne Bezug: Die Gesamtzahl der ersten Lesung waere geraten
+        if (frage || (geliefert && a.naechte == null)) return;
+        kern.notieren("nachgelesen", { thema: th, gleich: false, erste: a.naechte ?? null, zweite: dz });
+        if (Werkzeugkasten.dauerFragen(kern, dz)) raeumen([FELD]);
+        return;
+      }
       if (dz?.halb) {
         // Nur wenn die Nachricht eine Dauer festlegt; "also zehn" in derselben Nachricht zaehlt
         if (frage || (geliefert && a.naechte == null)) return;

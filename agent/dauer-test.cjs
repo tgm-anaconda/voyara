@@ -103,6 +103,60 @@ const HALB = "1,5 Wochen sind 10,5 Nächte, und halbe Nächte gibt es leider nic
   pruefe("Eine Frage legt nichts fest", [r.n, r.frage], [null, null]);
   r = await zug("10 wochen", { wochen: 10 }, { wochen: 10 });
   pruefe("Ueber der Seitengrenze", r.n, null);
+  /* Schritt 2 (24.12.2026): Das Modell meldet nur, was sich wie aendert, der Kern rechnet */
+  const INSG = "Wie viele Nächte sollen es insgesamt sein?";
+  const L = (zahl, einheit = "naechte") => ({ dauer_aenderung: { art: "laenger", zahl, einheit } }), K = (zahl, einheit = "naechte") => ({ dauer_aenderung: { art: "kuerzer", zahl, einheit } }), M = (zahl) => ({ dauer_aenderung: { art: "mal", zahl } });
+  for (const [du, vor, meldung, soll] of [["eine Woche länger", 7, L(1, "wochen"), 14], ["doppelt so lang", 7, M(2), 14], ["zwei Wochen minus zwei Tage", null, { wochen: 2, ...K(2) }, 12],
+    ["zwei Wochen minus zwei Tage", 7, { wochen: 2, ...K(2) }, 12], ["zwei nächte mehr", 10, L(2), 12], ["drei tage kürzer bitte", 10, K(3), 7], ["halb so lang", 14, M(0.5), 7], ["können wir da noch drei tage dranhängen", 7, L(3), 10],
+    ["zehn Nächte plus zwei", null, { naechte: 10, ...L(2) }, 12], ["eine Woche länger, also zwei Wochen", 7, { wochen: 2, ...L(1, "wochen") }, 14], ["mach eine woche länger", 10, { wochen: 1, ...L(1, "wochen") }, 17],
+    ["mach eine woche länger", 10, { naechte: 16, ...L(1, "wochen") }, 17], ["3 nächte mehr", 10, { naechte: 3, ...L(3) }, 13], ["2 Wochen + 1 Tag", null, { wochen: 2, ...L(1) }, 15]]) {
+    for (const [wie, a, z] of [["beide", meldung, meldung], ["nur erste", meldung, null], ["nur zweite", {}, meldung]]) {
+      r = await zug(du, a, z, { vor: vor ? { naechte: vor } : {} });
+      pruefe(`Aenderung "${du}" ab ${vor} (${wie})`, [r.n, r.frage], [soll, null]);
+    }
+  }
+  // Gleichzeitig zu einem anderen Thema gefragt
+  r = await zug("eine Woche länger", L(1, "wochen"), L(1, "wochen"), { vor: { naechte: 7 }, thema: "flug", frage: "Soll ein Flug dazu?" });
+  pruefe("Aenderung waehrend einer anderen Frage", [r.n, r.frage], [14, null]);
+  // Keine Dauer, auf die sie sich bezieht
+  for (const [wie, a, z] of [["beide", L(1, "wochen"), L(1, "wochen")], ["nur erste", L(1, "wochen"), null], ["nur zweite", {}, L(1, "wochen")], ["erste raet eine Zahl", { naechte: 14 }, L(1, "wochen")], ["zweite raet eine Zahl", L(1, "wochen"), { naechte: 14 }]]) {
+    r = await zug("eine Woche länger", a, z);
+    pruefe(`Ohne Dauer: nach der Gesamtzahl fragen (${wie})`, [r.n, r.frage, r.chips], [null, INSG, []]);
+  }
+  r = await zug("doppelt so lang", M(2), M(2)); pruefe("Doppelt ohne Dauer", [r.n, r.frage], [null, INSG]);
+  r = await zug("zwei Wochen minus zwei Tage", K(2), { wochen: 2, ...K(2) });
+  pruefe("Erste vergisst die Ausgangsdauer, zweite hat sie", [r.n, r.frage], [12, null]);
+  r = await zug("eine Woche länger", L(1, "wochen"), null, { lauf: { bestaetigtGefragt: { "dauer:insgesamt": true } } });
+  pruefe("Dieselbe Frage kommt nur einmal, danach der normale Weg", [r.n, r.frage], [null, null]);
+  // Halbe Naechte, Grenzen, Fragen, Erfundenes
+  r = await zug("halb so lang", M(0.5), M(0.5), { vor: { naechte: 7 } });
+  pruefe("Halbe Naechte aus einer Aenderung", [r.n, r.frage, r.chips], [7, "Das wären 3,5 Nächte, und halbe Nächte gibt es leider nicht. Meinst du 3 oder 4 Nächte?", ["3 Nächte", "4 Nächte"]]);
+  r = await zug("eine Woche kürzer", K(1, "wochen"), K(1, "wochen"), { vor: { naechte: 7 } });
+  pruefe("Es bliebe nichts uebrig: Stand bleibt, nachfragen", [r.n, r.frage], [7, INSG]);
+  r = await zug("fünf Nächte weniger", { ...K(5), selbst_genannt: ["dauer_aenderung"] }, null, { vor: { naechte: 4 } });
+  pruefe("... und die Zahl der Aenderung wird nicht zur Dauer", [r.n, r.frage], [4, INSG]);
+  r = await zug("fünf Wochen länger", L(5, "wochen"), L(5, "wochen"), { vor: { naechte: 14 } });
+  pruefe("Seitengrenze gilt weiter", r.n, 14);
+  r = await zug("geht auch eine Woche länger?", { ...L(1, "wochen"), nachricht_art: "frage", frage_beantwortet: "nein" }, L(1, "wochen"));
+  pruefe("Eine Frage ohne Dauer loest keine Rueckfrage aus", [r.n, r.frage], [null, null]);
+  r = await zug("nicht länger als eine Woche", { wochen: 1, ...L(1, "wochen") }, { wochen: 1 }, { vor: { naechte: 10 } });
+  pruefe("Obergrenze ist keine Aenderung", r.n, 7);
+  r = await zug("zwei wochen", { wochen: 2, ...L(2, "wochen") }, { wochen: 2 });
+  pruefe("Aenderung ohne Anhalt im Text wird nicht gerechnet", [r.n, r.frage], [14, null]);
+  r = await zug("Hamburg", { flugAb: "Hamburg", ...L(1, "wochen") }, null, { vor: { naechte: 7 }, thema: "flugAb", frage: "Von wo aus fliegt ihr?" });
+  pruefe("Erfundene Aenderung aendert nichts", [r.n, r.frage], [7, null]);
+  for (const kaputt of [{ art: "laenger" }, { art: "anders", zahl: 2 }, "zwei", { art: "laenger", zahl: -3 }, null]) {
+    r = await zug("zwei nächte mehr", { dauer_aenderung: kaputt }, null, { vor: { naechte: 7 } }); pruefe(`Unbrauchbare Meldung ${JSON.stringify(kaputt)}`, r.n, 7);
+  }
+  // Zwei Aufrufe im selben Zug rechnen nicht zweimal
+  { const k = { lauf: { profil: { naechte: 14 }, dauerVorher: 7, zugSeit: 5, gespraech: [{ role: "user", content: "eine Woche länger" }] }, notieren() {} };
+    const a = L(1, "wochen"); WK.dauerUebersetzen(a, k); pruefe("Zweiter Aufruf im selben Zug", a, { naechte: 14 }); }
+
+  // Dasselbe Werkzeug auf der Hausseite
+  { const k = (naechte) => ({ lauf: { profil: { monat: 5, naechte }, dauerVorher: naechte, zugSeit: 5, protokoll: [], gespraech: [{ role: "user", content: "eine Woche länger" }] }, notieren() {}, sperreAus() {}, freigabe: () => "suchen", standAnzeigen() {}, sichern() {}, logZeile() {} });
+    const e = await WK.werkzeuge.reisedaten_aendern.call(WK, { ...L(1, "wochen"), nurPruefen: true }, k(7)); pruefe("reisedaten_aendern rechnet", e.ergebnis.naechte, 14);
+    const o = await WK.werkzeuge.reisedaten_aendern.call(WK, { ...L(1, "wochen"), nurPruefen: true }, k(null)); pruefe("reisedaten_aendern fragt ohne Dauer", /insgesamt/.test(o.ergebnis.fehler || ""), true); }
+
   // Andere Rueckfragen bleiben stehen
   const l = { leseKonflikt: { feld: "personen", zug: 1 }, zugSeit: 1 };
   WK.dauerFragen && pruefe("Verdraengt keine andere Rueckfrage", [WK.dauerFragen({ lauf: l }, { streit: [9, 10] }), l.leseKonflikt.feld], [false, "personen"]);

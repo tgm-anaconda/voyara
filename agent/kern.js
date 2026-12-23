@@ -2225,6 +2225,7 @@ const Kern = {
     // "14 oder 12 Naechte?" - "Ja": keine Wahl, noch einmal fragen (23.12.2026)
     this.lauf.dauerJa = Werkzeugkasten.dauerWahlJa(this.lauf.dauerWahl, t);
     this.lauf.dauerWahl = null;
+    this.lauf.dauerVorher = this.lauf.profil?.naechte || null;   // Bezug fuer "eine Woche laenger" (24.12.2026)
     this.lauf.grundlageFrage = null;
     this.lauf.zielBedeutung = null;
     this.lauf.nurGefragt = null;

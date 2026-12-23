@@ -74,7 +74,7 @@ const Werkzeugkasten = {
      Feldnamen 5 -> 0. Zwei Regeln: erst die Werte, dann die Einordnung;
      und ueberall dieselben Namen. */
   FORMULAR_META: ["nachricht_art", "frage_beantwortet", "selbst_genannt", "unsicher", "belege", "ausweiten"],
-  FORMULAR_FELDER: ["monat", "naechte", "wochen", "personenGesamt", "erwachsene", "kinder", "kinderAlter", "typ", "artEgal", "ziel", "zieleAuswahl", "zieleAus", "richtung",
+  FORMULAR_FELDER: ["monat", "naechte", "wochen", "dauer_aenderung", "personenGesamt", "erwachsene", "kinder", "kinderAlter", "typ", "artEgal", "ziel", "zieleAuswahl", "zieleAus", "richtung",
     "flug", "flugAb", "flugKlasse", "anreise", "maxPreis", "budgetGesamt", "preisEgal", "verpflegung", "verpflegungEgal", "ausstattung", "wuensche", "anzahlVorschlaege", "zimmer"],
   formularOrdnen(defs) {
     const d = defs.find((x) => x.function?.name === "stand_merken");
@@ -280,11 +280,17 @@ const Werkzeugkasten = {
           anzahlVorschlaege: zahl("Wie viele Haeuser sie vorgelegt haben will, wenn sie eine Zahl nennt (2 bis 6). Ohne Angabe leer lassen."),
           /* Rechnen ist Sache des Kerns (23.12.2026). Aus "1, 5wochen" machte
              das Modell 12 Naechte. Es meldet Wochen jetzt als Wochen, der Kern
-             rechnet (dauerAusAngabe). Gemessen am echten Modell: Mehr Felder
-             (Differenzen, Einheit, Art) verwirren es - bei "eine Woche
-             laenger" rechnet es zuverlaessig selbst die neue Gesamtzahl. */
-          naechte: zahl("Zahl der Naechte. Tage zaehlen wie Naechte, ein langes Wochenende sind 3, 'eine Woche und drei Tage' sind 10. Aendert sie die bisherige Dauer, steht hier IMMER die neue Gesamtzahl, auch bei Wochen: bisher 10, 'eine Woche laenger' = 17, 'zwei Naechte mehr' = 12, 'zwei Tage kuerzer' = 8, 'doppelt so lang' = 20. Nur wenn sie die ganze Dauer selbst in WOCHEN nennt, laesst du dieses Feld leer und nimmst wochen."),
-          wochen: { type: "number", description: "Nur wenn die Person die ganze Dauer selbst in Wochen nennt: die Zahl der Wochen, auch halbe: 'eine Woche' = 1, 'anderthalb Wochen', 'eine und eine halbe Woche', '1, 5wochen' = 1.5, 'zweieinhalb Wochen' = 2.5. NICHT in Naechte umrechnen, das macht der Kern. Leer lassen bei Tagen, Naechten, 'Wochenende' und bei Aenderungen ('eine Woche laenger', 'eine Woche dranhaengen') - dafuer ist naechte da." },
+             rechnet (dauerAusAngabe). Schritt 2 (24.12.2026): Auch Aenderungen
+             ("eine Woche laenger") meldet es nur noch als Aenderung, in EINEM
+             Feld (dauer_aenderung). Rechnet es trotzdem selbst, gilt die
+             Zahl weiter wie bisher. Am echten Modell noch nicht gemessen;
+             ein frueherer Versuch mit mehreren Einzelfeldern verwirrte es. */
+          naechte: zahl("Zahl der Naechte, wenn die Person die ganze Dauer nennt. Tage zaehlen wie Naechte, ein langes Wochenende sind 3, 'eine Woche und drei Tage' sind 10. Leer lassen, wenn sie die ganze Dauer in WOCHEN nennt (dann wochen) oder nur sagt, was sich aendert (dann dauer_aenderung)."),
+          wochen: { type: "number", description: "Nur wenn die Person die ganze Dauer selbst in Wochen nennt: die Zahl der Wochen, auch halbe: 'eine Woche' = 1, 'anderthalb Wochen', 'eine und eine halbe Woche', '1, 5wochen' = 1.5, 'zweieinhalb Wochen' = 2.5. NICHT in Naechte umrechnen, das macht der Kern. Leer lassen bei Tagen, Naechten, 'Wochenende' und wenn die Wochen nur die Aenderung sind ('eine Woche laenger', 'eine Woche dranhaengen') - dafuer ist dauer_aenderung da." },
+          dauer_aenderung: { type: "object", description: "Nur wenn sie sagt, was sich an der Dauer AENDERT. NICHT rechnen, das macht der Kern: 'eine Woche laenger' = laenger 1 wochen, 'zwei Naechte mehr' = laenger 2 naechte, 'drei Tage kuerzer' = kuerzer 3 naechte, 'doppelt so lang' = mal 2, 'halb so lang' = mal 0.5. Nennt sie die Ausgangsdauer mit, steht die in wochen oder naechte: 'zwei Wochen minus zwei Tage' = wochen 2 und kuerzer 2 naechte.", properties: {
+            art: { type: "string", enum: ["laenger", "kuerzer", "mal"] },
+            zahl: { type: "number" },
+            einheit: { type: "string", enum: ["naechte", "wochen"], description: "Tage zaehlen als naechte. Bei mal leer lassen." } }, required: ["art", "zahl"] },
           personenGesamt: zahl("Nur die Gesamtzahl, wenn die Person sie so nennt ('zu viert', 'vier Leute') - dann erwachsene und kinder leer lassen und nachfragen. Kosewoerter wie 'mein Bengel', 'unser Spross', 'die Kleine' meinen ein Kind, keinen Erwachsenen; das Alter fragst du."),
           /* "Nur, wenn die Person sie ausdruecklich nennt" stand hier bis
              zum 09.11.2026. Ein folgsames Modell traegt dann bei "ich und
@@ -517,7 +523,12 @@ const Werkzeugkasten = {
         + "Mit nurPruefen=true wird nur nachgesehen (z.B. 'Ist das Hotel auch im August frei?'), ohne etwas umzustellen. "
         + "Nimm das IMMER, wenn die Person andere Daten will - behaupte nie, dass das nicht geht.",
         { monat: zahl("Neuer Reisemonat 1-12"), anreise: text("Neuer Anreisetag als YYYY-MM-DD, nur wenn die Person einen Tag nennt"),
-          naechte: zahl("Neue Zahl der Naechte (bei laenger oder kuerzer die neue Gesamtzahl)"), wochen: { type: "number", description: "Statt naechte, wenn sie die neue Dauer in Wochen nennt, auch halbe (1.5) - nicht umrechnen" }, id: text("Haus-id, wenn es um ein bestimmtes Haus geht (sonst das offene)"),
+          naechte: zahl("Neue Zahl der Naechte, wenn sie die ganze neue Dauer nennt"), wochen: { type: "number", description: "Statt naechte, wenn sie die neue Dauer in Wochen nennt, auch halbe (1.5) - nicht umrechnen" },
+          dauer_aenderung: { type: "object", description: "Statt naechte, wenn sie nur sagt, was sich aendert - nicht rechnen: 'eine Woche laenger' = laenger 1 wochen, 'zwei Naechte weniger' = kuerzer 2 naechte, 'doppelt so lang' = mal 2", properties: {
+            art: { type: "string", enum: ["laenger", "kuerzer", "mal"] },
+            zahl: { type: "number" },
+            einheit: { type: "string", enum: ["naechte", "wochen"], description: "Tage zaehlen als naechte. Bei mal leer lassen." } }, required: ["art", "zahl"] },
+          id: text("Haus-id, wenn es um ein bestimmtes Haus geht (sonst das offene)"),
           nurPruefen: { type: "boolean", description: "true = nur nachsehen, ob und zu welchem Preis das Haus mit diesen Daten buchbar ist" } }),
       /* Mietwagen auf Wunsch (03.10.2026): Reiter oeffnen, suchen, drei
          aehnliche Wagen im Fenster, einer davon der Partnerwagen.
@@ -3837,6 +3848,7 @@ const Werkzeugkasten = {
     if (["dauer", "preis", "reisende", "kinderAlter", "anreise", "anzahl"].includes(thema)
       && /(?<![a-zäöüß])(mehr|weniger|j(ü|ue)nger|(ä|ae)lter|doppelt\w*|h(ä|ae)lfte|halb so|sp(ä|ae)ter|fr(ü|ue)her|l(ä|ae)nger|k(ü|ue)rzer|teurer|billiger|g(ü|ue)nstiger|h(ö|oe)her|niedriger|drauf|davon|obendrauf|zus(ä|ae)tzlich|dazu|noch (ein|eine|einen|zwei|drei)\b|anstelle)\b/i.test(roh)
       && !/nicht mehr als|nicht l(ä|ae)nger als|nicht (teurer|h(ö|oe)her) als|mehr nicht/i.test(roh)) return "";
+    if (thema === "dauer" && /(?<![a-zäöüß])(plus|minus|abz(ü|ue)glich)(?![a-zäöüß])|\+\s*\d/i.test(roh)) return "";
     const mitVerneinung = ["flug", "preis", "reisende", "anzahl", "kinderAlter", "regionen"].includes(thema);
     const saetze = t.split(/(?<=[!?;\n]|[^\d\s]\.)\s*(?=\S)(?!\d)/).filter((x) => x && x.trim());
     const bleibt = [];
@@ -4150,6 +4162,7 @@ const Werkzeugkasten = {
        { naechte }        eindeutig
        { halb: [10, 11] } keine ganze Zahl - die Person waehlt
        { streit: [a, b] } wochen und naechte zugleich, aber verschieden
+       { fehlt: true }    eine Aenderung ohne Dauer, auf die sie sich bezieht
        null               keine brauchbare Angabe
      Der Kern liest dabei nichts selbst aus dem Text. Er prueft nur, ob
      ueberhaupt von Wochen die Rede ist (sonst ist das Feld erfunden) und ob
@@ -4158,6 +4171,8 @@ const Werkzeugkasten = {
     const zahl = (v) => { if (v == null || v === "" || typeof v === "boolean") return null; const n = Number(String(v).replace(",", ".")); return Number.isFinite(n) ? n : null; };
     const n0 = zahl(x?.naechte), n = n0 != null && Number.isInteger(n0) && n0 >= 1 ? n0 : null;
     const ohne = n != null ? { naechte: n } : null;
+    const neu = this.dauerNachAenderung(x, n, { text, stand });
+    if (neu) return neu;
     const w = zahl(x?.wochen);
     if (w == null || w <= 0) return ohne;
     const t = String(text).toLowerCase(), WOCHE = /woche(?!nend)|week(?!end)/;
@@ -4171,6 +4186,39 @@ const Werkzeugkasten = {
     if (n != null && halb.includes(n) && this.zahlSteht(n, t)) return { naechte: n };
     return { halb, roh, wochen: w };
   },
+  /* SCHRITT 2 (24.12.2026): Das Modell meldet, was sich wie aendert
+     (dauer_aenderung: laenger/kuerzer/mal, Zahl, Einheit), der Kern rechnet.
+     Worauf sich die Aenderung bezieht: auf eine Dauer, die in derselben
+     Nachricht steht ("zwei Wochen minus zwei Tage"), sonst auf die bisherige.
+     Gibt es keine, wird gefragt. null = keine Aenderung, weiter wie bisher. */
+  AENDERUNG_WORT: /(?<![a-zäöüß])(mehr|weniger|l(ä|ae)nger|k(ü|ue)rzer|plus|minus|abz(ü|ue)glich|zuz(ü|ue)glich|doppelt\w*|dreifach\w*|dreimal|zweimal|verdoppel\w*|halb\s+so|h(ä|ae)lfte|halbier\w*|noch|extra|zus(ä|ae)tzlich|drauf\w*|dazu|obendrauf|dran\w*|anh(ä|ae)ng\w*|verl(ä|ae)nger\w*|verk(ü|ue)rz\w*|streich\w*)(?![a-zäöüß])(?!\s+als\s+(\d|ein|zwei|drei|vier|f(ü|ue)nf|sechs|sieben|acht|neun|zehn))|[+]\s*\d/i,
+  dauerNachAenderung(x, n, { text = "", stand = null } = {}) {
+    const ae = x?.dauer_aenderung;
+    if (!ae || typeof ae !== "object") return null;
+    const zahl = (v) => { if (v == null || v === "" || typeof v === "boolean") return null; const k = Number(String(v).replace(",", ".")); return Number.isFinite(k) ? k : null; };
+    const z = zahl(ae.zahl), w = zahl(x.wochen), t = String(text).toLowerCase();
+    if (z == null || z <= 0 || !["laenger", "kuerzer", "mal"].includes(ae.art)) return null;
+    /* Ohne ein Wort fuer eine Aenderung gilt die genannte Dauer ("zwei
+       Wochen", "nicht laenger als eine Woche"); ohne jedes Wort zur Dauer
+       ist die Meldung erfunden. */
+    if (!this.AENDERUNG_WORT.test(t) && (n != null || w != null || /(l(ä|ae)nger|k(ü|ue)rzer|mehr|weniger)\s+als/.test(t) || !this.GRUNDLAGE.naechte.test(t))) return null;
+    const schritt = ae.art === "mal" ? null : z * (ae.einheit === "wochen" ? 7 : 1);
+    const rechne = (von) => Math.round((ae.art === "mal" ? von * z : ae.art === "laenger" ? von + schritt : von - schritt) * 100) / 100;
+    // Wiederholt wochen oder naechte nur die Aenderung ("eine Woche laenger": wochen 1), ist das keine Ausgangsdauer
+    const genannt = w != null && w > 0 ? w * 7 : n != null && this.zahlSteht(n, t) ? n : null;
+    const eigene = genannt != null && genannt !== schritt && !(ae.art === "mal" && w == null && genannt === z) ? genannt : null;
+    const ausStand = stand ? rechne(stand) : null;
+    let roh;
+    if (eigene == null) roh = ausStand;
+    else if (ausStand === eigene) roh = ausStand;                       // "eine Woche laenger, also zwei Wochen"
+    else if (w != null || !stand) roh = rechne(eigene);
+    else return { streit: [eigene, ausStand] };                        // zwei Lesarten: die Person entscheidet
+    if (roh == null || roh < 1) return { fehlt: true };
+    if (!Number.isInteger(roh)) return { halb: [Math.floor(roh), Math.ceil(roh)], roh };
+    return { naechte: roh, ausText: eigene != null };
+  },
+  // Die Dauer vor dieser Nachricht: ein zweiter Aufruf im selben Zug rechnet nicht noch einmal drauf
+  dauerStand(kern) { return (kern.lauf.dauerVorher !== undefined ? kern.lauf.dauerVorher : kern.lauf.profil?.naechte) || null; },
   zahlSteht(n, text) {
     const t = String(text).toLowerCase();
     return (t.match(/\d+/g) || []).some((z) => +z === n) || (t.match(/[a-zäöüß]+/g) || []).some((z) => this.selbstZahl(z) === n);
@@ -4179,10 +4227,14 @@ const Werkzeugkasten = {
   dauerFragen(kern, r) {
     const l = kern.lauf, k = l.leseKonflikt;
     if (k && k.zug === l.zugSeit && k.feld !== "naechte") return false;
+    if (r.fehlt) {
+      l.leseKonflikt = { feld: "naechte", thema: "dauer", fehlt: true, satz: "Wie viele Nächte sollen es insgesamt sein?", zug: l.zugSeit };
+      return true;
+    }
     const komma = (z) => String(z).replace(".", ",");
     const [a, b] = r.halb || r.streit;
     l.leseKonflikt = { feld: "naechte", thema: "dauer", modell: a, kern: b, zug: l.zugSeit,
-      ...(r.halb ? { halb: true, satz: `${komma(r.wochen)} Wochen sind ${komma(r.roh)} Nächte, und halbe Nächte gibt es leider nicht. Meinst du ${a} oder ${b} Nächte?` } : {}) };
+      ...(r.halb ? { halb: true, satz: `${r.wochen != null ? `${komma(r.wochen)} Wochen sind` : "Das wären"} ${komma(r.roh)} Nächte, und halbe Nächte gibt es leider nicht. Meinst du ${a} oder ${b} Nächte?` } : {}) };
     return true;
   },
   /* Entweder-oder-Frage zur Dauer, Antwort nur "Ja" (23.12.2026, Tom):
@@ -4194,23 +4246,23 @@ const Werkzeugkasten = {
     const w = kern.lauf.dauerJa;
     if (!w) return;
     kern.notieren("dauer_ja_ohne_wahl", { zur_wahl: w, modell: a.naechte ?? a.wochen ?? null });
-    delete a.naechte; delete a.wochen;
-    if (Array.isArray(a.selbst_genannt)) a.selbst_genannt = a.selbst_genannt.filter((x) => x !== "naechte" && x !== "wochen");
+    delete a.naechte; delete a.wochen; delete a.dauer_aenderung;
+    if (Array.isArray(a.selbst_genannt)) a.selbst_genannt = a.selbst_genannt.filter((x) => !["naechte", "wochen", "dauer_aenderung"].includes(x));
     // halb: die zweite Lesung entscheidet hier nicht, nur die Person
     kern.lauf.leseKonflikt = { feld: "naechte", thema: "dauer", modell: w[0], kern: w[1], zug: kern.lauf.zugSeit, halb: true, nachJa: true,
       satz: `Meinst du ${w[0]} oder ${w[1]} Nächte?` };
   },
   // Die erste Lesung (stand_merken): vor allen Pruefungen in naechte uebersetzen
   dauerUebersetzen(a, kern) {
-    if (Array.isArray(a.selbst_genannt)) a.selbst_genannt = [...new Set(a.selbst_genannt.map((x) => (x === "wochen" ? "naechte" : x)))];
-    const angabe = { naechte: a.naechte, wochen: a.wochen };
-    delete a.wochen;
-    if (angabe.wochen == null) return;
+    if (Array.isArray(a.selbst_genannt)) a.selbst_genannt = [...new Set(a.selbst_genannt.map((x) => (x === "wochen" || x === "dauer_aenderung" ? "naechte" : x)))];
+    const angabe = { naechte: a.naechte, wochen: a.wochen, dauer_aenderung: a.dauer_aenderung };
+    delete a.wochen; delete a.dauer_aenderung;
+    if (angabe.wochen == null && angabe.dauer_aenderung == null) return;
     const g = kern.lauf.gespraech || [];
     const text = String([...g].reverse().find((n) => n.role === "user")?.content || "");
     const frage = String([...g].reverse().find((n) => n.role === "assistant" && n.content)?.content || "");
-    const r = this.dauerAusAngabe(angabe, { text, frage, stand: kern.lauf.profil?.naechte || null });
-    kern.notieren("kern_rechnet_dauer", { wochen: angabe.wochen, naechte: angabe.naechte ?? null, ergebnis: r });
+    const r = this.dauerAusAngabe(angabe, { text, frage, stand: this.dauerStand(kern) });
+    kern.notieren("kern_rechnet_dauer", { wochen: angabe.wochen ?? null, ...(angabe.dauer_aenderung ? { aenderung: angabe.dauer_aenderung, vorher: this.dauerStand(kern) } : {}), naechte: angabe.naechte ?? null, ergebnis: r });
     if (r?.naechte) { a.naechte = r.naechte; return; }
     delete a.naechte;
     if (!r || kern.lauf.chipFest || a.nachricht_art === "frage" || /\?\s*$/.test(text)) return;   // eine Frage legt nichts fest
@@ -5988,7 +6040,8 @@ const Werkzeugkasten = {
       /* Thema gemeldet, Wert vergessen (25.11.2026): Auf "mach aus den 7
          Naechten bitte 10" meldete das Modell nur selbst_genannt: naechte.
          Dann liest der Kern selbst. */
-      if (genannt.some((x) => ["naechte", "dauer"].includes(x)) && a.naechte == null && p.naechte) {
+      if (genannt.some((x) => ["naechte", "dauer"].includes(x)) && a.naechte == null && p.naechte
+        && !(kern.lauf.leseKonflikt?.feld === "naechte" && kern.lauf.leseKonflikt.zug === kern.lauf.zugSeit)) {
         const t = String(kern.lauf.gespraech.filter((n) => n.role === "user").slice(-1)[0]?.content || "").toLowerCase();
         const n = [...new Set([...(t.match(/\d{1,2}/g) || []).map(Number), ...(t.match(/[a-zäöüß]{3,}/g) || []).map((w) => Werkzeugkasten.selbstZahl(w)).filter((x) => x != null)])].filter((x) => x !== p.naechte && x >= 1 && x <= 28);
         if (n.length === 1 && !/woche|uhr|euro|€|grad|person|kind|erwachsen/.test(t)) { a.naechte = n[0]; kern.notieren("nachgelesen", { feld: "naechte", wert: n[0] }); }
@@ -9822,11 +9875,12 @@ const Werkzeugkasten = {
       }
 
       const monat = Number.isInteger(a.monat) && a.monat >= 1 && a.monat <= 12 ? a.monat : null;
-      if (a.wochen != null) {
+      if (a.wochen != null || a.dauer_aenderung != null) {
         // Auch hier rechnet der Kern (23.12.2026)
         const g = kern.lauf.gespraech || [];
-        const r = Werkzeugkasten.dauerAusAngabe(a, { text: String([...g].reverse().find((n) => n.role === "user")?.content || ""), frage: String([...g].reverse().find((n) => n.role === "assistant" && n.content)?.content || ""), stand: p.naechte || null });
-        kern.notieren("kern_rechnet_dauer", { wochen: a.wochen, naechte: a.naechte ?? null, ergebnis: r, werkzeug: "reisedaten_aendern" });
+        const r = Werkzeugkasten.dauerAusAngabe(a, { text: String([...g].reverse().find((n) => n.role === "user")?.content || ""), frage: String([...g].reverse().find((n) => n.role === "assistant" && n.content)?.content || ""), stand: Werkzeugkasten.dauerStand(kern) });
+        kern.notieren("kern_rechnet_dauer", { wochen: a.wochen ?? null, ...(a.dauer_aenderung ? { aenderung: a.dauer_aenderung } : {}), naechte: a.naechte ?? null, ergebnis: r, werkzeug: "reisedaten_aendern" });
+        if (r?.fehlt) return { ergebnis: { fehler: "Nichts umgestellt. Frag zuerst: Wie viele Nächte sollen es insgesamt sein?" } };
         if (r && !r.naechte) { const [x, y] = r.halb || r.streit; return { ergebnis: { fehler: `Nichts umgestellt. Frag zuerst, ob ${x} oder ${y} Naechte gemeint sind.` } }; }
         a.naechte = r ? r.naechte : null;
       }
@@ -11295,7 +11349,7 @@ const Werkzeugkasten = {
     kinderAlter: ["kinderAlter"],
     ziel: ["richtung", "ziel", "zielOffen", "mindestGrad"],
     art: ["typ", "artEgal"],
-    dauer: ["naechte", "wochen"],
+    dauer: ["naechte", "wochen", "dauer_aenderung"],
     flug: ["flug"],
     flugAb: ["flugAb", "flugAbEgal", "flugAbAuswahl"],
     flugKlasse: ["flugKlasse"],
@@ -13423,6 +13477,10 @@ const Werkzeugkasten = {
     // Kern und Modell lesen dieselbe Antwort verschieden (ABSPRACHE, 25.11.2026)
     const lk = lauf.leseKonflikt;
     if (lk && lk.zug === lauf.zugSeit) {
+      // Eine Aenderung ohne Ausgangsdauer (24.12.2026)
+      if (lk.fehlt) {
+        return schonGefragt("dauer:insgesamt") ? null : { grund: "bestaetigen", schluessel: "dauer:insgesamt", thema: lk.thema, satz: lk.satz, chips: [] };
+      }
       const dauerWahl = lk.feld === "naechte" ? [lk.modell, lk.kern] : null;
       const schl = `lesen:${lk.feld}:${lk.kern}:${lk.modell}${lk.nachJa ? ":ja" : ""}`, A = this.wertWort(lk.feld, lk.modell), B = this.wertWort(lk.feld, lk.kern);
       // Halbe Naechte und drei verschiedene Lesungen der Dauer (23.12.2026)
