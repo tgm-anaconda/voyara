@@ -225,8 +225,9 @@ const NACHLESEN = {
     unklar: "" },
   zeit: { frage: "Welchen Reisemonat legt die Person fest (1 bis 12)?", json: '{"monat": Zahl oder null, "unklar": true/false}',
     regeln: ["Wird etwas korrigiert, gilt das Letzte; fruehere Reisen zaehlen nicht.", "Angaben wie eine Woche spaeter rechne vom bisherigen Stand aus."], unklar: "Fragt sie nur, oder passen mehrere Monate, setz unklar auf true." },
-  dauer: { frage: "Wie viele Naechte will die Person bleiben?", json: '{"naechte": Zahl oder null, "unklar": true/false}',
-    regeln: ["Eine Woche sind 7 Naechte; X Tage zaehlen als X Naechte.", "Angaben wie doppelt so lang oder zwei mehr rechne vom bisherigen Stand aus.", "Wird etwas korrigiert, gilt das Letzte."], unklar: "Fragt sie nur, oder steht die Zahl nicht fest, setz unklar auf true." },
+  // Umrechnen ist Sache des Kerns (23.12.2026): aus "1, 5wochen" wurden hier mal 11, mal 12 Naechte
+  dauer: { frage: "Wie viele Naechte will die Person bleiben?", json: '{"naechte": Zahl oder null, "wochen": Zahl oder null, "unklar": true/false}',
+    regeln: ["X Tage zaehlen als X Naechte, ein langes Wochenende sind 3.", "Nennt sie die ganze Dauer in Wochen, rechne NICHT um: naechte bleibt null, wochen ist die Zahl der Wochen, auch halbe (anderthalb, eineinhalb, eine und eine halbe, 1, 5 = 1.5).", "Angaben wie doppelt so lang, zwei mehr oder eine Woche laenger rechne vom bisherigen Stand aus und gib die neue Gesamtzahl in naechte an.", "Wird etwas korrigiert, gilt das Letzte."], unklar: "Fragt sie nur, oder steht die Zahl nicht fest, setz unklar auf true." },
   /* Zustimmung (07.12.2026, Umbau "Modell zuerst"): Hat die Person der
      letzten Frage oder dem Vorschlag des Agenten zugestimmt? Zweite Lesung,
      wenn die erste (Feld bestaetigt) nichts sagt. */

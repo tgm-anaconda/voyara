@@ -338,7 +338,7 @@ const Absicherung = {
     const ohneLetzte = g.length && g[g.length - 1].role === "user" && g[g.length - 1].content === roh ? g.slice(0, -1) : g;
     const frage = [...ohneLetzte].reverse().find((n) => n.role === "assistant")?.content || "";
     const davor = ohneLetzte.filter((n) => n.content !== frage).slice(-3).map((n) => n.content);
-    this.lesung = { roh, gefragt: l.gefragt || null,
+    this.lesung = { roh, frage, gefragt: l.gefragt || null,
       je: Object.fromEntries(themen.map((th) => [th, Modell.nachlesen({ thema: th, frage, antwort: roh, davor, stand: this.standText(th, p) }).catch(() => null)])) };
   },
   async nachlesenAbwarten(a, kern) {
@@ -357,12 +357,27 @@ const Absicherung = {
          Lesung trug trotzdem 11 ein: "11 Naechte merke ich mir"), entscheidet
          die Person. Die zweite Lesung setzt dann nichts mehr ein. */
       const lk = kern.lauf.leseKonflikt;
+      /* Bei der Dauer ist sie der Schiedsrichter (23.12.2026, Tom): Bestaetigt
+         sie einen der beiden Werte, gilt der, und die Frage entfaellt. Sagt sie
+         etwas Drittes, fragt der Agent offen. "10 oder 11?" bei halben
+         Naechten entscheidet dagegen nur die Person. */
+      if (th === "dauer" && lk && lk.zug === kern.lauf.zugSeit && lk.feld === "naechte" && !lk.halb) {
+        const z = await Promise.race([prom, uhr]);
+        const r = z && typeof z === "object" && z.unklar !== true && a.nachricht_art !== "frage" ? this.dauerZwei(z, x, kern) : null;
+        if (!r || r.streit) continue;
+        kern.lauf.zweitGelesen = kern.lauf.zugSeit;   // sie hat gearbeitet: der Kern fragt nicht noch einmal
+        const gilt = r.naechte != null && [lk.kern, lk.modell].map(Number).includes(r.naechte);
+        kern.notieren("nachgelesen_schiedsrichter", { thema: th, zur_wahl: [lk.modell, lk.kern], zweite: r, gilt });
+        if (gilt) { a.naechte = r.naechte; kern.lauf.leseKonflikt = null; } else if (r.halb) Werkzeugkasten.dauerFragen(kern, r); else lk.offen = true;
+        continue;
+      }
       if (lk && lk.zug === kern.lauf.zugSeit && (lk.thema === th || this.GRUPPE[th].includes(lk.feld) || (th === "reisende" && lk.feld === "personen"))) {
         kern.notieren("nachgelesen_wartet", { thema: th, feld: lk.feld });
         continue;
       }
       const z = await Promise.race([prom, uhr]);
       if (!z || typeof z !== "object") continue;
+      if (th === "dauer" && z.unklar !== true && (z.naechte != null || z.wochen != null)) kern.lauf.zweitGelesen = kern.lauf.zugSeit;
       this.vergleichen(th, a, z, kern, x, geliefert);
     }
   },
@@ -413,6 +428,10 @@ const Absicherung = {
     const n = Number(z && typeof z === "object" ? z.wahl : NaN);
     if (!Number.isInteger(n)) return null;
     return n === 0 ? "keine" : (optionen[n - 1]?.key ?? "keine");
+  },
+  // Die Dauer der zweiten Lesung: dieselbe Rechnung wie bei der ersten (23.12.2026)
+  dauerZwei(z, x, kern) {
+    return Werkzeugkasten.dauerAusAngabe(z, { text: x.roh, frage: x.frage || "", stand: kern.lauf.profil?.naechte || null });
   },
   vergleichen(th, a, z, kern, x, geliefert) {
     const l = kern.lauf, p = l.profil || {};
@@ -479,7 +498,16 @@ const Absicherung = {
     }
     const FELD = { zeit: "monat", dauer: "naechte" }[th];
     if (FELD) {
-      const v2 = th === "zeit" ? ganz(z.monat, 1, 12) : ganz(z.naechte, 1, 40);
+      const dz = th === "dauer" ? this.dauerZwei(z, x, kern) : null;
+      if (dz?.halb) {
+        // Nur wenn die Nachricht eine Dauer festlegt; "also zehn" in derselben Nachricht zaehlt
+        if (frage || (geliefert && a.naechte == null)) return;
+        if (a.naechte != null && dz.halb.includes(Number(a.naechte)) && Werkzeugkasten.zahlSteht(Number(a.naechte), x.roh)) { einig([FELD]); return; }
+        kern.notieren("nachgelesen", { thema: th, gleich: false, erste: a.naechte ?? null, zweite: dz });
+        if (Werkzeugkasten.dauerFragen(kern, dz)) raeumen([FELD]);
+        return;
+      }
+      const v2 = th === "zeit" ? ganz(z.monat, 1, 12) : ganz(dz?.naechte, 1, 42);
       if (v2 == null) return;
       /* Kein Monat aus einer Jahreszeit (04.12.2026, Ben: "gerne im Sommer"
          wurde still zu Juli). Die zweite Lesung darf einen Monat nur
@@ -492,11 +520,13 @@ const Absicherung = {
       }
       if (!geliefert) { ersatz({ [FELD]: v2 }); return; }
       if (a[FELD] == null) return;                                                    // das Modell hat es anders gefasst (Zeitraum, mehrere Monate)
-      const gleich = Number(a[FELD]) === v2;
+      const erste = Number(a[FELD]), gleich = erste === v2;
       if (!gleich) l.gleichGelesen = (l.gleichGelesen || []).filter((f) => f !== FELD);
       kern.notieren("nachgelesen", { thema: th, gleich, erste: a[FELD], zweite: v2 });
       if (gleich) { einig([FELD]); return; }
       raeumen([FELD]);
+      // Dauer: beide Lesungen zur Wahl statt nur der zweiten (23.12.2026: 11 war richtig, gefragt wurde nach 12)
+      if (th === "dauer" && Werkzeugkasten.dauerFragen(kern, { streit: [erste, v2] })) return;
       l.grundlageFrage = { feld: FELD, wert: v2, thema: th, zug: l.zugSeit };
       return;
     }

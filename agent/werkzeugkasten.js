@@ -74,7 +74,7 @@ const Werkzeugkasten = {
      Feldnamen 5 -> 0. Zwei Regeln: erst die Werte, dann die Einordnung;
      und ueberall dieselben Namen. */
   FORMULAR_META: ["nachricht_art", "frage_beantwortet", "selbst_genannt", "unsicher", "belege", "ausweiten"],
-  FORMULAR_FELDER: ["monat", "naechte", "personenGesamt", "erwachsene", "kinder", "kinderAlter", "typ", "artEgal", "ziel", "zieleAuswahl", "zieleAus", "richtung",
+  FORMULAR_FELDER: ["monat", "naechte", "wochen", "personenGesamt", "erwachsene", "kinder", "kinderAlter", "typ", "artEgal", "ziel", "zieleAuswahl", "zieleAus", "richtung",
     "flug", "flugAb", "flugKlasse", "anreise", "maxPreis", "budgetGesamt", "preisEgal", "verpflegung", "verpflegungEgal", "ausstattung", "wuensche", "anzahlVorschlaege", "zimmer"],
   formularOrdnen(defs) {
     const d = defs.find((x) => x.function?.name === "stand_merken");
@@ -86,7 +86,7 @@ const Werkzeugkasten = {
       description: "Die Namen der Felder, die du in DIESEM Aufruf mit einem Wert ausgefuellt hast und zu denen die Person in dieser Nachricht etwas Konkretes gesagt hat - auch wenn du nicht danach gefragt hattest. Ein Feld nur hier zu nennen, ohne es auszufuellen, merkt nichts. Im Zweifel weglassen." };
     d.function.parameters.properties = neu;
     d.function.description = "Merkt sich, was die Person ueber ihre Reise gesagt hat. Trag JEDEN Wert, den sie in dieser Nachricht nennt, in sein Feld ein "
-      + "(Dauer in naechte, Preis pro Nacht in maxPreis, Budget fuer alles in budgetGesamt, Hotel oder Ferienwohnung in typ, Zahl der Reisenden in personenGesamt oder erwachsene/kinder, Monat in monat) - "
+      + "(Dauer in naechte - in Wochen genannt aber in wochen, ohne umzurechnen -, Preis pro Nacht in maxPreis, Budget fuer alles in budgetGesamt, Hotel oder Ferienwohnung in typ, Zahl der Reisenden in personenGesamt oder erwachsene/kinder, Monat in monat) - "
       + "auch bei einer Korrektur und auch, wenn du nicht danach gefragt hast. Nur diese Feldnamen gelten. Nichts eintragen, was sie nicht gesagt hat, und nichts wiederholen, was schon im Stand steht.";
     return defs;
   },
@@ -278,7 +278,13 @@ const Werkzeugkasten = {
           beratung: { type: "string", enum: ["klaeren", "auswahl"], description: "Nach der Lage: klaeren = sie will noch Eckdaten besprechen (Preis, Verpflegung, Wuensche); auswahl = sie will mit dem Bisherigen gleich eine erste Auswahl sehen" },
           vorgehen: { type: "string", enum: ["top3", "selbst"], description: "top3 = du sollst ihr Favoriten raussuchen; selbst = du stellst die Filter ein und die Person schaut selbst durch die Liste" },
           anzahlVorschlaege: zahl("Wie viele Haeuser sie vorgelegt haben will, wenn sie eine Zahl nennt (2 bis 6). Ohne Angabe leer lassen."),
-          naechte: zahl("Zahl der Naechte"),
+          /* Rechnen ist Sache des Kerns (23.12.2026). Aus "1, 5wochen" machte
+             das Modell 12 Naechte. Es meldet Wochen jetzt als Wochen, der Kern
+             rechnet (dauerAusAngabe). Gemessen am echten Modell: Mehr Felder
+             (Differenzen, Einheit, Art) verwirren es - bei "eine Woche
+             laenger" rechnet es zuverlaessig selbst die neue Gesamtzahl. */
+          naechte: zahl("Zahl der Naechte. Tage zaehlen wie Naechte, ein langes Wochenende sind 3, 'eine Woche und drei Tage' sind 10. Aendert sie die bisherige Dauer, steht hier IMMER die neue Gesamtzahl, auch bei Wochen: bisher 10, 'eine Woche laenger' = 17, 'zwei Naechte mehr' = 12, 'zwei Tage kuerzer' = 8, 'doppelt so lang' = 20. Nur wenn sie die ganze Dauer selbst in WOCHEN nennt, laesst du dieses Feld leer und nimmst wochen."),
+          wochen: { type: "number", description: "Nur wenn die Person die ganze Dauer selbst in Wochen nennt: die Zahl der Wochen, auch halbe: 'eine Woche' = 1, 'anderthalb Wochen', 'eine und eine halbe Woche', '1, 5wochen' = 1.5, 'zweieinhalb Wochen' = 2.5. NICHT in Naechte umrechnen, das macht der Kern. Leer lassen bei Tagen, Naechten, 'Wochenende' und bei Aenderungen ('eine Woche laenger', 'eine Woche dranhaengen') - dafuer ist naechte da." },
           personenGesamt: zahl("Nur die Gesamtzahl, wenn die Person sie so nennt ('zu viert', 'vier Leute') - dann erwachsene und kinder leer lassen und nachfragen. Kosewoerter wie 'mein Bengel', 'unser Spross', 'die Kleine' meinen ein Kind, keinen Erwachsenen; das Alter fragst du."),
           /* "Nur, wenn die Person sie ausdruecklich nennt" stand hier bis
              zum 09.11.2026. Ein folgsames Modell traegt dann bei "ich und
@@ -511,7 +517,7 @@ const Werkzeugkasten = {
         + "Mit nurPruefen=true wird nur nachgesehen (z.B. 'Ist das Hotel auch im August frei?'), ohne etwas umzustellen. "
         + "Nimm das IMMER, wenn die Person andere Daten will - behaupte nie, dass das nicht geht.",
         { monat: zahl("Neuer Reisemonat 1-12"), anreise: text("Neuer Anreisetag als YYYY-MM-DD, nur wenn die Person einen Tag nennt"),
-          naechte: zahl("Neue Zahl der Naechte"), id: text("Haus-id, wenn es um ein bestimmtes Haus geht (sonst das offene)"),
+          naechte: zahl("Neue Zahl der Naechte (bei laenger oder kuerzer die neue Gesamtzahl)"), wochen: { type: "number", description: "Statt naechte, wenn sie die neue Dauer in Wochen nennt, auch halbe (1.5) - nicht umrechnen" }, id: text("Haus-id, wenn es um ein bestimmtes Haus geht (sonst das offene)"),
           nurPruefen: { type: "boolean", description: "true = nur nachsehen, ob und zu welchem Preis das Haus mit diesen Daten buchbar ist" } }),
       /* Mietwagen auf Wunsch (03.10.2026): Reiter oeffnen, suchen, drei
          aehnliche Wagen im Fenster, einer davon der Partnerwagen.
@@ -3072,6 +3078,8 @@ const Werkzeugkasten = {
       if (p.naechte) return null;
       // Spannen und Alternativen gehoeren dem Modell ("2-3 Wochen", "7 bis 10 Naechte", "eine Woche oder zehn Tage") - 27.11.2026
       if (/\d\s*(-|–|bis|oder)\s*\d|\b(woche|wochen|n(ä|ae)chte?|tage?)\b[^.!?]{0,15}\boder\b|\boder\b[^.!?]{0,15}\b(woche|wochen|n(ä|ae)chte?|tage?)\b|ach nein|lieber doch|nein,? lieber/.test(t)) return null;
+      // Halbe Wochen liest nur das Modell (23.12.2026): aus "1, 5wochen" las der Kern "5wochen" = 35
+      if (/woche/.test(t) && /\d\s*[.,\/]\s*\d|halb|½|viertel/.test(t)) return null;
       let m = t.match(/\b(\d{1,2}|[a-zäöüß]+)\s*wochen\b/);
       if (m) { const n = wk.selbstZahl(m[1]); if (n >= 1 && n <= 8) return { naechte: n * 7 }; }
       if (/\b(eine|1)\s*woche\b/.test(t) || /^\s*woche\s*$/.test(t)) return { naechte: 7 };
@@ -3960,6 +3968,10 @@ const Werkzeugkasten = {
     const fehlt = {};
     for (const [f, w] of Object.entries(kl.werte || {})) {
       if (w == null) continue;
+      /* Dauer (23.12.2026): Haben beide Lesungen gearbeitet oder steht schon
+         eine Rueckfrage, schweigt der Kern. Er springt nur ein, wenn eine
+         Lesung fehlt (Ausfall, kein Wert) - und fragt dann, statt zu setzen. */
+      if (f === "naechte" && ((a.naechte != null && l.zweitGelesen === l.zugSeit) || (l.leseKonflikt && l.leseKonflikt.zug === l.zugSeit && l.leseKonflikt.feld === "naechte"))) continue;
       const mf = this.KERN_MODELLFELD[f] || f;
       // personen: das Modell darf es auch als Erwachsene + Kinder sagen
       let m = a[mf];
@@ -4073,6 +4085,12 @@ const Werkzeugkasten = {
       verpflegung: ["verpflegung", "verpflegungEgal"], verpflegungEgal: ["verpflegung", "verpflegungEgal"], flugAb: ["flugAb", "flugAbAuswahl", "flugAbEgal"], monat: ["monat", "monate", "von", "anreise", "monatUeberlassen", "jahreszeit"], anreise: ["anreise", "von", "anreiseBis", "anreiseAb"], naechte: ["naechte", ...(/\d/.test(du) ? ["von"] : [])] }[haupt] || [haupt];
     const kernWert = g.werte[haupt], mf = haupt === "personen" ? "personenGesamt" : haupt, m = a[mf];
     const geliefert = gruppe.some((f) => a[f] != null && a[f] !== "" && !(Array.isArray(a[f]) && !a[f].length));
+    /* Dauer (23.12.2026): nicht gegen das Modell halten. Liefert es nichts,
+       wartet der Kern erst die zweite Lesung ab (kernLesungAbgleichen). */
+    if (haupt === "naechte") {
+      if ((geliefert ? m != null : ["ja", "teilweise"].includes(a.frage_beantwortet)) && !kern.lauf.kernLesung) kern.lauf.kernLesung = { thema: "dauer", werte: { naechte: g.werte.naechte }, zug: kern.lauf.zugSeit };
+      return;
+    }
     if (!geliefert) {
       // Notnagel: Das Modell sagt "beantwortet", liefert aber nichts
       /* Seit dem 27.11.2026 fragt der Kern hier, statt seine Lesart still
@@ -4123,6 +4141,80 @@ const Werkzeugkasten = {
     kern.lauf.leseKonflikt = { feld: haupt, thema: g.thema, kern: kernWert, modell: m, zug: kern.lauf.zugSeit };
     kern.notieren("absprache_widerspruch", { feld: haupt, modell: m, kern: kernWert });
     delete a[mf];
+  },
+
+  /* DAUER - das Modell sagt, was gemeint ist, der Kern rechnet (23.12.2026)
+     ==================================================================
+     Beide Lesungen melden Wochen als Wochen (wochen). Hier, und nur hier,
+     werden daraus Naechte. Ergebnis:
+       { naechte }        eindeutig
+       { halb: [10, 11] } keine ganze Zahl - die Person waehlt
+       { streit: [a, b] } wochen und naechte zugleich, aber verschieden
+       null               keine brauchbare Angabe
+     Der Kern liest dabei nichts selbst aus dem Text. Er prueft nur, ob
+     ueberhaupt von Wochen die Rede ist (sonst ist das Feld erfunden) und ob
+     es eine Aenderung ist ("eine Woche laenger" sind nicht 7 Naechte). */
+  dauerAusAngabe(x, { text = "", frage = "", stand = null } = {}) {
+    const zahl = (v) => { if (v == null || v === "" || typeof v === "boolean") return null; const n = Number(String(v).replace(",", ".")); return Number.isFinite(n) ? n : null; };
+    const n0 = zahl(x?.naechte), n = n0 != null && Number.isInteger(n0) && n0 >= 1 ? n0 : null;
+    const ohne = n != null ? { naechte: n } : null;
+    const w = zahl(x?.wochen);
+    if (w == null || w <= 0) return ohne;
+    const t = String(text).toLowerCase(), WOCHE = /woche(?!nend)|week(?!end)/;
+    if (!WOCHE.test(t) && (!WOCHE.test(String(frage).toLowerCase()) || /wochenend|tag|n(ä|ae)cht/.test(t))) return ohne;
+    if (stand && /(?<![a-zäöüß])(mehr|weniger|l(ä|ae)nger|k(ü|ue)rzer|dranh(ä|ae)ng\w*|verl(ä|ae)nger\w*|verk(ü|ue)rz\w*)(?![a-zäöüß])(?!\s+als)/.test(t)) return ohne;
+    const roh = Math.round(w * 700) / 100;
+    if (roh < 1) return ohne;
+    if (Number.isInteger(roh)) return n != null && n !== roh ? { streit: [n, roh] } : { naechte: roh };
+    const halb = [Math.floor(roh), Math.ceil(roh)];
+    // "anderthalb Wochen, also zehn": die genannte Zahl entscheidet
+    if (n != null && halb.includes(n) && this.zahlSteht(n, t)) return { naechte: n };
+    return { halb, roh, wochen: w };
+  },
+  zahlSteht(n, text) {
+    const t = String(text).toLowerCase();
+    return (t.match(/\d+/g) || []).some((z) => +z === n) || (t.match(/[a-zäöüß]+/g) || []).some((z) => this.selbstZahl(z) === n);
+  },
+  // Beide Werte als Rueckfrage vormerken; steht schon eine zu etwas anderem, bleibt die
+  dauerFragen(kern, r) {
+    const l = kern.lauf, k = l.leseKonflikt;
+    if (k && k.zug === l.zugSeit && k.feld !== "naechte") return false;
+    const komma = (z) => String(z).replace(".", ",");
+    const [a, b] = r.halb || r.streit;
+    l.leseKonflikt = { feld: "naechte", thema: "dauer", modell: a, kern: b, zug: l.zugSeit,
+      ...(r.halb ? { halb: true, satz: `${komma(r.wochen)} Wochen sind ${komma(r.roh)} Nächte, und halbe Nächte gibt es leider nicht. Meinst du ${a} oder ${b} Nächte?` } : {}) };
+    return true;
+  },
+  /* Entweder-oder-Frage zur Dauer, Antwort nur "Ja" (23.12.2026, Tom):
+     Daraus geht keine der beiden Zahlen hervor. Das Modell trug trotzdem 14
+     ein. Dann gilt fuer die Dauer nichts, und die Frage kommt noch einmal. */
+  NUR_JA: /^\s*(?:(?:ja|jap|jo|jep|jawohl|ok|okay|gerne?|passt|genau|klar|stimmt|richtig|korrekt|exakt|bitte|das|so|sicher)[\s,.!]*)+$/i,
+  dauerWahlJa(wahl, text) { return Array.isArray(wahl) && this.NUR_JA.test(String(text || "")) ? wahl : null; },
+  dauerJaPruefen(a, kern) {
+    const w = kern.lauf.dauerJa;
+    if (!w) return;
+    kern.notieren("dauer_ja_ohne_wahl", { zur_wahl: w, modell: a.naechte ?? a.wochen ?? null });
+    delete a.naechte; delete a.wochen;
+    if (Array.isArray(a.selbst_genannt)) a.selbst_genannt = a.selbst_genannt.filter((x) => x !== "naechte" && x !== "wochen");
+    // halb: die zweite Lesung entscheidet hier nicht, nur die Person
+    kern.lauf.leseKonflikt = { feld: "naechte", thema: "dauer", modell: w[0], kern: w[1], zug: kern.lauf.zugSeit, halb: true, nachJa: true,
+      satz: `Meinst du ${w[0]} oder ${w[1]} Nächte?` };
+  },
+  // Die erste Lesung (stand_merken): vor allen Pruefungen in naechte uebersetzen
+  dauerUebersetzen(a, kern) {
+    if (Array.isArray(a.selbst_genannt)) a.selbst_genannt = [...new Set(a.selbst_genannt.map((x) => (x === "wochen" ? "naechte" : x)))];
+    const angabe = { naechte: a.naechte, wochen: a.wochen };
+    delete a.wochen;
+    if (angabe.wochen == null) return;
+    const g = kern.lauf.gespraech || [];
+    const text = String([...g].reverse().find((n) => n.role === "user")?.content || "");
+    const frage = String([...g].reverse().find((n) => n.role === "assistant" && n.content)?.content || "");
+    const r = this.dauerAusAngabe(angabe, { text, frage, stand: kern.lauf.profil?.naechte || null });
+    kern.notieren("kern_rechnet_dauer", { wochen: angabe.wochen, naechte: angabe.naechte ?? null, ergebnis: r });
+    if (r?.naechte) { a.naechte = r.naechte; return; }
+    delete a.naechte;
+    if (!r || kern.lauf.chipFest || a.nachricht_art === "frage" || /\?\s*$/.test(text)) return;   // eine Frage legt nichts fest
+    this.dauerFragen(kern, r);
   },
 
   /* GRUNDLAGE - kein Wert ohne Anhalt im Text (25.11.2026)
@@ -4476,6 +4568,7 @@ const Werkzeugkasten = {
     let treffer = Object.keys(wirkung).find((c) => c.trim().toLowerCase() === t);
     const geklickt = !!treffer;
     // Getippt statt geklickt: welchen Knopf das Modell darin gelesen hat (knopfFrageLesen, 09.12.2026)
+    if (!treffer && kern.lauf.dauerJa) return null;   // ein blosses Ja waehlt keine der beiden Zahlen
     if (!treffer && kern.lauf.chipGewaehlt && Object.hasOwn(wirkung, kern.lauf.chipGewaehlt)) treffer = kern.lauf.chipGewaehlt;
     if (!treffer) return null;
     kern.lauf.chipGewaehlt = null;
@@ -5597,6 +5690,8 @@ const Werkzeugkasten = {
   werkzeuge: {
     async stand_merken(a, kern) {
       const p = kern.lauf.profil;
+      Werkzeugkasten.dauerJaPruefen(a, kern);
+      Werkzeugkasten.dauerUebersetzen(a, kern);   // Wochen -> Naechte, vor allen Pruefungen (23.12.2026)
       /* Bestaetigte Rueckfrage zuerst (06.12.2026). In Bens Durchlauf: "56",
          Rueckfrage "zwei Kinder von 5 und 6 Jahren. Stimmt das?", Antwort
          "Ja, genau" - und die Prueffunktionen strichen den Wert des Modells,
@@ -9719,6 +9814,14 @@ const Werkzeugkasten = {
       }
 
       const monat = Number.isInteger(a.monat) && a.monat >= 1 && a.monat <= 12 ? a.monat : null;
+      if (a.wochen != null) {
+        // Auch hier rechnet der Kern (23.12.2026)
+        const g = kern.lauf.gespraech || [];
+        const r = Werkzeugkasten.dauerAusAngabe(a, { text: String([...g].reverse().find((n) => n.role === "user")?.content || ""), frage: String([...g].reverse().find((n) => n.role === "assistant" && n.content)?.content || ""), stand: p.naechte || null });
+        kern.notieren("kern_rechnet_dauer", { wochen: a.wochen, naechte: a.naechte ?? null, ergebnis: r, werkzeug: "reisedaten_aendern" });
+        if (r && !r.naechte) { const [x, y] = r.halb || r.streit; return { ergebnis: { fehler: `Nichts umgestellt. Frag zuerst, ob ${x} oder ${y} Naechte gemeint sind.` } }; }
+        a.naechte = r ? r.naechte : null;
+      }
       const naechte = Number.isInteger(a.naechte) && a.naechte > 0 && a.naechte < 60 ? a.naechte : null;
       const anreise = /^\d{4}-\d{2}-\d{2}$/.test(String(a.anreise || "")) ? a.anreise : null;
       const zielMonat = anreise ? new Date(anreise).getMonth() + 1 : (monat || p.monat || null);
@@ -11184,7 +11287,7 @@ const Werkzeugkasten = {
     kinderAlter: ["kinderAlter"],
     ziel: ["richtung", "ziel", "zielOffen", "mindestGrad"],
     art: ["typ", "artEgal"],
-    dauer: ["naechte"],
+    dauer: ["naechte", "wochen"],
     flug: ["flug"],
     flugAb: ["flugAb", "flugAbEgal", "flugAbAuswahl"],
     flugKlasse: ["flugKlasse"],
@@ -11388,7 +11491,7 @@ const Werkzeugkasten = {
     dauer: {
 
       erklaerung: "Die Dauer brauche ich für den Gesamtpreis - der Nachtpreis allein sagt wenig darüber, was am Ende auf der Rechnung steht.",      satz: ["Wie lange soll die Reise werden?", "Habt ihr eine Vorstellung, wie viele Nächte es werden sollen?"],
-      frage: "Wie lange, ungefaehr ('eine Woche' = 7 Naechte).", chips: null },
+      frage: "Wie lange, ungefaehr (Naechte, Tage oder Wochen).", chips: null },
 
     flug: {
 
@@ -13312,9 +13415,17 @@ const Werkzeugkasten = {
     // Kern und Modell lesen dieselbe Antwort verschieden (ABSPRACHE, 25.11.2026)
     const lk = lauf.leseKonflikt;
     if (lk && lk.zug === lauf.zugSeit) {
-      const schl = `lesen:${lk.feld}:${lk.kern}:${lk.modell}`, A = this.wertWort(lk.feld, lk.modell), B = this.wertWort(lk.feld, lk.kern);
+      const dauerWahl = lk.feld === "naechte" ? [lk.modell, lk.kern] : null;
+      const schl = `lesen:${lk.feld}:${lk.kern}:${lk.modell}${lk.nachJa ? ":ja" : ""}`, A = this.wertWort(lk.feld, lk.modell), B = this.wertWort(lk.feld, lk.kern);
+      // Halbe Naechte und drei verschiedene Lesungen der Dauer (23.12.2026)
+      if (lk.offen && !schonGefragt(`${schl}:offen`)) {
+        return { grund: "bestaetigen", schluessel: `${schl}:offen`, thema: lk.thema, satz: "Da bin ich mir nicht sicher: Wie viele Nächte sollen es genau sein?", chips: [] };
+      }
+      if (lk.satz && !schonGefragt(schl)) {
+        return { grund: "bestaetigen", schluessel: schl, thema: lk.thema, satz: lk.satz, dauerWahl, chips: [A, B], wirkung: { [A]: { [lk.feld]: lk.modell }, [B]: { [lk.feld]: lk.kern } } };
+      }
       if (!schonGefragt(schl) && A !== B) {
-        return { grund: "bestaetigen", schluessel: schl, thema: lk.thema, satz: `Kurz zur Sicherheit: ${A} oder ${B.replace(/^(Ab|Bis|Mit|Ohne|Nach|Ein|Eine|Keine|Nur|Auch) /, (x) => x.toLowerCase())}?`,
+        return { grund: "bestaetigen", schluessel: schl, thema: lk.thema, dauerWahl, satz: `Kurz zur Sicherheit: ${A} oder ${B.replace(/^(Ab|Bis|Mit|Ohne|Nach|Ein|Eine|Keine|Nur|Auch) /, (x) => x.toLowerCase())}?`,
           chips: [A, B], wirkung: { [A]: { [lk.feld]: lk.modell }, [B]: { [lk.feld]: lk.kern } } };
       }
     }

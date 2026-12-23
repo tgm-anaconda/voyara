@@ -2216,6 +2216,9 @@ const Kern = {
     this.lauf.selbstGelesen = [];
     this.lauf.kandidat = null;
     this.lauf.leseKonflikt = null;
+    // "14 oder 12 Naechte?" - "Ja": keine Wahl, noch einmal fragen (23.12.2026)
+    this.lauf.dauerJa = Werkzeugkasten.dauerWahlJa(this.lauf.dauerWahl, t);
+    this.lauf.dauerWahl = null;
     this.lauf.grundlageFrage = null;
     this.lauf.zielBedeutung = null;
     this.lauf.nurGefragt = null;
@@ -3306,6 +3309,7 @@ const Kern = {
             if (bf) {
               (this.lauf.bestaetigtGefragt ||= {})[bf.schluessel] = true;
               this.notieren("bestaetigung_gefragt", { schluessel: bf.schluessel });
+              this.lauf.dauerWahl = bf.dauerWahl || null;
               if (bf.wirkung?.Ja) this.lauf.jaNeinOffen = { werte: bf.wirkung.Ja, satz: bf.satz, thema: bf.thema };
               kernFrage = { ...bf };
             }
