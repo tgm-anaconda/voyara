@@ -28,12 +28,12 @@ async (page) => {
   const SZENEN = {
     // --- Test 3: spaete Aenderungen ---
     kasse_eine_person_weniger: { auf: KASSE, s: [{ du: "wir sind doch nur zu dritt, mein Sohn kommt nicht mit", stand: A({ erwachsene: 3, kinder: 0, personenGesamt: 3 }) }, { du: "Ja, umstellen", stand: A({}) }],
-      ok: (e) => [FRAGT_KLAR(e), e.profil.erwachsene === 3 && e.profil.kinder === 0 || `Reisende ${e.profil.erwachsene}/${e.profil.kinder}`, ...NEU_GEFRAGT(e),
+      ok: (e) => [!e.ereignisse.some((x) => /^falsche_hausseite/.test(x)) || "zurueck zum Haus gesprungen", FRAGT_KLAR(e), e.profil.erwachsene === 3 && e.profil.kinder === 0 || `Reisende ${e.profil.erwachsene}/${e.profil.kinder}`, ...NEU_GEFRAGT(e),
         /children=0|kinder=0/.test(e.url) || e.kassePers === 3 || "Kasse nicht angepasst: " + e.url + " / " + e.kassePers] },
     kasse_eine_person_weniger_dann_buchen: { auf: KASSE, s: [{ du: "wir sind doch nur zu dritt, mein Sohn kommt nicht mit", stand: A({ erwachsene: 3, kinder: 0, personenGesamt: 3 }) }, BUCH_OHNE],
-      ok: (e) => [FRAGT_KLAR(e), ...NEU_GEFRAGT(e), /checkout\.html/.test(e.url) || "nicht in der Kasse: " + e.url, e.kassePers === 3 || "Kasse Personen " + e.kassePers, e.gewaehlt === "h12" || "Haus gewechselt: " + e.gewaehlt] },
+      ok: (e) => [!e.ereignisse.some((x) => /^falsche_hausseite/.test(x)) || "zurueck zum Haus gesprungen", FRAGT_KLAR(e), ...NEU_GEFRAGT(e), /checkout\.html/.test(e.url) || "nicht in der Kasse: " + e.url, e.kassePers === 3 || "Kasse Personen " + e.kassePers, e.gewaehlt === "h12" || "Haus gewechselt: " + e.gewaehlt] },
     kasse_kuerzer: { auf: KASSE, s: [{ du: "doch nur 14 Nächte", stand: A({ naechte: 14 }) }, { du: "Ja, umstellen", stand: A({}) }],
-      ok: (e) => [FRAGT_KLAR(e), e.profil.naechte === 14 || "Naechte " + e.profil.naechte, ...NEU_GEFRAGT(e), /to=2027-04-12/.test(e.url) || e.kasseNaechte === 14 || "Kasse Daten: " + e.url] },
+      ok: (e) => [!e.ereignisse.some((x) => /^falsche_hausseite/.test(x)) || "zurueck zum Haus gesprungen", FRAGT_KLAR(e), e.profil.naechte === 14 || "Naechte " + e.profil.naechte, ...NEU_GEFRAGT(e), /to=2027-04-12/.test(e.url) || e.kasseNaechte === 14 || "Kasse Daten: " + e.url] },
     kasse_ohne_flug: { auf: KASSE, s: [{ du: "doch ohne Flug bitte", stand: A({ flug: false }) }, { du: "Ja, umstellen", stand: A({}) }], pruef: `JSON.stringify({ f: Flug.get(), p: Kern.lauf.profil.flug, kasse: Kern.lauf.flugKasse, url: location.search })`,
       ok: (e) => [FRAGT_KLAR(e), e.profil.flug === false || "Flug " + e.profil.flug, ...NEU_GEFRAGT(e), !e.mit || "Flug in der Kasse noch angehakt"] },
     haus_ohne_flug: { auf: "stay.html?id=h12&board=ai&" + Q, s: [{ du: "doch ohne Flug", stand: A({ flug: false }) }, BUCH_OHNE],

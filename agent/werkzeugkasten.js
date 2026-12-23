@@ -11005,6 +11005,14 @@ const Werkzeugkasten = {
         if (!e.ok) { await Zeiger.warte(300); location.href = kern.linkZu(a.id, item.name).href; }
         return { navigiert: true, stufe: 2 };
       }
+      /* Der Klick auf "Jetzt buchen" hat schon gewirkt (24.12.2026): Laedt die
+         Kasse schneller, als der Kern sich Stufe 3 merken kann (unter 90 ms),
+         kam er hier noch mit Stufe 2 an, hielt die Kasse fuer die falsche
+         Seite und ging zum Haus zurueck. */
+      if (stufe === 2 && seite === "checkout" && idHier === a.id) {
+        kern.lauf.buchungUmweg = false;
+        stufe = 3;
+      }
       if (stufe === 2) {
         if (seite !== "stay" || idHier !== a.id) {
           kern.notieren("falsche_hausseite", { erwartet: a.id, ist: idHier || seite });

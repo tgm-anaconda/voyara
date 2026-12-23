@@ -251,8 +251,15 @@ const Teilnahme = {
 
   anbinden() {
     if (this.aus) return;
+    /* Ein Seitenwechsel im selben Tab meldet auch "hidden". Dann ist nichts
+       abzulegen: Halbfertige Merker eines Werkzeugs gehoeren nicht in den
+       Speicher (24.12.2026, Endlosschleife zwischen Haus und Kasse). */
+    let geht = false;
+    window.addEventListener("pagehide", () => { geht = true; });
+    window.addEventListener("pageshow", () => { geht = false; });
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState !== "hidden") { this.zurueck(); return; }
+      if (geht) return;
       // Beim Verlassen den Stand ablegen, damit der andere Tab ihn hat
       if (typeof Kern !== "undefined" && Kern.lauf && typeof Studie !== "undefined" && Studie.daten) Kern.sichern();
       if (typeof Studie !== "undefined" && this.darf(Studie.daten) && this.meta()?.id === Studie.daten.teilnehmerId) this.restSichern();
