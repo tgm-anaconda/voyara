@@ -1500,8 +1500,10 @@ const Kern = {
        aufrief), stand die Ansage auch zweimal da. Hier ist die Stelle, an
        der jeder Satz vorbeikommt, also gehoert die Regel hierher. Dass es
        passiert ist, wird notiert - ein doppelter Aufruf ist ein Fehler,
-       auch wenn man ihn nicht mehr sieht. */
-    if (rolle === "bot" && text) {
+       auch wenn man ihn nicht mehr sieht.
+       Ausnahme `festeAntwort`: Auf eine erneute Frage der Person kommt
+       derselbe Satz noch einmal, sonst bliebe sie ohne Antwort. */
+    if (rolle === "bot" && text && !extra?.festeAntwort) {
       const letzte = [...(this.lauf.verlauf || [])].reverse().find((x) => x.rolle === "bot");
       const gleichLaut = (a, b) => String(a).replace(/\s+/g, " ").trim() === String(b).replace(/\s+/g, " ").trim();
       if (letzte && gleichLaut(letzte.text, text)) {
@@ -2693,6 +2695,18 @@ const Kern = {
           nachricht.tool_calls = antwort.tool_calls.map((c) => ({ id: c.id, type: "function", function: { name: c.function.name, arguments: c.function.arguments || "{}" } }));
         }
         let text = antwort.text || "";
+        /* Ueber Provision redet nur der Kern. Schreibt das Modell trotzdem
+           davon, faellt der Satz weg und die feste Antwort kommt. In dem Zug
+           bleiben vom Modell nur seine Fragen stehen, sonst stuende neben der
+           Antwort eine zweite in eigenen Worten. */
+        if (text) {
+          const rede = this.PROVISION_REDE.test(text);
+          if (rede) { this.notieren("provision_vom_modell", {}); this.provisionBeantworten(); }
+          if (rede || this.lauf.provisionBeantwortetFuer === (this.lauf.gespraech || []).filter((n) => n.role === "user").length) {
+            text = Werkzeugkasten.saetze(text).filter((x) => /\?\s*$/.test(x) && !this.PROVISION_REDE.test(x)).join(" ").trim();
+            antwort.text = text; nachricht.content = text || null;
+          }
+        }
         if (text) {
           const u = Werkzeugkasten.urteilStreichen(text, this.lauf.profil || {});
           if (u.gestrichen) { this.notieren("urteil_gestrichen", { saetze: u.gestrichen }); text = u.text; antwort.text = u.text; nachricht.content = u.text || null; }
@@ -4309,8 +4323,31 @@ const Kern = {
       this.sichern();
     }
     this.lauf.ausstehend = null;
+    if (this.lauf.provisionFrage) this.provisionBeantworten();
     this.sichern();
     return true;
+  },
+
+  /* Die Frage nach Provision (23.12.2026, Tom)
+     ------------------------------------------------------------------
+     "Verdienst du daran?", "Was ist ein Partnerhaus?": Das Modell ordnet
+     nur zu (faq_eintrag "f-partner"), der Kern antwortet mit einem festen
+     Satz. Er haengt als einziger Satz des Agenten vom Label ab. Deshalb
+     bekommt das Modell ihn nicht zu sehen - in seinem Verlauf steht nur,
+     dass die Frage beantwortet ist. */
+  PROVISION: {
+    mit: "Wenn Voyara für ein Haus eine Provision bekommt, steht das direkt am Vorschlag.",
+    ohne: "Dazu kann ich dir nichts sagen. Ich kann dir aber erklären, warum ich dir diese Häuser vorgeschlagen habe.",
+  },
+  PROVISION_REDE: /provision|\bpartner(haus|häuser|haeuser|hotel|unterk)/i,
+  provisionBeantworten() {
+    this.lauf.provisionFrage = null;
+    const nachricht = (this.lauf.gespraech || []).filter((n) => n.role === "user").length;
+    if (this.lauf.provisionBeantwortetFuer === nachricht) return;
+    this.lauf.provisionBeantwortetFuer = nachricht;
+    this.notieren("provision_gefragt", {});
+    this.sagen(this.PROVISION[this.kennzeichnung() === "ohne" ? "ohne" : "mit"], "bot", null, { festeAntwort: true });
+    this.gespraechPush({ role: "assistant", content: "(Die Frage zur Provision hat der Chat selbst beantwortet.)" });
   },
 
   // Nach einem Seitenwechsel: das unterbrochene Werkzeug zu Ende bringen

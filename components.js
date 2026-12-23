@@ -727,7 +727,8 @@ const Account = {
     const heute = new Date();
     const jahr = heute.getFullYear() - Math.max(0, Math.round(alter));
     const monat = (startwert % 12) + 1;
-    const tag = ((startwert >> 4) % 27) + 1;
+    // >>> statt >>: ab 2^31 wurde der Tag negativ ("Invalid Date", 23.12.2026)
+    const tag = ((startwert >>> 4) % 27) + 1;
     return `${jahr}-${String(monat).padStart(2, "0")}-${String(tag).padStart(2, "0")}`;
   },
 
@@ -744,7 +745,7 @@ const Account = {
         ? (k.vorname || "Alex")
         : this.PARTNER_NAMEN[(start + i * 3) % this.PARTNER_NAMEN.length];
       // Erwachsene zwischen 32 und 47, fest je Person
-      const alter = 32 + ((start >> (i * 2)) % 16);
+      const alter = 32 + ((start >>> (i * 2)) % 16);
       raus.push({ name: `${vorname} ${nachname}`.trim(), geburt: this.geburtstag(alter, start + i * 7), kind: false });
     }
     (kinderAlter || []).forEach((alter, i) => {
@@ -1955,27 +1956,24 @@ function renderFooter() {
         <a href="faq.html">Häufige Fragen</a>
       </div>
       <div class="footer-col">
-        <h4>Über das Projekt</h4>
-        <a href="info.html?p=studie">Hintergrund der Studie</a>
-        <a href="info.html?p=team">Forschungsteam</a>
-        <a href="info.html?p=ablauf">Studienablauf</a>
-        <a href="info.html?p=faq">Fragen zur Studie</a>
+        ${/* Reiner Text ohne Ziel (23.12.2026, Tom): gehoert zum Bild einer
+             Buchungsseite, fuehrt aber nirgends hin. */ ""}
+        <h4>Über Voyara</h4>
+        <span>Über uns</span>
+        <span>Karriere</span>
+        <span>Presse</span>
+        <span>Reisemagazin</span>
       </div>
       <div class="footer-col">
         <h4>Rechtliches</h4>
-        <a href="info.html?p=datenschutz">Datenschutz &amp; Einwilligung</a>
+        <a href="info.html?p=datenschutz">Datenschutz</a>
         <a href="info.html?p=impressum">Impressum</a>
-        <a href="info.html?p=agb">AGB</a>
-        <a href="info.html?p=cookies">Cookie-Einstellungen</a>
+        <span>AGB</span>
+        <span>Cookies</span>
       </div>
     </div>
     <div class="footer-bottom">
-      <span>© 2026 Voyara — fiktiver Studienprototyp, keine echten Buchungen möglich.</span>
-      <nav>
-        <a href="info.html?p=datenschutz">Datenschutz</a>
-        <a href="info.html?p=impressum">Impressum</a>
-        <a href="info.html?p=kontakt">Kontakt</a>
-      </nav>
+      <span>© 2026 Voyara</span>
     </div>
   </div>
 </footer>`;
@@ -2128,15 +2126,15 @@ function mountChrome(activeNav) {
   if (help) {
     help.addEventListener("click", () =>
       openModal(
-        "Hilfe & Kontakt",
+        "Hilfe",
         /* Verknappt am 24.11.2026 (Wunsch Ben): Die Zeile zur Bedienung ist
            weg, weil sie nichts sagte und den Assistenten ins Spiel brachte -
            in einer Erhebung, die genau das misst. Die Reisefragen stehen nur
            noch einmal da, als Link. Der fuehrt auf faq.html, nicht auf
            info.html?p=faq (das sind die Fragen ZUR STUDIE). */
-        `<p>Voyara ist ein Prototyp für eine Studie. Echte Buchungen sind nicht möglich.</p>
-         <p><strong>Zur Reise:</strong> <a href="faq.html">häufige Fragen</a><br>
-         <strong>Zur Studie:</strong> <a href="mailto:tomg.m@icloud.com">tomg.m@icloud.com</a></p>`,
+        /* Kein Wort zur Studie (23.12.2026, Tom): Fragen dazu gehoeren in den
+           Reiter "Aufgabe", dort steht die Adresse. */
+        `<p>Antworten zu Suche, Buchung und Bezahlung findest du in den <a href="faq.html">häufigen Fragen</a>.</p>`,
         `<button type="button" class="btn btn-primary" data-close>Verstanden</button>`
       )
     );
@@ -2150,18 +2148,8 @@ function mountChrome(activeNav) {
         openModal(
           "Dein Konto",
           `<p>Angemeldet als <strong>${Account.get()}</strong>${k?.mail ? `, ${k.mail}` : ""}.</p>
-           ${(() => {
-             // Die gespeicherten Mitreisenden sichtbar machen - sonst taucht
-             // beim Buchen ein Name auf, den die Person nie gesehen hat
-             const b = typeof Belegung !== "undefined" ? Belegung.get() : null;
-             const liste = b ? Account.mitreisende(b.erwachsene, b.alter || []) : [];
-             if (liste.length < 2) return "";
-             return `<p><strong>Gespeicherte Mitreisende</strong><br>${liste.slice(1).map((r) => `${r.name}, geboren ${new Date(r.geburt).toLocaleDateString("de-DE")}`).join("<br>")}</p>`;
-           })()}
-           <p>Diese Angaben nutzt der Assistent, wenn er für dich bucht. Sie bleiben in diesem Browser und verschwinden, sobald du das Fenster schließt.</p>
            <p>Dein Merkzettel enthält aktuell ${Wishlist.count()} ${Wishlist.count() === 1 ? "Eintrag" : "Einträge"}.</p>`,
-          `<a class="btn btn-ghost" href="merkzettel.html">Merkzettel öffnen</a>
-           <button type="button" class="btn btn-primary" data-close>Schließen</button>`
+          `<a class="btn btn-primary" href="merkzettel.html">Merkzettel öffnen</a>`
         );
       } else {
         const { close } = openModal(

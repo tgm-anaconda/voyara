@@ -78,7 +78,7 @@
 const STUDIE = {
   rahmen: "Bachelorarbeit",
   hochschule: "",                 // z.B. "Universität Musterstadt" - leer: wird weggelassen
-  kontakt: "",                    // Mailadresse für Rückfragen - leer: wird weggelassen
+  kontakt: "tomg.m@icloud.com",   // Mailadresse für Rückfragen - leer: wird weggelassen
   dauerMinuten: 15,              // 16.12.2026: 20 -> 15 (eine Aufgabe, ein Bogen; Agent 8-10 Min.) - nach dem Pilot pruefen
   gutscheine: 2,                  // Verlosung unter allen, die abschliessen
   gutscheinWert: 20,              // Euro je Gutschein
@@ -189,10 +189,11 @@ const Startbildschirm = {
         <div class="einstieg-einwilligung">
           <label>
             <input type="checkbox" id="einstiegHaken">
-            <span>Ich willige ein, dass meine anonymisierten Antworten und mein Verhalten
-              auf dieser Seite zu Forschungszwecken ausgewertet werden. Es werden keine
-              personenbezogenen Daten gespeichert, und ich kann jederzeit
-              abbrechen.${STUDIE.kontakt ? ` <a href="mailto:${STUDIE.kontakt}">Fragen?</a>` : ""}</span>
+            <span>Ich willige ein, dass meine Antworten, meine Nachrichten im Chat und mein
+              Verhalten auf dieser Seite zu Forschungszwecken ausgewertet werden. Gespeichert
+              wird unter einer Zufallsnummer, ohne meinen Namen. Die Nachrichten im Chat werden
+              zur Verarbeitung an OpenAI übertragen. Ich kann jederzeit abbrechen. Mehr dazu im
+              <a href="info.html?p=datenschutz" target="_blank" rel="noopener">Datenschutz</a>.${STUDIE.kontakt ? ` <a href="mailto:${STUDIE.kontakt}">Fragen?</a>` : ""}</span>
           </label>
         </div>
 
@@ -375,7 +376,7 @@ const Startbildschirm = {
           <div class="cookiehinweis-text">
             <h2>Cookies und Einstellungen</h2>
             <p>Wir speichern nur, was für deinen Besuch nötig ist. Nichts davon verlässt
-               deinen Browser. <a href="info.html?p=cookies" target="_blank" rel="noopener">Mehr erfahren</a></p>
+               deinen Browser. <a href="info.html?p=datenschutz" target="_blank" rel="noopener">Mehr erfahren</a></p>
           </div>
           <span class="cookiehinweis-fest">Notwendige Cookies · immer aktiv</span>
         </div>

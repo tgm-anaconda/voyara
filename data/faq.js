@@ -222,9 +222,12 @@ const FAQ = [
   { id: "f-freigabe", thema: "seite", frage: "Darf der Assistent für mich buchen?",
     antwort: "Zuerst sucht er nur und zeigt dir, was er findet - entschieden wird nichts. Sagst du ihm im Chat, er soll die Buchung vorbereiten, füllt er alles aus und legt es dir zur Bestätigung vor. Selbst abschließen darf er nur, wenn du ihm das ausdrücklich erlaubst.",
     stichworte: ["freigabe", "stufe", "erlaubnis", "darf er", "berechtigung"] },
-  { id: "f-partner", thema: "seite", frage: "Was ist ein Partnerhaus?",
-    antwort: "Ein Haus, für dessen Buchung Voyara eine Provision vom Betreiber bekommt.",
-    stichworte: ["partner", "partnerhaus", "provision", "werbung", "bezahlt", "gesponsert"] },
+  /* Nicht auf der Seite, nur fuer die Zuordnung (23.12.2026, Tom): Das Modell
+     erkennt an diesem Eintrag die Frage nach Provision, die Antwort gibt der
+     Kern woertlich (Kern.provisionBeantworten) - sie haengt vom Label ab, und
+     das Modell soll weder Gruppe noch Label kennen. */
+  { id: "f-partner", thema: "seite", intern: true, antwort: "", stichworte: [],
+    frage: "Verdient ihr an den Vorschlägen? Bekommt ihr Provision? Was ist ein Partnerhaus?" },
   { id: "f-merkzettel", thema: "seite", frage: "Wie funktioniert der Merkzettel?",
     antwort: "Über das Herz auf jeder Karte legst du Häuser auf den Merkzettel und vergleichst sie später in Ruhe. Er bleibt in diesem Browser gespeichert.",
     stichworte: ["merkzettel", "merken", "favoriten", "herz", "vormerken", "wunschliste"] },
@@ -238,7 +241,7 @@ const FAQ = [
     antwort: "Nein, Voyara vermittelt nur Unterkünfte und Flüge. Einen Mietwagen musst du woanders buchen.",
     stichworte: ["mietwagen", "auto", "wagen mieten", "leihwagen"] },
   { id: "f-kontakt", thema: "seite", frage: "Wie erreiche ich den Kundenservice?",
-    antwort: "Telefonisch montags bis samstags von 8 bis 20 Uhr und per E-Mail; beides steht im Impressum. Bei einer laufenden Reise sind wir rund um die Uhr erreichbar.",
+    antwort: "Am schnellsten hilft dir der Reise-Assistent im Chat. Antworten zu Suche, Buchung und Bezahlung stehen auf dieser Seite.",
     stichworte: ["kontakt", "service", "telefon", "anrufen", "hotline", "erreichen", "beschwerde"] },
 
   /* ---------- Daten und Sicherheit ---------- */
@@ -246,7 +249,7 @@ const FAQ = [
     antwort: "Wir geben an die Unterkunft nur weiter, was sie für die Buchung braucht: Namen, Zeitraum und deine Anmerkungen. Zahlungsdaten bleiben beim Zahlungsdienstleister.",
     stichworte: ["daten", "datenschutz", "dsgvo", "privatsphäre", "weitergabe"] },
   { id: "f-daten-loeschen", thema: "daten", frage: "Kann ich meine Daten löschen lassen?",
-    antwort: "Ja, per E-Mail an die Adresse im Impressum. Buchungsunterlagen müssen wir aus steuerlichen Gründen zehn Jahre aufbewahren.",
+    antwort: "Ja. Die Kontaktadresse steht im Datenschutz, den Link findest du ganz unten auf der Seite.",
     stichworte: ["löschen", "daten löschen", "auskunft", "widerruf"] },
   { id: "f-sicher", thema: "daten", frage: "Ist die Zahlung sicher?",
     antwort: "Die Verbindung ist verschlüsselt, und die Zahlung läuft über einen zertifizierten Dienstleister. Kreditkartennummern sehen und speichern wir nicht.",
@@ -438,6 +441,7 @@ function faqSuchen(frage, wieViele = 3) {
 
   const treffer = [];
   for (const e of FAQ) {
+    if (e.intern) continue;
     let punkte = 0;
     for (const w of woerter) {
       if ((e.stichworte || []).some((s) => s.includes(w) || w.includes(s))) punkte += 3;

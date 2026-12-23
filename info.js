@@ -1,60 +1,25 @@
-// Informationsseiten (Footer-Links). Alle Inhalte liegen hier zentral,
-// damit kein Footer-Link ins Leere zeigt.
+// Datenschutz und Impressum (Links in der Fusszeile und im Einstieg).
+// Alles andere gibt es seit dem 23.12.2026 nicht mehr (Tom): Die Seiten
+// "Hintergrund der Studie", "Studienablauf" usw. verrieten mitten im
+// Durchgang, worum es geht. Jeder andere Aufruf fuehrt zur Startseite.
 
 const INFO_PAGES = {
-  studie: {
-    title: "Hintergrund der Studie",
-    body: `
-      <p>Voyara ist keine echte Buchungsplattform, sondern ein Prototyp für eine wissenschaftliche Abschlussarbeit zur Optimierung von Buchungsseiten. Untersucht wird, wie gut sich die Seite bedienen lässt, wie Menschen darauf zu einer Entscheidung kommen und wo die Seite besser werden kann.</p>
-      <h3>Worum geht es genau?</h3>
-      <p>Du benutzt die Seite so, wie du es zu Hause tun würdest: suchen, vergleichen, buchen. Alle Funktionen der Seite, auch der Reise-Assistent, stehen dir dabei offen. Was genau ausgewertet wird, erfährst du am Ende der Teilnahme.</p>
-      <h3>Sind die Angebote echt?</h3>
-      <p>Nein. Alle Hotels, Ferienwohnungen, Flüge, Preise und Bewertungen sind erfunden. Es können keine echten Buchungen ausgelöst werden und es fließt kein Geld.</p>`,
-  },
-  team: {
-    title: "Forschungsteam",
-    body: `
-      <p>Die Studie entsteht im Rahmen einer Bachelorarbeit an einer deutschen Hochschule.</p>
-      <h3>Kontakt</h3>
-      <p>Bei Fragen zur Studie, zur Teilnahme oder zum Datenschutz erreichst du uns unter <a href="mailto:tomg.m@icloud.com">tomg.m@icloud.com</a>.</p>
-      <h3>Betreuung</h3>
-      <p>Die Arbeit wird von einem Lehrstuhl für Marketing und digitale Geschäftsmodelle betreut. Die Kontaktdaten der betreuenden Person findest du im Einwilligungsdokument.</p>`,
-  },
-  ablauf: {
-    title: "Studienablauf",
-    body: `
-      <p>Die Teilnahme dauert ungefähr fünfzehn Minuten und läuft in drei Schritten ab.</p>
-      <h3>1. Eine Aufgabe</h3>
-      <p>Du erhältst eine kurze Reisesituation und suchst dafür eine passende Unterkunft.</p>
-      <h3>2. Nutzung der Plattform</h3>
-      <p>Du bewegst dich frei auf Voyara: suchen, filtern, vergleichen, buchen. Alle Funktionen der Seite stehen dir offen.</p>
-      <h3>3. Fragebogen</h3>
-      <p>Nach der Buchung beantwortest du einige Fragen zu deinem Erleben. Danach erfährst du, wofür deine Angaben verwendet werden.</p>`,
-  },
-  faq: {
-    title: "Häufige Fragen",
-    body: `
-      <h3>Wie funktioniert der Chat?</h3>
-      <p>Du beschreibst links, was du suchst. Der Chat durchsucht den Katalog und schlägt dir passende Angebote vor.</p>
-      <h3>Kann ich die Vorschläge ändern?</h3>
-      <p>Ja, jederzeit. Die gesamte Seite bleibt frei bedienbar, unabhängig davon, was im Chat gerade passiert.</p>
-      <h3>Kostet die Nutzung etwas?</h3>
-      <p>Nein. Die Nutzung ist kostenlos, es entstehen keine Gebühren.</p>
-      <h3>Woher kommen die Bewertungen?</h3>
-      <p>Die Bewertungen sind für diesen Prototyp erfunden. In der Darstellung orientieren sie sich an gängigen Buchungsportalen, inklusive Teilnoten für Lage, Sauberkeit, Service und weitere Kategorien.</p>
-      <h3>Was passiert mit meinen Eingaben?</h3>
-      <p>Für die Auswertung werden ausschließlich anonymisierte Nutzungsdaten erfasst. Details stehen unter <a href="info.html?p=datenschutz">Datenschutz &amp; Einwilligung</a>.</p>`,
-  },
   datenschutz: {
-    title: "Datenschutz & Einwilligung",
+    title: "Datenschutz",
     body: `
-      <p>Die Teilnahme an der Studie ist freiwillig. Du kannst sie jederzeit ohne Angabe von Gründen abbrechen.</p>
-      <h3>Welche Daten werden erhoben?</h3>
-      <p>Erfasst werden ausschließlich anonymisierte Nutzungsdaten: welche Seiten aufgerufen werden, welche Filter gesetzt werden, wie der Chat genutzt wird und die Antworten im abschließenden Fragebogen.</p>
-      <h3>Was wird nicht erhoben?</h3>
-      <p>Keine Klarnamen, keine IP-Adressen, keine Zahlungsdaten. Eine Anmeldung auf dieser Seite ist eine reine Demo-Funktion — die Eingaben bleiben lokal in deinem Browser und werden nicht übertragen.</p>
-      <h3>Speicherung</h3>
-      <p>Die Daten werden ausschließlich für die wissenschaftliche Auswertung verwendet und nach Abschluss der Arbeit gelöscht. Eine Weitergabe an Dritte findet nicht statt.</p>`,
+      <p>Diese Seite gehört zu einer Studie im Rahmen einer Bachelorarbeit. Die Teilnahme ist freiwillig. Du kannst jederzeit ohne Angabe von Gründen abbrechen.</p>
+      <h3>Welche Daten werden gespeichert?</h3>
+      <p>Gespeichert werden deine Nachrichten im Chat, welche Seiten, Filter und Häuser du öffnest, was du buchst, wie lange einzelne Schritte dauern, technische Angaben wie die Fenstergröße und deine Antworten im Fragebogen. Diese Angaben stehen unter einer Zufallsnummer, nicht unter deinem Namen.</p>
+      <h3>Was wird nicht gespeichert?</h3>
+      <p>In den Studiendaten stehen kein Name, keine IP-Adresse und keine Zahlungsdaten. Bitte schreib keine persönlichen Angaben in den Chat.</p>
+      <h3>Wer verarbeitet die Daten?</h3>
+      <p>Die Antworten des Reise-Assistenten entstehen mit einem Sprachmodell von OpenAI. Dafür werden deine Nachrichten im Chat an OpenAI übertragen. Die Seite läuft bei Vercel, die Studiendaten liegen in einer Google-Tabelle. Beim Aufruf der Seite verarbeiten diese Dienste technisch notwendige Verbindungsdaten.</p>
+      <h3>Verlosung</h3>
+      <p>Wenn du an der Verlosung teilnimmst, wird deine E-Mail-Adresse gespeichert. Sie steht getrennt von deinen Antworten und wird nach der Ziehung gelöscht.</p>
+      <h3>Wie lange werden die Daten gespeichert?</h3>
+      <p>Die Daten werden nur für die wissenschaftliche Auswertung verwendet und nach Abschluss der Arbeit gelöscht.</p>
+      <h3>Kontakt</h3>
+      <p><a href="mailto:tomg.m@icloud.com">tomg.m@icloud.com</a></p>`,
   },
   impressum: {
     title: "Impressum",
@@ -67,64 +32,25 @@ const INFO_PAGES = {
       <h3>Haftungshinweis</h3>
       <p>Sämtliche Angebote, Preise, Bewertungen und Unternehmen auf dieser Seite sind frei erfunden. Es besteht keine Verbindung zu real existierenden Reiseanbietern. Über diese Seite können keine Verträge geschlossen werden.</p>`,
   },
-  agb: {
-    title: "Allgemeine Geschäftsbedingungen",
-    body: `
-      <p>Diese Seite dient ausschließlich Forschungszwecken. Es kommt kein Vertragsverhältnis zustande.</p>
-      <h3>1. Geltungsbereich</h3>
-      <p>Voyara stellt eine simulierte Buchungsumgebung bereit. Alle dargestellten Leistungen sind fiktiv.</p>
-      <h3>2. Keine Buchungen</h3>
-      <p>Über die Schaltflächen dieser Seite werden keine Reisen gebucht, keine Zahlungen ausgelöst und keine Reservierungen vorgenommen.</p>
-      <h3>3. Nutzung</h3>
-      <p>Die Nutzung ist kostenlos. Es entstehen keinerlei Verpflichtungen für Teilnehmende.</p>`,
-  },
-  cookies: {
-    title: "Cookie-Einstellungen",
-    body: `
-      <p>Voyara setzt keine Tracking- oder Werbe-Cookies ein.</p>
-      <h3>Technisch notwendig</h3>
-      <p>Für Merkzettel und die Demo-Anmeldung wird der lokale Speicher deines Browsers genutzt. Diese Daten verlassen dein Gerät nicht und lassen sich jederzeit löschen.</p>
-      <p><button type="button" class="btn btn-ghost btn-sm" id="clearLocal">Lokale Daten dieser Seite löschen</button></p>`,
-  },
-  kontakt: {
-    title: "Kontakt",
-    body: `
-      <p>Fragen zur Studie, zur Bedienung oder zum Datenschutz beantworten wir gern.</p>
-      <h3>E-Mail</h3>
-      <p><a href="mailto:tomg.m@icloud.com">tomg.m@icloud.com</a></p>
-      <h3>Während der Nutzung</h3>
-      <p>Der Chat links hilft dir bei Fragen zur Suche. Für technische Probleme nutze bitte die E-Mail-Adresse oben.</p>`,
-  },
 };
 
-const INFO_GROUPS = [
-  { label: "Über das Projekt", keys: ["studie", "team", "ablauf", "faq"] },
-  { label: "Rechtliches", keys: ["datenschutz", "impressum", "agb", "cookies", "kontakt"] },
-];
+const infoSchluessel = new URLSearchParams(window.location.search).get("p");
+if (!Object.hasOwn(INFO_PAGES, infoSchluessel || "")) window.location.replace("index.html");
 
 document.addEventListener("DOMContentLoaded", () => {
+  const page = Object.hasOwn(INFO_PAGES, infoSchluessel || "") ? INFO_PAGES[infoSchluessel] : null;
+  if (!page) return;   // unterwegs zur Startseite
   mountChrome(null);
 
-  const key = new URLSearchParams(window.location.search).get("p") || "studie";
-  const page = INFO_PAGES[key] || INFO_PAGES.studie;
-
-  document.title = `${page.title} — Voyara`;
+  document.title = `${page.title} - Voyara`;
   document.getElementById("breadcrumb").innerHTML =
     `<a href="index.html">Startseite</a> › <span>${page.title}</span>`;
 
-  document.getElementById("infoNav").innerHTML = INFO_GROUPS.map((g) => `
+  document.getElementById("infoNav").innerHTML = `
     <div class="info-nav-group">
-      <h4>${g.label}</h4>
-      ${g.keys.map((k) => `<a href="info.html?p=${k}" class="${k === key ? "active" : ""}">${INFO_PAGES[k].title}</a>`).join("")}
-    </div>`).join("");
+      <h4>Rechtliches</h4>
+      ${Object.keys(INFO_PAGES).map((k) => `<a href="info.html?p=${k}" class="${k === infoSchluessel ? "active" : ""}">${INFO_PAGES[k].title}</a>`).join("")}
+    </div>`;
 
   document.getElementById("infoContent").innerHTML = `<h1 style="font-size:1.4rem;color:var(--brand-900);margin-bottom:14px">${page.title}</h1>${page.body}`;
-
-  document.getElementById("clearLocal")?.addEventListener("click", () => {
-    localStorage.removeItem(Wishlist.key);
-    localStorage.removeItem(Account.key);
-    Wishlist.updateBadge();
-    Account.refresh();
-    toast("Lokale Daten gelöscht");
-  });
 });

@@ -39,7 +39,7 @@ function faqRendern(filter = "") {
     || faqText(e).toLowerCase().includes(suche)
     || (e.stichworte || []).some((w) => w.includes(suche));
 
-  const gezeigt = FAQ.filter(passt);
+  const gezeigt = FAQ.filter((e) => !e.intern && passt(e));
   const hervor = new URLSearchParams(location.search).get("frage") || "";
 
   if (!gezeigt.length) {
@@ -75,6 +75,6 @@ document.addEventListener("DOMContentLoaded", () => {
   feld?.addEventListener("input", () => faqRendern(feld.value));
   const zeile = document.getElementById("faqSubline");
   if (zeile && typeof FAQ !== "undefined") {
-    zeile.textContent = `${FAQ.length} Antworten zu Buchung, Unterkunft, Flug und Service.`;
+    zeile.textContent = `${FAQ.filter((e) => !e.intern).length} Antworten zu Buchung, Unterkunft, Flug und Service.`;
   }
 });

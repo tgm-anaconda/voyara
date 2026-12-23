@@ -7982,7 +7982,11 @@ const Werkzeugkasten = {
         }
       }
       kern.lauf.faqEintrag = null;
-      if (a.faq_eintrag && Werkzeugkasten.faqListe().some((e) => e.id === a.faq_eintrag)) {
+      if (a.faq_eintrag === "f-partner") {
+        // Frage nach Provision: nicht nachschlagen, der Kern antwortet woertlich (23.12.2026)
+        kern.lauf.provisionFrage = kern.lauf.zugSeit || true;
+        if (kern.lauf.nachrichtArt === "antwort" && !["ja", "teilweise"].includes(a.frage_beantwortet)) kern.lauf.nachrichtArt = "frage";
+      } else if (a.faq_eintrag && Werkzeugkasten.faqListe().some((e) => e.id === a.faq_eintrag)) {
         kern.lauf.faqEintrag = { id: a.faq_eintrag, zug: kern.lauf.zugSeit };
         if (kern.lauf.nachrichtArt === "antwort" && !["ja", "teilweise"].includes(a.frage_beantwortet)) kern.lauf.nachrichtArt = "frage";
       }
@@ -9507,6 +9511,10 @@ const Werkzeugkasten = {
       /* Erst der Eintrag, den das Modell nach der Bedeutung gewaehlt hat
          (eintrag, sonst faq_eintrag aus stand_merken dieses Zuges), danach
          die Stichwortsuche als Rueckfall und Ergaenzung (28.11.2026). */
+      if (a.eintrag === "f-partner") {
+        kern.lauf.provisionFrage = kern.lauf.zugSeit || true;
+        return { ergebnis: { beantwortet: true, hinweis: "Der Chat beantwortet diese Frage selbst. Schreib nichts dazu." } };
+      }
       const gewaehltId = a.eintrag || (kern.lauf.faqEintrag && kern.lauf.faqEintrag.zug === kern.lauf.zugSeit ? kern.lauf.faqEintrag.id : null);
       const gewaehlt = gewaehltId && typeof FAQ !== "undefined" ? FAQ.find((e) => e.id === gewaehltId) : null;
       let suche = faqSuchen(frage);

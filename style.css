@@ -872,6 +872,7 @@ body.agent-collapsed .agent-head .icon-btn { margin-left: 0; transform: rotate(4
 .footer-col h4 { color: #fff; font-size: .88rem; margin-bottom: 12px; }
 .footer-col a { display: block; color: rgba(255,255,255,.68); text-decoration: none; font-size: .85rem; padding: 4px 0; }
 .footer-col a:hover { color: #fff; }
+.footer-col span { display: block; color: rgba(255,255,255,.68); font-size: .85rem; padding: 4px 0; cursor: default; }
 .footer-bottom {
   border-top: 1px solid rgba(255,255,255,.12); padding: 16px 0 26px;
   display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: space-between;
@@ -3429,6 +3430,12 @@ html.studie-wartet:not(.arm-fenster):not(.lade-still) #ladeschirm {
 .aufgabe-fenster .modal { max-width: 480px; margin: auto; }
 .aufgabe-fenster .modal-foot { justify-content: space-between; align-items: center; flex-wrap: wrap; }
 .aufgabe-fenster .modal-foot[hidden] { display: none; }
+.aufgabe-fenster .aufgabe-kontakt { margin: 0; padding: 0 20px 16px; font-size: .8rem; color: var(--ink-500); }
+/* Datenschutz und Impressum vor der Einwilligung oder waehrend eines
+   Studienblatts: nur lesen, ohne Chat (23.12.2026) */
+body.nur-lesen .agent-rail { display: none !important; }
+body.nur-lesen .app-shell { grid-template-columns: minmax(0, 1fr) !important; }
+body.nur-lesen .app-main { margin-left: 0 !important; }
 .aufgabe-fenster .aufgabe-frage { margin: 0; font-size: .88rem; color: var(--ink-700); flex: 1 1 100%; }
 
 /* Sammelfrage im Chat (25.11.2026) */

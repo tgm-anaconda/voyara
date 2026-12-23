@@ -22,17 +22,16 @@ const FAQ_ITEMS = [
     q: "Was kostet die Nutzung von Voyara?",
     a: "Der Vergleich ist für dich kostenlos. Es entstehen keine Vermittlungsgebühren.",
   },
-  {
-    q: "Sind die Hotels und Preise echt?",
-    a: "Nein. Voyara ist ein Prototyp für eine wissenschaftliche Studie. Alle Häuser, Preise und Bewertungen sind erfunden, es sind keine echten Buchungen möglich.",
-  },
 ];
 
+// Seit dem 23.12.2026 nur, was die Seite wirklich kann (Tom): Versprechen wie
+// "Geprüfte Bewertungen" oder "Keine versteckten Kosten" werben um Vertrauen -
+// und genau das wird gemessen.
 const USPS = [
-  { icon: ICONS.sparkle, title: "Bewertungen im Klartext", text: "Zu jedem Haus siehst du, worüber Gäste wirklich schreiben — nach Lage, Sauberkeit, Service und Essen getrennt." },
-  { icon: ICONS.eye, title: "Keine versteckten Kosten", text: "Der ausgewiesene Preis ist der Preis. Keine Servicegebühr, keine Aufschläge im letzten Schritt." },
-  { icon: ICONS.tag, title: "Transparente Preise", text: "Der angezeigte Preis enthält alle Pflichtkosten. Keine Gebühren, die erst im Checkout auftauchen." },
-  { icon: ICONS.shield, title: "Geprüfte Bewertungen", text: "Nur Gäste mit abgeschlossenem Aufenthalt können bewerten — inklusive Teilnoten je Kategorie." },
+  { icon: ICONS.bed, title: "Hotels und Ferienwohnungen", text: "Beides auf einer Seite, von der Stadtwohnung bis zum Haus am Strand." },
+  { icon: ICONS.search, title: "Filter nach deinen Wünschen", text: "Grenze die Liste nach Preis, Ausstattung, Verpflegung und Lage ein." },
+  { icon: ICONS.heart, title: "Merkzettel", text: "Merke dir Häuser über das Herz und sieh sie dir später noch einmal an." },
+  { icon: ICONS.plane, title: "Flug auf Wunsch dazu", text: "Such dir zur Unterkunft gleich den passenden Flug aus." },
 ];
 
 // Welches Headerbild die Startseite zeigt.

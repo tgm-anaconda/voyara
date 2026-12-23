@@ -338,6 +338,13 @@ const Studie = {
     this.laden();
     this.messungenAnbinden();
     this.ausstehendesSenden();
+    /* Datenschutz und Impressum sind ausserhalb der Aufgabe zum Lesen da:
+       kein Studienblatt darueber, kein Chat, keine neue Teilnahme
+       (23.12.2026). Waehrend der Aufgabe bleibt der Chat stehen. */
+    if (typeof Teilnahme !== "undefined" && Teilnahme.infoSeite() && this.daten.phase !== "arbeitet") {
+      document.body.classList.add("nur-lesen");
+      return true;
+    }
     if (typeof Teilnahme !== "undefined" && Teilnahme.woanders) this.fertigZeigen();
 
     switch (this.daten.phase) {
@@ -753,6 +760,7 @@ const Studie = {
           <button type="button" class="aufgabe-abschliessen" data-ja>Ja, abbrechen</button>`}
           <button type="button" class="btn ${gesehen ? "btn-ghost" : "btn-primary"}" data-nein>Weitersuchen</button>
         </div>
+        ${STUDIE.kontakt ? `<p class="aufgabe-kontakt">Fragen oder Probleme mit der Studie? <a href="mailto:${STUDIE.kontakt}">${STUDIE.kontakt}</a></p>` : ""}
       </div>`;
     document.body.appendChild(el);
     const fuss = el.querySelector("[data-fuss]"), nachfrage = el.querySelector("[data-nachfrage]");
@@ -2049,6 +2057,8 @@ const Studie = {
         /* "Was ... Gaeste schreiben" auf einer Karte, je Oeffnen eins.
            Zusatzangabe; das Hauptmass bleiben die Hausseiten. */
         [p + "bewertungsfensterGeoeffnet"]: zaehle(protokoll, "bewertungsbild_geoeffnet"),
+        // Wie oft die Person nach Provision gefragt hat (23.12.2026)
+        [p + "provisionGefragt"]: zaehle(protokoll, "provision_gefragt"),
         [p + "favoritGeoeffnet"]: vorlage && favoritId ? (geoeffnetInVorlage.has(favoritId) ? 1 : 0) : "",
         /* Preisgabe - ausdruecklich explorativ.
            --------------------------------------------------------------
