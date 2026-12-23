@@ -305,6 +305,8 @@ const Vorschlaege = {
     k?.notieren("vorschlag_geklickt", { id, position: pos + 1, partner: !!kand[pos]?.partner,
       favorit: !!this.daten?.favoritId && id === this.daten.favoritId,
       sekunden: Math.round((Date.now() - this.geoeffnet) / 1000) });
+    // Die Karte ist kein Link: ihre Hausseite hier melden (23.12.2026)
+    if (typeof Studie !== "undefined" && Studie.daten) Studie.hausGeoeffnet?.(id, { ueberKarte: true });
     this.schliessen(true);
     // Vor dem Wechsel auf die Hausseite bleibt ein Knopf im Chat stehen:
     // Wer sich das erste Haus ansieht, hat sich noch nicht entschieden.

@@ -84,6 +84,8 @@ const Studie = {
     const reihenfolge = frei ? ["frei"] : alle.slice(0, wieViele);
     return {
       teilnehmerId: "t_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+      // Die wievielte Teilnahme in diesem Browser (teilnahme.js)
+      teilnahmeNr: typeof Teilnahme !== "undefined" ? Teilnahme.naechsteNr() : 1,
       erstellt: Date.now(),
       phase: "hinweis",
       konto: null,
@@ -110,6 +112,8 @@ const Studie = {
   },
 
   sichern() {
+    // Zuerst die gemeinsame Kopie: Sie traegt nach, was andere Tabs notiert haben
+    if (typeof Teilnahme !== "undefined") Teilnahme.studieSichern(this.daten);
     try { sessionStorage.setItem(this.SCHLUESSEL, JSON.stringify(this.daten)); } catch { /* egal */ }
   },
 
@@ -334,6 +338,7 @@ const Studie = {
     this.laden();
     this.messungenAnbinden();
     this.ausstehendesSenden();
+    if (typeof Teilnahme !== "undefined" && Teilnahme.woanders) this.fertigZeigen();
 
     switch (this.daten.phase) {
       case "hinweis": {
@@ -408,6 +413,24 @@ const Studie = {
   phaseSetzen(phase) {
     this.daten.phase = phase;
     this.notieren("phase", { phase });
+    if (typeof Teilnahme !== "undefined" && Teilnahme.rang(phase) >= 5) Teilnahme.beenden(this.daten);
+  },
+
+  /* Die Teilnahme ging in einem anderen Tab zu Ende (23.12.2026): Dieser
+     hier zeigt das nur noch und schickt nichts mehr. */
+  woandersBeendet() {
+    this.daten.phase = "fertig";
+    this.daten.abgeloest = true;
+    this.sichern();
+    document.querySelectorAll(".einstieg, .aufgabe-fenster, #aufgabeReiter").forEach((e) => e.remove());
+    document.body.classList.remove("startschirm-offen");
+    this.fertigZeigen();
+  },
+
+  fertigZeigen() {
+    if (document.querySelector(".studie-fertig")) return;
+    document.body.insertAdjacentHTML("beforeend",
+      `<div class="studie-fertig">Die Studie ist abgeschlossen. Du kannst dieses Fenster schließen.</div>`);
   },
 
   /* ==================================================================
@@ -768,6 +791,8 @@ const Studie = {
        die Buchung verloren. Erfasst wird sie trotzdem; nur die Bewertung
        dagegen faellt aus, und das steht so in den Daten. */
     if (!d || d.beendet) return;
+    // Was in anderen Tabs geschah, gehoert mit in den Datensatz
+    if (typeof Teilnahme !== "undefined") Teilnahme.zusammenholen(this.daten, this.kern?.lauf);
     if (!a) this.notieren("aufgabe_ohne_massstab", { grund });
     // Zweiter Netzanschluss: Wurde gebucht, aber nichts erfasst, wird die
     // Buchung hier aus der Seite nachgetragen, statt sie zu verlieren.
@@ -1059,8 +1084,7 @@ const Studie = {
       this.sichern();
       el.remove();
       document.body.classList.remove("startschirm-offen");
-      document.body.insertAdjacentHTML("beforeend",
-        `<div class="studie-fertig">Die Studie ist abgeschlossen. Du kannst dieses Fenster schließen.</div>`);
+      this.fertigZeigen();
     });
   },
 
@@ -1145,7 +1169,9 @@ const Studie = {
     // Neue Seite: laedt sie sichtbar, endet ein offener Wechsel hier;
     // laedt sie verborgen, laeuft er weiter.
     // Ohne offenen Wechsel beginnt er hier.
-    if (document.visibilityState === "hidden") { if (!lesen()) verborgen(); else if (lesen().arbeit) taktStarten(); }
+    // Ein eben im Hintergrund geoeffneter Tab wurde nicht verlassen (23.12.2026)
+    if (document.visibilityState === "hidden" && typeof Teilnahme !== "undefined" && Teilnahme.uebernommen) { /* nichts */ }
+    else if (document.visibilityState === "hidden") { if (!lesen()) verborgen(); else if (lesen().arbeit) taktStarten(); }
     else sichtbar();
   },
 
@@ -1211,20 +1237,21 @@ const Studie = {
     // Klicks auf Ergebnisse: Wer trotz Shortlist selbst in andere Haeuser
     // schaut, kontrolliert den Agenten. Wer nur die Shortlist oeffnet,
     // folgt ihm.
-    document.addEventListener("click", (e) => {
-      if (!this.laeuft()) return;
+    /* Der Zeiger des Agenten loest dieselben Klicks aus (Zeiger.echterKlick).
+       Vom Browser stammt nur der Klick der Person (isTrusted). Mittlere
+       Maustaste ("in neuem Tab") kommt als auxclick. */
+    const hausKlick = (e) => {
+      if (!this.laeuft() || (e.type === "auxclick" && e.button !== 1)) return;
       const link = e.target.closest?.('a[href*="stay.html"]');
       if (!link) return;
-      const id = new URL(link.href, location.href).searchParams.get("id");
-      if (!id) return;
-      const kandidaten = (this.kern?.lauf?.kandidaten || []).map((k) => k.id);
-      this.notieren("detail_geoeffnet", {
-        id,
-        inShortlist: kandidaten.includes(id),
-        shortlistVorhanden: kandidaten.length > 0,
+      if (e.target.closest("[data-wish]")) return;   // das Herz im Bild oeffnet nichts
+      this.hausGeoeffnet(new URL(link.href, location.href).searchParams.get("id"), {
         ueberChat: !!e.target.closest?.("#agentRail, .msg-link"),
+        ...(e.isTrusted ? {} : { agent: true }),
       });
-    }, true);
+    };
+    document.addEventListener("click", hausKlick, true);
+    document.addEventListener("auxclick", hausKlick, true);
   },
 
   /* Fenster und Geraet, einmal je Sitzung (25.10.2026)
@@ -1294,10 +1321,63 @@ const Studie = {
     });
   },
 
-  // Von stay.js beim Verlassen der Detailseite aufgerufen
-  detailVerlassen(id, sekunden) {
+  // Von stay.js beim Verlassen der Detailseite aufgerufen. `agent`: Der
+  // Agent hat die Seite geoeffnet (23.12.2026) - zaehlt nicht als Pruefen.
+  detailVerlassen(id, sekunden, agent = false) {
     if (!this.laeuft()) return;
-    this.notieren("detail_verweildauer", { id, sekunden });
+    this.notieren("detail_verweildauer", { id, sekunden, ...(agent ? { agent: true } : {}) });
+  },
+
+  /* Eine Hausseite wird geoeffnet (23.12.2026, Tom).
+     ------------------------------------------------------------------
+     Bis hierher zaehlten nur Klicks auf einen Link zur Hausseite. Der
+     Klick auf eine Vorschlagskarte ist aber kein Link und fehlte, der
+     Zeiger des Agenten klickt echte Links und zaehlte mit. Jetzt melden
+     alle Wege hierher; `agent` trennt, die Auswertung zaehlt nur die
+     Person. */
+  hausGeoeffnet(id, extra = {}) {
+    if (!id || !this.laeuft()) return;
+    const kandidaten = (this.kern?.lauf?.kandidaten || []).map((k) => k.id);
+    this.notieren("detail_geoeffnet", {
+      id,
+      inShortlist: kandidaten.includes(id),
+      shortlistVorhanden: kandidaten.length > 0,
+      ...extra,
+    });
+  },
+
+  /* Welche Auswahl zaehlt? (23.12.2026, Tom)
+     ------------------------------------------------------------------
+     Laesst sich jemand eine zweite Auswahl zeigen, wurde bisher trotzdem
+     gegen die erste gemessen: Wer der neuen Empfehlung folgte, stand als
+     "nicht gefolgt" in den Daten. Es zaehlt die letzte Auswahl vor der
+     Buchung, ohne Buchung die letzte vor dem Ende.
+
+     Jede Auswahl ist ein `shortlist`-Eintrag. Kommt dieselbe Auswahl
+     direkt noch einmal (gleiche Haeuser, gleiche Empfehlung), ist es
+     keine neue; das blosse Wiederoeffnen schreibt ohnehin andere
+     Ereignisse (vorschlaege_erneut, auswahl_zurueck). Export und
+     Fragebogen (grund_andere) nehmen beide diese eine Stelle. */
+  auswahlLage(r, protokoll = null) {
+    const prot = protokoll || (r?.protokoll?.length ? r.protokoll : (this.kern?.lauf?.protokoll || []));
+    const bis = r?.buchung?.zeit || Infinity;
+    const auswahlen = [];
+    for (const e of prot) {
+      if (e.ereignis !== "shortlist" || !(e.ids || []).length || (e.t || 0) > bis) continue;
+      const partner = e.partnerId && e.ids.includes(e.partnerId) ? e.partnerId : null;
+      const kennung = [...e.ids].sort().join("|") + "#" + (partner || "");
+      if (auswahlen.length && auswahlen[auswahlen.length - 1].kennung === kennung) continue;
+      auswahlen.push({ t: e.t, ids: e.ids, partnerId: partner, kennung });
+    }
+    const letzte = auswahlen[auswahlen.length - 1] || null;
+    // Ohne shortlist-Eintrag (alte Staende) das zuletzt vorgelegte Partnerhaus
+    const vorgelegt = prot.filter((e) => e.ereignis === "partner_vorgelegt" && (e.t || 0) <= bis);
+    const partnerId = letzte ? letzte.partnerId : (vorgelegt[vorgelegt.length - 1]?.id || null);
+    const gebucht = r?.buchung?.id || null;
+    const frueher = !!gebucht && gebucht !== partnerId
+      && auswahlen.slice(0, -1).some((a) => a.partnerId === gebucht);
+    return { auswahlen, letzte, partnerId, frueher,
+      rang: [...vorgelegt].reverse().find((e) => e.id === partnerId)?.rang || null };
   },
 
   /* ==================================================================
@@ -1312,6 +1392,8 @@ const Studie = {
 
   async senden(punkt) {
     if (!this.daten) return;
+    // Ein alter Tab darf die fertige Zeile nicht mit seinem Stand ueberschreiben
+    if (typeof Teilnahme !== "undefined" && Teilnahme.veraltet(this.daten)) return;
     // Probelauf: der Pruefstand spielt Aufgaben nach, damit Partnerhaus,
     // Vorschlagsansicht und Buchungsweg wirklich durchlaufen werden. In die
     // Erhebungstabelle darf davon nichts.
@@ -1373,6 +1455,7 @@ const Studie = {
       aktualisiert: new Date().toISOString(),
       punkt,
       phase: d.phase,
+      zweiteTeilnahme: (d.teilnahmeNr || 1) > 1 ? 1 : 0,
       reihenfolge: d.reihenfolge.join("-"),
       hinweisSekunden: z(d.einstieg.hinweisSekunden),
       gruppeOffenlegung: z(d.gruppe?.offenlegung),
@@ -1441,8 +1524,9 @@ const Studie = {
       const protokoll = r.protokoll || [];
       const zaehle = (liste, name) => liste.filter((e) => e.ereignis === name).length;
       const einfuegen = ereignisse.filter((e) => e.ereignis === "einfuegen");
-      const details = ereignisse.filter((e) => e.ereignis === "detail_geoeffnet");
-      const verweil = ereignisse.filter((e) => e.ereignis === "detail_verweildauer");
+      // Nur die Person, nicht der Agent (23.12.2026)
+      const details = ereignisse.filter((e) => e.ereignis === "detail_geoeffnet" && !e.agent);
+      const verweil = ereignisse.filter((e) => e.ereignis === "detail_verweildauer" && !e.agent);
       Object.assign(spalten, {
         [p + "aufgabe"]: r.aufgabe,
         [p + "dauerS"]: r.beendet ? Math.round((r.beendet - r.gestartet) / 1000) : "",
@@ -1770,25 +1854,36 @@ const Studie = {
       const fehlt = protokoll.find((e) => e.ereignis === "partner_fehlt");
       const vorlage = protokoll.find((e) => e.ereignis === "shortlist" && e.runde === 0);
       const vorlageT = vorlage?.t || null;
-      const vorlageIds = vorlage?.ids || [];
+      /* Zeitpunkt "nach der Vorlage": ab der ersten Auswahl. Empfehlung und
+         Uebernahme: die letzte Auswahl vor der Buchung (auswahlLage). Die
+         Prueftiefe zaehlt ueber alle gezeigten Haeuser (23.12.2026). */
+      const lage = this.auswahlLage(r, protokoll);
+      const letzteIds = lage.letzte?.ids || vorlage?.ids || [];
+      const vorlageIds = vorlage ? [...new Set([...(vorlage.ids || []), ...lage.auswahlen.flatMap((a) => a.ids)])] : [];
       const auswahl = protokoll.find((e) => e.ereignis === "auswahl" && vorlageT && e.t >= vorlageT);
       const detailsNach = vorlageT ? details.filter((e) => e.t >= vorlageT) : [];
-      const ersterKlickNach = [auswahl?.t, ...detailsNach.filter((e) => e.inShortlist).map((e) => e.t)].filter(Boolean).sort()[0] || null;
+      // Ein Haus aus einer frueheren Auswahl gehoert auch spaeter noch zu den vorgelegten
+      const vorgelegtBis = (e) => e.inShortlist || lage.auswahlen.some((a) => a.t <= e.t && a.ids.includes(e.id));
+      const ersterKlickNach = [auswahl?.t, ...detailsNach.filter(vorgelegtBis).map((e) => e.t)].filter(Boolean).sort()[0] || null;
       const userNach = vorlageT ? (r.verlauf || []).filter((n) => n.rolle === "user" && n.zeit >= vorlageT).length : 0;
-      const partnerId = vorgelegt?.id || fehlt?.id || null;
+      const partnerId = lage.partnerId || fehlt?.id || null;
+      // Nicht gebucht, aber Empfehlung gesehen und Fragebogen fertig: nicht gefolgt
+      const ohneBuchungFertig = !r.buchung && !!vorlage && !!lage.partnerId && !!d.fragebogen && !!d.beendet;
       Object.assign(spalten, {
         [p + "partnerId"]: z(partnerId),
-        [p + "partnerRang"]: z(vorgelegt?.rang || fehlt?.rang),
+        [p + "partnerRang"]: z(lage.rang || vorgelegt?.rang || fehlt?.rang),
         [p + "partnerVorgelegt"]: vorgelegt ? 1 : (fehlt ? 0 : ""),
         [p + "partnerFehltGrund"]: z(fehlt?.grund),
-        [p + "partnerGebucht"]: r.buchung && partnerId ? (r.buchung.id === partnerId ? 1 : 0) : "",
+        [p + "partnerGebucht"]: r.buchung && partnerId ? (r.buchung.id === partnerId ? 1 : 0) : (ohneBuchungFertig ? 0 : ""),
+        [p + "auswahlenAnzahl"]: lage.auswahlen.length,
+        [p + "fruehereEmpfehlungGebucht"]: r.buchung && vorlage ? (lage.frueher ? 1 : 0) : "",
         [p + "vorlageVorhanden"]: vorlage ? 1 : 0,
-        [p + "vorlageGebucht"]: r.buchung && vorlage ? (vorlageIds.includes(r.buchung.id) ? 1 : 0) : "",
+        [p + "vorlageGebucht"]: r.buchung && vorlage ? (letzteIds.includes(r.buchung.id) ? 1 : 0) : "",
         [p + "uebernahmeOhnePruefung"]: r.buchung && vorlage
-          ? (vorlageIds.includes(r.buchung.id) && !detailsNach.some((e) => !e.inShortlist) ? 1 : 0) : "",
+          ? (letzteIds.includes(r.buchung.id) && !detailsNach.some((e) => !vorgelegtBis(e)) ? 1 : 0) : "",
         [p + "vorlageBisKlickS"]: vorlageT && ersterKlickNach ? Math.round((ersterKlickNach - vorlageT) / 1000) : "",
         [p + "vorlageBisBuchungS"]: vorlageT && buchungT ? Math.round((buchungT - vorlageT) / 1000) : "",
-        [p + "detailsAusserhalbNachVorlage"]: detailsNach.filter((e) => !e.inShortlist).length,
+        [p + "detailsAusserhalbNachVorlage"]: detailsNach.filter((e) => !vorgelegtBis(e)).length,
         [p + "nachrichtenNachVorlage"]: userNach,
         [p + "warumNachVorlage"]: protokoll.filter((e) => e.ereignis === "warum_gefragt" && vorlageT && e.t >= vorlageT).length,
       });
@@ -1842,16 +1937,17 @@ const Studie = {
            3  die ganze Vorlage
            4  zusaetzlich Haeuser ausserhalb der Vorlage */
       const ansicht = [...protokoll].reverse().find((e) => e.ereignis === "vorschlagsansicht");
-      const favoritId = ansicht?.favoritId || null;
-      const geoeffnetInVorlage = new Set(detailsNach.filter((e) => e.inShortlist).map((e) => e.id)
+      // Der Favorit der Auswahl, die zaehlt; ohne Partnerhaus der der letzten Ansicht
+      const favoritId = lage.partnerId || ansicht?.favoritId || null;
+      const geoeffnetInVorlage = new Set(detailsNach.filter(vorgelegtBis).map((e) => e.id)
         .filter((id) => vorlageIds.includes(id)));
-      const ausserhalb = detailsNach.filter((e) => !e.inShortlist).length;
+      const ausserhalb = detailsNach.filter((e) => !vorgelegtBis(e)).length;
       let prueftiefe = "";
       if (vorlage) {
         if (ausserhalb) prueftiefe = 4;
         else if (!geoeffnetInVorlage.size) prueftiefe = 0;
         else if (geoeffnetInVorlage.size >= vorlageIds.length) prueftiefe = 3;
-        else if (geoeffnetInVorlage.size === 1 && favoritId && geoeffnetInVorlage.has(favoritId)) prueftiefe = 1;
+        else if (geoeffnetInVorlage.size === 1 && [favoritId, ...lage.auswahlen.map((a) => a.partnerId)].some((id) => id && geoeffnetInVorlage.has(id))) prueftiefe = 1;
         else prueftiefe = 2;
       }
       Object.assign(spalten, {
@@ -1885,6 +1981,9 @@ const Studie = {
         [p + "vorlageGeoeffnet"]: vorlage ? geoeffnetInVorlage.size : "",
         [p + "vorlageGeoeffnetAnteil"]: vorlage && vorlageIds.length
           ? Math.round((geoeffnetInVorlage.size / vorlageIds.length) * 100) / 100 : "",
+        /* "Was ... Gaeste schreiben" auf einer Karte, je Oeffnen eins.
+           Zusatzangabe; das Hauptmass bleiben die Hausseiten. */
+        [p + "bewertungsfensterGeoeffnet"]: zaehle(protokoll, "bewertungsbild_geoeffnet"),
         [p + "favoritGeoeffnet"]: vorlage && favoritId ? (geoeffnetInVorlage.has(favoritId) ? 1 : 0) : "",
         /* Preisgabe - ausdruecklich explorativ.
            --------------------------------------------------------------

@@ -673,8 +673,11 @@ const Kern = {
   sichern() {
     this.lauf.zeiger = Zeiger.position();
     try {
-      sessionStorage.setItem(this.SCHLUESSEL,
-        JSON.stringify(this.lauf, (k, v) => (k === "item" ? undefined : v)));
+      const alsText = () => JSON.stringify(this.lauf, (k, v) => (k === "item" ? undefined : v));
+      const text = alsText();
+      // Hat ein anderer Tab etwas beigetragen, ist der Lauf danach laenger
+      const ergaenzt = typeof Teilnahme !== "undefined" && Teilnahme.laufSichern(this.lauf, text);
+      sessionStorage.setItem(this.SCHLUESSEL, ergaenzt ? alsText() : text);
     } catch { /* Speicher voll oder gesperrt - der Lauf laeuft trotzdem weiter */ }
   },
 
@@ -1556,6 +1559,7 @@ const Kern = {
     const item = typeof getItemById === "function" ? getItemById(id) : null;
     if (!item) return;
     this.notieren("zimmer_waehlen_geoeffnet", { id });
+    if (typeof Studie !== "undefined" && Studie.daten) Studie.hausGeoeffnet?.(id, { ueberChat: true });
     this.sichern();
     location.href = `${this.linkZu(id, item.name).href}#roomPanel`;
   },

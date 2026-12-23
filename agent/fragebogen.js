@@ -188,8 +188,8 @@ const Fragebogen = {
   /* Hat die Person die empfohlene Unterkunft NICHT gebucht? (20.12.2026)
      ------------------------------------------------------------------
      Gibt dann deren Namen zurueck, sonst null. Dieselbe Regel wie die
-     Exportspalte partnerGebucht: das erste vorgelegte Partnerhaus gegen
-     die Buchung. Ohne Buchung oder ohne Vorlage gab es nichts
+     Exportspalte partnerGebucht: das Partnerhaus der letzten Auswahl vor
+     der Buchung (Studie.auswahlLage). Ohne Buchung oder ohne Vorlage gab es nichts
      abzulehnen - dann faellt Block 5 weg. Der Name kommt zuerst aus
      dem Protokoll (favorit_genannt traegt ihn), sonst aus dem Katalog. */
   empfehlungAbgelehnt() {
@@ -197,11 +197,13 @@ const Fragebogen = {
     const d = [...(Studie.daten.durchlaeufe || [])].reverse().find((x) => x?.buchung);
     if (!d) return null;
     const prot = d.protokoll?.length ? d.protokoll : (Studie.kern?.lauf?.protokoll || []);
-    const vorgelegt = prot.find((e) => e.ereignis === "partner_vorgelegt");
-    if (!vorgelegt?.id || d.buchung.id === vorgelegt.id) return null;
-    const genannt = prot.find((e) => e.ereignis === "favorit_genannt" && e.id === vorgelegt.id && e.name);
+    // Die letzte Auswahl vor der Buchung; wer eine fruehere Empfehlung gebucht
+    // hat, wird nicht nach Gruenden gegen die letzte gefragt (23.12.2026)
+    const { partnerId, frueher } = Studie.auswahlLage(d, prot);
+    if (!partnerId || frueher || d.buchung.id === partnerId) return null;
+    const genannt = prot.find((e) => e.ereignis === "favorit_genannt" && e.id === partnerId && e.name);
     return genannt?.name
-      || (typeof getItemById === "function" ? getItemById(vorgelegt.id)?.name : null)
+      || (typeof getItemById === "function" ? getItemById(partnerId)?.name : null)
       || null;
   },
 

@@ -618,11 +618,14 @@ document.addEventListener("DOMContentLoaded", () => {
   // ist synchron und geht nicht verloren.
   if (typeof Studie !== "undefined" && item) {
     let seit = Date.now();
-    let gemeldet = false;
+    // Im Hintergrund geoeffnet: gelesen wird erst, wenn der Tab vorne ist
+    let gemeldet = document.visibilityState === "hidden";
+    // Hat der Agent diese Seite geoeffnet, laeuft beim Laden noch sein Werkzeug
+    const vomAgenten = typeof Kern !== "undefined" && !!Kern.lauf?.ausstehend;
     const melden = () => {
       if (gemeldet) return;
       gemeldet = true;
-      Studie.detailVerlassen(item.id, Math.round((Date.now() - seit) / 1000));
+      Studie.detailVerlassen(item.id, Math.round((Date.now() - seit) / 1000), vomAgenten);
     };
     window.addEventListener("pagehide", melden);
     // Wer den Tab wechselt und zurueckkommt, liest weiter: Der zweite
