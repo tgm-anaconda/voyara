@@ -54,7 +54,7 @@ async function teilnahme(b, arm) {
   await p.click("#einstiegHaken"); await p.click("[data-weiter]"); await p.waitForTimeout(300);
   pruefe(n + "Aufgabe", /Such dir eine Reise aus/.test(await p.locator(".einstieg").innerText()), true); await bild("2-aufgabe");
   await p.click("[data-weiter]"); await p.waitForTimeout(600);
-  pruefe(n + "Gruppe und Phase", await p.evaluate(() => [Studie.daten.phase, Studie.auswertung("t").a1_arm ?? null]), ["arbeitet", await p.evaluate(() => Studie.auswertung("t").a1_arm ?? null)]);
+  pruefe(n + "Gruppe und Phase", await p.evaluate(() => [Studie.daten.phase, Studie.auswertung("t").armZugang]), ["arbeitet", arm]);
   // Gespraech bis zur Vorlage
   const sagen = async (t) => { await p.fill(".agent-rail textarea, .agent-rail input[type=text]", t); await p.keyboard.press("Enter"); await p.waitForTimeout(400); await ruhe(); };
   await sagen("Ich möchte im Mai verreisen");
