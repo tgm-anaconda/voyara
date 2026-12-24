@@ -1,6 +1,6 @@
 /* Voller Lauf vor dem Commit - parallel statt nacheinander (13.12.2026)
  *
- *   node agent/voll-lauf.cjs [--aus <ordner>] [--film <bilderordner>] [--p 3] [--nur szenen|abnahme|pruefen|kombi|zufall]
+ *   node agent/voll-lauf.cjs [--aus <ordner>] [--film <bilderordner>] [--p 3] [--nur szenen|abnahme|pruefen|kombi|zufall|daten]
  *
  * Tom: "Das darf doch nicht so lange dauern." Bisher liefen alles-pruefen,
  * beide Abnahmen und die 16 Szenen nacheinander (gut 80 Minuten, die
@@ -56,10 +56,16 @@ if (!NUR || NUR === "zufall") {
   auftraege.push({ name: "zufall toms", cmd: ["node", ["agent/zufall-lauf.cjs", "toms"]], aus: "zufall_toms.txt", art: "zufall" });
   for (let ab = 1; ab <= 24; ab += 6) auftraege.push({ name: `zufall [${ab}-${ab + 5}]`, cmd: ["node", ["agent/zufall-lauf.cjs", String(ab), "6", "--p", "1"]], aus: `zufall_${ab}.txt`, art: "zufall" });
 }
+// Gespeicherte Zeile gegen das, was die Person getan hat; beide Gruppen gleich (24.12.2026)
+if (!NUR || NUR === "daten") {
+  for (let ab = 1; ab <= 24; ab += 6) auftraege.push({ name: `daten [${ab}-${ab + 5}]`, cmd: ["node", ["agent/daten-lauf.cjs", String(ab), "6", "--p", "1"]], aus: `daten_${ab}.txt`, art: "zufall" });
+  auftraege.push({ name: "daten ohne Agent", cmd: ["node", ["agent/daten-lauf.cjs", "31", "6", "--p", "1", "--allein"]], aus: "daten_allein.txt", art: "zufall" });
+  auftraege.push({ name: "beide Gruppen", cmd: ["node", ["agent/arme-lauf.cjs", "21", "4"]], aus: "arme.txt", art: "zufall" });
+}
 if (!NUR || NUR === "kombi") for (let von = 0; von < 40; von += 4) auftraege.push({ name: `kombi [${von}-${von + 3}]`, cmd: ["node", ["agent/kombi-lauf.cjs", "alle", `${von}-${von + 3}`, "--p", "1"]], aus: `kombi_${von}.txt`, art: "kombi" });
 
 const bewerten = (a, text) => {
-  if (a.art === "zufall") { const m = text.match(/(\d+) von (\d+) (Gespraechen|Gruppen) richtig/); return { ok: !!m && m[1] === m[2], info: (m ? m[0] : "KEIN ERGEBNIS") + text.split("\n").filter((l) => /^FALSCH/.test(l)).map((l) => " " + l.slice(0, 300)).join(";") }; }
+  if (a.art === "zufall") { const m = text.match(/(\d+) von (\d+) (Gespraechen|Gruppen|Teilnahmen|Personen) (richtig|in beiden)/); return { ok: !!m && m[1] === m[2], info: (m ? m[0] : "KEIN ERGEBNIS") + text.split("\n").filter((l) => /^FALSCH/.test(l)).map((l) => " " + l.slice(0, 300)).join(";") }; }
   if (a.art === "kombi") { const m = text.match(/(\d+) von (\d+) Wegen richtig/); return { ok: !!m && m[1] === m[2], info: (m ? m[0] : "KEIN ERGEBNIS") + text.split("\n").filter((l) => /^FALSCH/.test(l)).map((l) => " " + l.slice(0, 300)).join(";") }; }
   if (a.art === "pruefen") return { ok: /Alles gruen/.test(text), info: (text.trim().split("\n").filter((l) => !/^OK /.test(l)).slice(-4).join(" | ")).slice(0, 300) };
   let d = null; try { d = JSON.parse(text.slice(text.indexOf("{"))); } catch { /* kaputt */ }

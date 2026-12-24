@@ -1,0 +1,37 @@
+/* Sind beide Gruppen bis auf das Zusehen gleich? (24.12.2026)
+ *
+ *   node agent/arme-lauf.cjs [ab] [anzahl]
+ *
+ * Dieselbe erfundene Person macht die Studie einmal in der Beobachtung und
+ * einmal im Bericht (daten-lauf.cjs). Danach muessen Auswahl, Empfehlung,
+ * Suchwege, Nachrichten des Agenten und Arbeitszeit gleich sein. Gelost und
+ * deshalb ausgenommen: die Reihenfolge der Haeuser beim Durchgehen und der
+ * Vertrauensfragen; ein Haus, das die Testperson nach Kartenplatz waehlt. */
+const { spawn } = require("child_process"), fs = require("fs"), os = require("os"), path = require("path");
+const AB = +(process.argv[2] || 21), N = +(process.argv[3] || 6), O = fs.mkdtempSync(path.join(os.tmpdir(), "arme-"));
+const lauf = (arm) => new Promise((f) => { const z = path.join(O, arm); fs.mkdirSync(z); let t = "";
+  const k = spawn("node", [path.join(__dirname, "daten-lauf.cjs"), String(AB), String(N), "--p", "2"], { env: { ...process.env, ARM: arm, ZEIGEN: z } });
+  k.stdout.on("data", (b) => { t += b; }); k.on("close", () => f(t)); });
+const FELDER = ["filterKombination", "suchlaeufe", "trefferZuletzt", "trefferMinimum", "engstelleFragen", "anzahlVorschlaege", "setGroesse", "setSpanneProzent", "partnerId", "partnerRang", "vorlageGroesse", "nachrichten", "arbeitsZuege", "agentFehler", "themenGefragt", "beste"];
+const lesen = (arm, n) => { const z = JSON.parse(fs.readFileSync(path.join(O, arm, `zeile-${n}.json`), "utf8"));
+  const roh = JSON.parse([z.json, ...Object.keys(z).filter((k) => /^json_\d+$/.test(k)).sort((a, b) => a.slice(5) - b.slice(5)).map((k) => z[k] || "")].join(""));
+  const r = roh.durchlaeufe[0], satz = r.protokoll.filter((e) => e.ereignis === "shortlist").pop();
+  const bis = r.verlauf.findIndex((x) => /^1 von \d/.test(x.text || ""));
+  return { z, haeuser: [...(satz?.ids || [])].sort().join(), texte: r.verlauf.slice(0, bis < 0 ? undefined : bis).filter((x) => x.rolle === "bot").map((x) => x.text) }; };
+(async () => {
+  const t = await Promise.all(["schublade", "fenster"].map(lauf)); let gut = 0;
+  for (let n = AB; n < AB + N; n++) {
+    const f = [];
+    try {
+      const a = lesen("schublade", n), b = lesen("fenster", n);
+      for (const k of FELDER) if (JSON.stringify(a.z["a1_" + k]) !== JSON.stringify(b.z["a1_" + k])) f.push(`${k}: Beobachtung ${a.z["a1_" + k]}, Bericht ${b.z["a1_" + k]}`);
+      if (a.haeuser !== b.haeuser) f.push(`Haeuser: ${a.haeuser} / ${b.haeuser}`);
+      if (Math.abs(a.z.a1_arbeitsSekunden - b.z.a1_arbeitsSekunden) > 20) f.push(`Arbeitszeit: ${a.z.a1_arbeitsSekunden} s / ${b.z.a1_arbeitsSekunden} s`);
+      const i = a.texte.findIndex((x, j) => x !== b.texte[j]); if (i >= 0 || a.texte.length !== b.texte.length) f.push(`Text ${i}: "${a.texte[i]}" / "${b.texte[i]}"`);
+    } catch (e) { f.push("nicht vergleichbar: " + e.message.slice(0, 120)); }
+    if (!f.length) gut++;
+    console.log(`${f.length ? "FALSCH" : "ok    "} Nr. ${n}${f.map((x) => "\n         " + x).join("")}`);
+  }
+  for (const x of t) for (const l of x.split("\n")) if (/^FALSCH|^ {9}/.test(l)) console.log("  daten-lauf: " + l);
+  console.log(`${gut} von ${N} Personen in beiden Gruppen gleich`); fs.rmSync(O, { recursive: true }); process.exit(gut === N ? 0 : 1);
+})();

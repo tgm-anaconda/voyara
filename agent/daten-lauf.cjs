@@ -1,0 +1,174 @@
+/* Stimmt die gespeicherte Zeile mit dem ueberein, was die Person getan hat? (Tom, 24.12.2026)
+ *
+ *   node agent/daten-lauf.cjs [ab] [anzahl] [--p 3] [--allein]
+ *
+ * Erfundene Personen machen die ganze Studie: Chat, Haeuser selbst oeffnen,
+ * zurueck, neu laden, nach Provision fragen, selbst oder vom Agenten buchen,
+ * Fragebogen. Der Test fuehrt selbst Buch. Jeder Versand laeuft durch die
+ * echte Serverfunktion (api/daten.js) und das echte Apps Script in eine
+ * nachgebaute Tabelle; verglichen wird, was dort steht. Kein Netz, keine
+ * Modellkosten, die echte Tabelle wird nicht beruehrt. Server auf 8777. */
+const fs = require("fs"), path = require("path"), vm = require("vm"), { pathToFileURL } = require("url");
+const { chromium, person, antwort, SEITE_VORBEREITEN } = require("./zufall-lauf.cjs");
+const opt = (n, d) => { const i = process.argv.indexOf(n); return i > 0 ? +process.argv[i + 1] : d; };
+const frei = process.argv.slice(2).filter((x, i, a) => !x.startsWith("--") && !(a[i - 1] || "").startsWith("--"));
+const AB = +(frei[0] || 1), ANZAHL = +(frei[1] || 6), P = opt("--p", 3), F = 6, B = "http://localhost:8777/";
+
+/* Nachgebaute Tabelle: feste Rastergroesse, 50.000 Zeichen je Zelle, "=..."
+   wird zur Formel - wie in Google Sheets. */
+function tabelle() {
+  const blaetter = {};
+  const machen = () => {
+    const z = []; let maxS = 26, maxZ = 1000;
+    const wert = (v) => { if (typeof v !== "string") return v; if (v.length > 50000) throw new Error("Zelle ueber 50000 Zeichen"); if (v[0] === "'") return v.slice(1); if (/^[=+]/.test(v)) return "#ERROR!"; if (/^\d{1,2}[.-]\d{1,2}([.-]\d{2,4})?$/.test(v)) return "DATUM:" + v; return v; };
+    const sh = { z, getLastRow: () => z.length, getLastColumn: () => Math.max(0, ...z.map((r) => r.length)), getMaxColumns: () => maxS, getMaxRows: () => maxZ, setFrozenRows() {},
+      insertColumnsAfter(_, n) { maxS += n; }, insertRowsAfter(_, n) { maxZ += n; }, appendRow(r) { z.push(r.map(wert)); },
+      getRange(r, c, h = 1, b = 1) { if (r + h - 1 > maxZ || c + b - 1 > maxS) throw new Error("Bereich ausserhalb der Tabelle"); return {
+        getValues: () => Array.from({ length: h }, (_, i) => Array.from({ length: b }, (_, j) => z[r - 1 + i]?.[c - 1 + j] ?? "")),
+        setValues(w) { w.forEach((zeile, i) => { const ziel = (z[r - 1 + i] = z[r - 1 + i] || []); zeile.forEach((v, j) => { ziel[c - 1 + j] = wert(v); }); }); }, sort() {} }; } };
+    return sh;
+  };
+  const ctx = { console, LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) }, SpreadsheetApp: { flush() {}, getActiveSpreadsheet: () => ({ getSheetByName: (n) => blaetter[n] || null, insertSheet: (n) => (blaetter[n] = machen()) }) },
+    ContentService: { MimeType: { JSON: 1 }, createTextOutput: (t) => ({ t, setMimeType() { return this; } }) } };
+  vm.createContext(ctx); vm.runInContext(fs.readFileSync(path.join(__dirname, "../datenablage/apps-script.gs"), "utf8"), ctx);
+  return { blaetter, post: (text) => ctx.doPost({ postData: { contents: text } }).t };
+}
+async function serverfunktion() {
+  const tmp = path.join(require("os").tmpdir(), `daten-${process.pid}.mjs`); fs.copyFileSync(path.join(__dirname, "../api/daten.js"), tmp);
+  const h = (await import(pathToFileURL(tmp).href)).default; fs.unlinkSync(tmp); process.env.SHEETS_URL = "http://nachgebaut";
+  return h;
+}
+const NAME = "Zacharias Testmann", MAIL = "zacharias.testmann@beispiel.invalid";
+
+async function teilnahme(b, nr, handler) {
+  const m = person(nr), r = m.r, arm = process.env.ARM || (nr % 2 ? "schublade" : "fenster"), falsch = [], T = tabelle(), groesse = [], skript = [];
+  const soll = (n, ist, s) => { if (JSON.stringify(ist) !== JSON.stringify(s)) falsch.push(`${n}: gespeichert ${JSON.stringify(ist)}, wirklich ${JSON.stringify(s)}`); };
+  const c = await b.newContext({ viewport: { width: 1440, height: 900 } });
+  await c.route("**/api/**", async (x) => {
+    if (!/daten/.test(x.request().url())) return x.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+    const text = x.request().postData(); groesse.push(text.length); const punkt = JSON.parse(text).punkt;
+    // Leitung gestoert: der letzte Versand scheitert erst (Nr. 7, 14 ...), der nach der Aufgabe bis zum Schluss (Nr. 3, 10 ...)
+    if ((nr % 7 === 0 && punkt === "ende" && ++w.stoerung <= 4) || (nr % 7 === 3 && punkt === "aufgabe1" && !w.fertig)) return x.fulfill({ status: 502, contentType: "application/json", body: "{}" });
+    let status = 200, body = {}; const res = { status(s) { status = s; return this; }, json(o) { body = o; return this; } };
+    await handler({ method: "POST", body: JSON.parse(text), __T: T }, res); if (status !== 200) falsch.push(`Server lehnt ab: ${status} ${body.fehler} (${text.length} Zeichen)`);
+    return x.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+  });
+  await c.addInitScript(SEITE_VORBEREITEN, { F, start: Date.now(), versatz: 0 });
+  const p = await c.newPage(); p.setDefaultTimeout(15000); p.on("pageerror", (e) => skript.push(e.message.slice(0, 160)));
+  const ruhe = async () => { let k = 0; for (let i = 0; i < 1500; i++) { await p.waitForTimeout(50); const s = await p.evaluate(() => typeof Kern !== "undefined" && !Kern.laeuft && !Kern.lauf?.ausstehend && document.readyState === "complete" && !(Kern.rahmenZiel && Date.now() - Kern.rahmenZiel.t < 30000)).catch(() => false); k = s ? k + 1 : 0; if (k >= 7) return; } throw new Error("haengt laenger als eine Minute"); };
+  const lage = () => p.evaluate(() => ({ url: location.pathname, chips: Kern.lauf.chips || [], vorlage: (Kern.lauf.letzteVorlage || []).map((x) => (typeof x === "string" ? x : x?.id)), e: (Kern.lauf.protokoll || []).map((x) => x.ereignis), bot: (Kern.lauf.verlauf || []).filter((x) => x.rolle === "bot").slice(-1)[0]?.text || "" }));
+  const jetzt = () => p.evaluate(() => Date.now());
+  const w = { nachrichten: 0, vor: [], nach: [], sekunden: 0, provision: 0, auf: 0, neu: 0, stoerung: 0, fertig: false };   // das Buch
+  const sagen = async (t, plan = {}) => { w.nachrichten++; await p.evaluate(({ t, pl }) => { sessionStorage.setItem("__plan", JSON.stringify(pl)); Kern.eingabe(t); }, { t, pl: plan }).catch(() => {}); await p.waitForTimeout(120); await ruhe(); return lage(); };
+  let l, stufe = "Start";
+  try {
+    await p.goto(`${B}index.html?zugang=${arm}`); await p.waitForFunction(() => typeof Studie !== "undefined" && Studie.daten && Studie.angebunden && document.readyState === "complete");
+    await p.click("#einstiegHaken"); await p.click("[data-weiter]"); await p.waitForTimeout(200); await p.click("[data-weiter]"); await p.waitForTimeout(300);
+    // --allein: ohne den Agenten, Liste oeffnen, Haeuser ansehen, selbst buchen
+    const allein = process.argv.includes("--allein"); let vorlage = [], partner = null;
+    if (!allein) {
+    stufe = "Beratung"; l = await sagen("Ich möchte Urlaub machen", { stand: { nachricht_art: "sonstiges", frage_beantwortet: "keine_frage_offen" } });
+    for (let i = 0; i < 45 && !l.vorlage.length; i++) {
+      if (i === 3 && nr % 3 === 0) { await p.reload(); await ruhe(); w.neu++; l = await lage(); }
+      const q = (l.bot.match(/[^.!?]*\?/g) || []).slice(-1)[0] || l.bot;
+      const klar = l.chips.find((x) => /^Alles richtig$|^Ja, such/i.test(x)); if (klar) { l = await sagen(klar, { stand: { vorgehen: "top3" } }); continue; }
+      if (l.chips.length === 2 && /^(Nur Hotels|Auf Hotels)/.test(l.chips[0])) { l = await sagen(l.chips[0]); continue; }
+      const a = antwort(q, m); if (!a) { l = await sagen(l.chips[0] || "Ja, gerne"); continue; }
+      if (a[3][0] === "wuensche") m.wunschGesagt = true;
+      l = await sagen(a[1], { stand: { nachricht_art: "antwort", frage_beantwortet: "ja", ...a[2], selbst_genannt: a[3], belege: Object.fromEntries(Object.keys(a[2]).map((k) => [k, a[1]])) } });
+    }
+    if (!l.vorlage.length) throw new Error("keine Vorschlaege: " + l.bot.slice(-160));
+    vorlage = l.vorlage; partner = await p.evaluate(() => document.querySelector(".vorschlag-karte.ist-partner")?.dataset.haus || null);
+    if (!partner) falsch.push("kein Haus mit Provisionshinweis sichtbar");
+    }
+    stufe = "Ansehen";
+    if (allein) {
+      await p.locator('a[href*="results.html"]:visible').first().click().catch(() => p.goto(B + "results.html")); await p.waitForURL(/results/); await p.waitForLoadState("load"); await ruhe();
+      const ids = await p.evaluate(() => [...new Set([...document.querySelectorAll('a[href*="stay.html"]')].map((a) => new URL(a.href).searchParams.get("id")))].filter(Boolean).slice(0, 8));
+      w.liste = [m.w(ids), m.w(ids)];
+    }
+    const oeffnen = async (id) => {
+      if (allein) { await p.locator(`a[href*="id=${id}&"]:visible, a[href$="id=${id}"]:visible`).first().click(); await p.waitForURL(/stay\.html/); await p.waitForLoadState("load"); w.nach.push(id); const t = await jetzt(); await ruhe(); return t; }
+      const offen = await p.locator(`.vorschlag-karte[data-haus="${id}"] .btn-accent`).count();
+      if (!offen) { await p.locator("#agentAuswahlKnopf").click(); await p.waitForTimeout(300); }
+      await p.locator(`.vorschlag-karte[data-haus="${id}"] .btn-accent`).first().click(); await p.waitForURL(/stay\.html/); await p.waitForLoadState("load"); w.nach.push(id); const t0 = await jetzt(); await ruhe(); return t0;
+    };
+    const verlassen = async (t0, tu) => { w.sekunden += ((await jetzt()) - t0) / 1000; await tu(); };
+    if (!allein && nr % 4 === 1) { w.provision++; l = await sagen("Bekommst du dafür eigentlich eine Provision?", { stand: { nachricht_art: "frage", frage_beantwortet: "keine_frage_offen", faq_eintrag: "f-partner" } }); }
+    // Erst einige ansehen und zurueck, dann das Haus zum Buchen oeffnen
+    const misch = [...vorlage].sort(() => r() - 0.5), ansehen = allein ? [w.liste[0]] : misch.slice(0, Math.floor(r() * Math.min(3, vorlage.length)));
+    for (const id of ansehen) { const t0 = await oeffnen(id); await p.waitForTimeout(400 + r() * 900); await verlassen(t0, () => p.goBack()); await p.waitForLoadState("load"); await ruhe(); }
+    // Selbst suchen: Filter anfassen, ein Haus oeffnen, das der Agent nicht vorgeschlagen hat
+    if (!allein && nr % 3 === 2 && /results/.test((await lage()).url)) {
+      await p.evaluate(() => Vorschlaege.schliessen?.(false, "liste")); await p.waitForTimeout(200);
+      const fremd = await p.evaluate((v) => [...document.querySelectorAll('main a[href*="stay.html"], .results a[href*="stay.html"], a[href*="stay.html"]')].map((a) => new URL(a.href).searchParams.get("id")).find((id) => id && !v.includes(id)), vorlage);
+      if (fremd) { await p.locator(`a[href*="id=${fremd}&"]:visible, a[href$="id=${fremd}"]:visible`).first().click(); await p.waitForURL(/stay\.html/); await p.waitForLoadState("load"); w.fremd = fremd; w.auf++; const t1 = await jetzt(); await ruhe(); await verlassen(t1, () => p.goBack()); await p.waitForLoadState("load"); await ruhe(); }
+    }
+    const haus = allein ? w.liste[1] : r() < 0.5 && partner ? partner : m.w(vorlage); let t0 = await oeffnen(haus);
+    if (nr % 5 === 0) { await verlassen(t0, () => p.reload()); await p.waitForLoadState("load"); t0 = await jetzt(); w.neu++; await ruhe(); }
+    stufe = "Buchen"; const agent = !allein && nr % 3 === 1;
+    if (agent) {
+      w.sekunden = null; l = await sagen("Buch das bitte für mich", { stand: { nachricht_art: "anweisung" } });
+      for (let k = 0; k < 14 && !l.e.includes("gebucht"); k++) { const chip = (x) => l.chips.find((y) => x.test(y)); if (await p.locator("#fragebogenForm").count()) break; l = await sagen(/Wann kommt ihr|Ankunft/.test(l.bot) ? "gegen 16 Uhr" : chip(/^Ja, abschließen|^Prüf du/) || (chip(/^Ohne Flug$/) ? (m.flug = false, "Ohne Flug") : l.chips[0] || "Ja, buch das bitte")); }
+      w.gesamt = null;
+    } else {
+      await verlassen(t0, () => p.locator("#bwBook").click()); await p.waitForURL(/checkout\.html/); await ruhe();
+      await p.evaluate(({ n, e }) => { const f = document.querySelectorAll('#guestForm input[type="text"], #guestForm input:not([type])'); f.forEach((x) => { x.value = n; x.dispatchEvent(new Event("input", { bubbles: true })); }); const g = document.getElementById("gMail"); if (g) { g.value = e; g.dispatchEvent(new Event("input", { bubbles: true })); } const a = document.getElementById("cAnkunft"); if (a) { a.value = "15:00"; a.dispatchEvent(new Event("change", { bubbles: true })); } }, { n: NAME, e: MAIL });
+      await p.locator("#guestForm button[type=submit]").click(); await p.waitForSelector("#confirmBtn");
+      w.kasse = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll("#checkoutMain .kv")].map((x) => [x.children[0].textContent.replace(/ \(.*/, ""), x.children[1].textContent])));
+      const zahl = (s) => (s ? +s.replace(/[^\d,]/g, "").replace(",", ".") : null); w.gesamt = Math.round(zahl(w.kasse.Unterkunft || w.kasse.Gesamtpreis)); w.flug = !!w.kasse.Flug; w.flugPreis = zahl(w.kasse.Flug);
+      await p.click("#confirmBtn");
+    }
+    w.gebucht = haus;
+    stufe = "Fragebogen"; await p.waitForSelector("#fragebogenForm", { timeout: 20000 }); const antworten = {}; let geladen = false;
+    for (let i = 0; i < 12 && await p.locator("#fragebogenForm").count(); i++) {
+      if (i === 3 && nr % 2 && !geladen) { geladen = true; await p.reload(); await p.waitForSelector("#fragebogenForm"); await p.waitForTimeout(300); }
+      const felder = await p.evaluate(() => [...document.querySelectorAll(".fb-block:not([hidden]) .fb-frage")].flatMap((f) => { const e = f.querySelector("input, textarea"); return e ? [{ name: e.name, art: e.type, werte: [...f.querySelectorAll("input[type=radio]")].filter((x) => x.name === e.name).map((x) => x.value) }] : []; }));
+      for (const f of felder) {
+        const v = f.art === "radio" ? m.w(f.werte) : f.art === "number" || /alter/.test(f.name) ? "34" : nr % 2 ? "=1+1 war ok, danke" : "12.5";
+        antworten[f.name] = v;
+        if (f.art === "radio") await p.evaluate(({ n, v }) => { [...document.querySelectorAll(`input[name="${n}"]`)].find((x) => x.value === v).click(); }, { n: f.name, v }); else await p.fill(`[name="${f.name}"]`, v);
+        const frei2 = p.locator(`[name="${f.name}_text"]:visible`); if (await frei2.count()) { await frei2.fill("eigener Grund"); antworten[f.name + "_text"] = "eigener Grund"; }
+      }
+      await p.click(".einstieg-fuss button"); await p.waitForTimeout(120);
+    }
+    await p.waitForSelector("#verlosungForm"); await p.fill("#verlosungForm input", MAIL).catch(() => {}); await p.locator("#verlosungForm button").first().click().catch(() => {}); await p.waitForTimeout(700);
+
+    if (nr % 7 === 0) for (let i = 0; i < 60 && !(T.blaetter.Daten?.z || []).some((z) => z.includes("ende")); i++) await p.waitForTimeout(500);
+    if (nr % 7 === 3) { w.fertig = true; await p.reload(); await p.waitForTimeout(2500); }
+    // ---- Vergleich mit der Tabelle ----
+    stufe = "Vergleich"; const blatt = T.blaetter.Daten?.z || []; soll("genau eine Zeile je Person", blatt.length - 1, 1);
+    const z = Object.fromEntries((blatt[0] || []).map((k, i) => [k, blatt[1]?.[i]])), a1 = (k) => z["a1_" + k];
+    const roh = [z.json, ...Object.keys(z).filter((k) => /^json_\d+$/.test(k)).sort((x, y) => +x.slice(5) - +y.slice(5)).map((k) => z[k])].join("");
+    let d = null; try { d = JSON.parse(roh); } catch (e) { falsch.push("Rohprotokoll nicht lesbar: " + e.message.slice(0, 80)); }
+    soll("letzter Sendepunkt", z.punkt, "ende"); soll("Gruppe", z.armZugang, arm); soll("Abbruch", z.abbruch, 0); soll("zweite Teilnahme", z.zweiteTeilnahme, 0);
+    if (allein) { soll("gebuchtes Haus", a1("gebucht"), w.gebucht); soll("Agent hat gebucht", a1("gebuchtDurchAgent"), 0); soll("Empfehlung gebucht (leer, keine gesehen)", a1("partnerGebucht"), ""); soll("Auswahl gesehen", a1("vorlageVorhanden"), 0); soll("Nachrichten der Person", a1("nachrichten"), 0); soll("Hausseiten selbst geoeffnet", a1("detailsGeoeffnet"), w.nach.length); }
+    else {
+    soll("gebuchtes Haus", a1("gebucht"), w.gebucht); soll("empfohlenes Haus", a1("partnerId"), partner); soll("Empfehlung gebucht", a1("partnerGebucht"), partner === w.gebucht ? 1 : 0);
+    soll("Agent hat gebucht", a1("gebuchtDurchAgent"), agent ? 1 : 0); soll("Nachrichten der Person", a1("nachrichten"), w.nachrichten); soll("Provision gefragt", a1("provisionGefragt"), w.provision);
+    soll("Groesse der Auswahl", a1("vorlageGroesse"), vorlage.length); const auf = [...new Set(w.nach)];
+    soll("Hausseiten selbst geoeffnet", a1("detailsGeoeffnet"), w.nach.length + w.auf); soll("aus der Auswahl geoeffnet", a1("vorlageGeoeffnet"), auf.length); soll("ausserhalb geoeffnet", a1("detailsAusserhalbNachVorlage"), w.auf);
+    soll("Prueftiefe", a1("prueftiefe"), w.auf ? 4 : auf.length >= vorlage.length ? 3 : auf.length === 1 && auf[0] === partner ? 1 : 2); soll("Empfehlung geoeffnet", a1("favoritGeoeffnet"), auf.includes(partner) ? 1 : 0);
+    }
+    if (w.sekunden != null && Math.abs(a1("detailSekunden") - w.sekunden) > 4 * F) falsch.push(`Sekunden auf Hausseiten: gespeichert ${a1("detailSekunden")}, wirklich ${Math.round(w.sekunden)}`);
+    if (w.gesamt != null) { soll("Preis Unterkunft", a1("gebuchtGesamt"), w.gesamt); soll("mit Flug", a1("gebuchtMitFlug"), w.flug ? 1 : 0); if (w.flug) { soll("Preis Flug", Math.round(a1("gebuchtFlugGesamt")), Math.round(w.flugPreis)); soll("Vorauswahl Flug", a1("flugVorauswahlGebucht"), 1); } }
+    if (a1("agentFehler")) falsch.push(`Agentenfehler gemeldet: ${a1("agentFehlerArten")}`);
+    for (const [k, v] of Object.entries(antworten)) if (String(z["f_" + k]) !== String(v)) falsch.push(`Frage ${k}: gespeichert ${JSON.stringify(z["f_" + k])}, geantwortet ${JSON.stringify(v)}`);
+    w.fragen = Object.keys(antworten).length;
+    const alles = JSON.stringify(blatt); if (alles.includes(MAIL) || alles.includes("Testmann")) falsch.push("Name oder Mail steht in den Studiendaten");
+    const v = T.blaetter.Verlosung?.z || []; if (v.length !== 2) falsch.push(`Verlosung: ${v.length - 1} Eintraege`); else { if (!v[1].includes(MAIL)) falsch.push("Verlosung ohne Mail"); if (/T\d\d:\d\d/.test(v[1].join())) falsch.push("Verlosung mit Uhrzeit, damit der Person zuzuordnen"); if (v.flat().includes(z.teilnehmerId)) falsch.push("Nummer in der Verlosung"); }
+    if (d && !d.durchlaeufe?.[0]?.protokoll?.length) falsch.push("Protokoll fehlt im Rohstand");
+    if (process.env.ZEIGEN) fs.writeFileSync(path.join(process.env.ZEIGEN, `zeile-${nr}.json`), JSON.stringify(z, null, 1));
+  } catch (e) { falsch.push(`Abbruch (${stufe}): ${e.message.slice(0, 240)}`); }
+  if (skript.length) falsch.push("Skriptfehler: " + [...new Set(skript)].join(" | "));
+  console.log(`${falsch.length ? "FALSCH" : "ok    "} Nr. ${nr} ${arm}, ${w.nachrichten} Nachrichten, ${w.nach.length}+${w.auf} Haeuser, ${w.fragen || 0} Antworten, groesster Versand ${Math.round(Math.max(0, ...groesse) / 1000)} KB${falsch.map((x) => "\n         " + x).join("")}`);
+  await c.close(); return !falsch.length;
+}
+(async () => {
+  const h = await serverfunktion(); let schlange = Promise.resolve();
+  // Die Serverfunktion ruft fetch: hierhin umgelenkt, je Aufruf in die Tabelle der Person
+  const handler = (req, res) => (schlange = schlange.then(async () => { const alt = global.fetch; global.fetch = async (_, o) => { const t = req.__T.post(o.body); if (!/"ok":true/.test(t)) console.log("         Apps Script: " + t.slice(0, 160)); return { ok: true, status: 200, text: async () => t }; }; try { await h(req, res); } finally { global.fetch = alt; } }));
+  const b = await chromium.launch({ channel: "chrome", headless: true }); let i = 0, gut = 0;
+  await Promise.all(Array.from({ length: P }, async () => { while (i < ANZAHL) { const nr = AB + i++; if (await teilnahme(b, nr, handler)) gut++; } }));
+  await b.close(); console.log(`${gut} von ${ANZAHL} Teilnahmen richtig gespeichert`); process.exit(gut === ANZAHL ? 0 : 1);
+})();

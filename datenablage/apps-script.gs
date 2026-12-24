@@ -34,6 +34,15 @@
    geschrieben statt uebereinander. Das ist die Vorkehrung, die bei
    VERDEA fehlte. Ohne Sperre kann appendRow bei gleichzeitigen
    Aufrufen Zeilen verlieren oder vermischen.
+
+   Haertung (24.12.2026)
+   -------------------------------------------------------------------
+   - Reichen Spalten oder Zeilen nicht, wird das Blatt vergroessert.
+   - Texte werden als Text abgelegt: "=1+1" wird keine Formel, "12.5"
+     kein Datum.
+   - Kommt ein aelterer Stand nach einem neueren an, bleibt der neuere.
+   - Die Verlosung bekommt nur den Tag und wird nach Mail sortiert:
+     Uhrzeit oder Reihenfolge haetten Mail und Studienzeile verbunden.
    ================================================================== */
 
 function doPost(e) {
@@ -76,9 +85,21 @@ function blatt(name, kopf) {
 }
 
 function verlosungEintragen(daten) {
-  var sh = blatt("Verlosung", ["zeit", "mail"]);
-  sh.appendRow([daten.zeit || new Date().toISOString(), daten.mail]);
+  var sh = blatt("Verlosung", ["tag", "mail"]);
+  sh.appendRow([alsText(new Date().toISOString().slice(0, 10)), alsText(daten.mail)]);
+  if (sh.getLastRow() > 2) sh.getRange(2, 1, sh.getLastRow() - 1, 2).sort(2);
   return { ok: true };
+}
+
+// Mit Hochkomma nimmt Sheets den Text woertlich; es ist nicht Teil des Werts
+function alsText(v) {
+  return typeof v === "string" && v !== "" ? "'" + v : v;
+}
+
+// Das Blatt gross genug machen, bevor darueber hinaus geschrieben wird
+function platzSchaffen(sh, zeilen, spalten) {
+  if (sh.getMaxColumns() < spalten) sh.insertColumnsAfter(sh.getMaxColumns(), spalten - sh.getMaxColumns());
+  if (sh.getMaxRows() < zeilen) sh.insertRowsAfter(sh.getMaxRows(), zeilen - sh.getMaxRows() + 50);
 }
 
 function datenSchreiben(daten) {
@@ -93,6 +114,7 @@ function datenSchreiben(daten) {
   Object.keys(spalten).forEach(function (k) {
     if (kopf.indexOf(k) === -1) { kopf.push(k); neu.push(k); }
   });
+  platzSchaffen(sh, sh.getLastRow() + 1, kopf.length);
   if (neu.length) sh.getRange(1, kopf.length - neu.length + 1, 1, neu.length).setValues([neu]);
 
   // Zeile der Person finden - oder anhaengen
@@ -105,11 +127,17 @@ function datenSchreiben(daten) {
     }
   }
   if (!zeile) zeile = letzte + 1;
+  else {
+    // Eine verspaetete Uebertragung darf den neueren Stand nicht ersetzen
+    var alt = sh.getRange(zeile, kopf.indexOf("aktualisiert") + 1, 1, 1).getValues()[0][0];
+    var tAlt = new Date(alt).getTime(), tNeu = new Date(spalten.aktualisiert).getTime();
+    if (tAlt && tNeu && tAlt > tNeu) return { ok: true, veraltet: true };
+  }
 
   var werte = kopf.map(function (k) {
-    if (k === "teilnehmerId") return daten.teilnehmerId;
+    if (k === "teilnehmerId") return alsText(String(daten.teilnehmerId));
     var v = spalten[k];
-    return v === undefined || v === null ? "" : v;
+    return v === undefined || v === null ? "" : alsText(v);
   });
   sh.getRange(zeile, 1, 1, kopf.length).setValues([werte]);
   return { ok: true, zeile: zeile };

@@ -78,34 +78,37 @@ const TOMS_DANACH = [
   ["und wie ist das wlan bei beiden so?", FR, "Das WLAN wird bei beiden gelobt.", { faq_nachschlagen: {} }], ["wie siehts mit dem spa bereich aus?", FR, "Dazu sagen die Gäste wenig.", { faq_nachschlagen: {} }],
 ];
 
+// Schnellere Uhr und nachgestelltes Modell; laeuft in der Seite (auch von daten-lauf.cjs genutzt)
+const SEITE_VORBEREITEN = ({ F, start, versatz }) => {
+  // Uhr und Wecker im selben Verhaeltnis schneller, ueber alle Seiten hinweg
+  const D = Date, echt = D.now.bind(D), jetzt = () => Math.round(start + versatz + (echt() - start) * F), pn = performance.now.bind(performance), raf = window.requestAnimationFrame.bind(window), st = window.setTimeout.bind(window), si = window.setInterval.bind(window);
+  window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(jetzt()); } static now() { return jetzt(); } };
+  performance.now = () => pn() * F; window.requestAnimationFrame = (f) => raf((t) => f(t * F));
+  window.setTimeout = (f, ms, ...a) => st(f, (ms || 0) / F, ...a); window.setInterval = (f, ms, ...a) => si(f, (ms || 0) / F, ...a);
+  const ruf = (name, args) => ({ text: "", chips: [], tool_calls: [{ id: "c" + Math.random().toString(36).slice(2), type: "function", function: { name, arguments: JSON.stringify(args) } }] });
+  const plan = () => { try { return JSON.parse(sessionStorage.getItem("__plan") || "{}"); } catch { return {}; } };
+  window.__voyaraDrehbuch = {
+    async agent(n, w, s, pflicht) {
+      const i = n.map((x) => x.role).lastIndexOf("user"), rest = n.slice(i + 1), pl = plan(), gerufen = rest.flatMap((x) => (x.tool_calls || []).map((t) => t.function.name));
+      if (typeof pflicht === "string" && pflicht && pflicht !== "stand_merken") return ruf(pflicht, (pl.werkzeuge || {})[pflicht] || {});
+      if (!gerufen.includes("stand_merken")) return ruf("stand_merken", { nachricht_art: "antwort", frage_beantwortet: "ja", ...(pl.stand || {}) });
+      for (const [k, a] of Object.entries(pl.werkzeuge || {})) if (!gerufen.includes(k)) return ruf(k, a);
+      const letztes = [...rest].reverse().find((x) => x.role === "tool"); let e = {}; try { e = JSON.parse(letztes?.content || "{}"); } catch { e = {}; }
+      if ((e.fehlt || []).length) return { text: "Wann kommt ihr ungefähr an?", chips: [], tool_calls: [] };
+      const f = String(e.alsNaechstes || "").match(/So wuerde der Chat sie stellen: "(.*?)" Du darfst/);
+      if (!f && /Ruf suchen/.test(e.alsNaechstes || "") && !gerufen.includes("suchen") && !/stay|checkout/.test(location.pathname)) return ruf("suchen", {});
+      return { text: f ? f[1] : pl.text || "Alles klar.", chips: [], tool_calls: [] };
+    },
+    async nachlesen(k) { const pl = plan(); if (k?.thema === "auswahl") return pl.haeuser ? { wahl: (k.optionen || []).length } : k.gegenprobe ? { wahl: k.gegenprobe } : null; return null; },
+    async text() { return { text: "", chips: [] }; },
+  };
+};
+
 async function gespraech(b, nr, toms) {
   const m = toms ? { ...person(1), art: "beides", ziel: "offen", monat: 3, naechte: 10, erwachsene: 5, kinder: 1, alter: [17], flug: true, ab: "Hamburg", verpflegung: "ai", preis: 360, geduld: 0, schwach: 0 } : person(nr), r = m.r, arm = nr % 2 ? "schublade" : "fenster", verstoss = [], fehler = [], weg = [], ungenau = new Set();
   const c = await b.newContext({ viewport: { width: 1440, height: 900 } });
   await c.route("**/api/**", (x) => x.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
-  await c.addInitScript(({ F, start, versatz }) => {
-    // Uhr und Wecker im selben Verhaeltnis schneller, ueber alle Seiten hinweg
-    const D = Date, echt = D.now.bind(D), jetzt = () => Math.round(start + versatz + (echt() - start) * F), pn = performance.now.bind(performance), raf = window.requestAnimationFrame.bind(window), st = window.setTimeout.bind(window), si = window.setInterval.bind(window);
-    window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(jetzt()); } static now() { return jetzt(); } };
-    performance.now = () => pn() * F; window.requestAnimationFrame = (f) => raf((t) => f(t * F));
-    window.setTimeout = (f, ms, ...a) => st(f, (ms || 0) / F, ...a); window.setInterval = (f, ms, ...a) => si(f, (ms || 0) / F, ...a);
-    const ruf = (name, args) => ({ text: "", chips: [], tool_calls: [{ id: "c" + Math.random().toString(36).slice(2), type: "function", function: { name, arguments: JSON.stringify(args) } }] });
-    const plan = () => { try { return JSON.parse(sessionStorage.getItem("__plan") || "{}"); } catch { return {}; } };
-    window.__voyaraDrehbuch = {
-      async agent(n, w, s, pflicht) {
-        const i = n.map((x) => x.role).lastIndexOf("user"), rest = n.slice(i + 1), pl = plan(), gerufen = rest.flatMap((x) => (x.tool_calls || []).map((t) => t.function.name));
-        if (typeof pflicht === "string" && pflicht && pflicht !== "stand_merken") return ruf(pflicht, (pl.werkzeuge || {})[pflicht] || {});
-        if (!gerufen.includes("stand_merken")) return ruf("stand_merken", { nachricht_art: "antwort", frage_beantwortet: "ja", ...(pl.stand || {}) });
-        for (const [k, a] of Object.entries(pl.werkzeuge || {})) if (!gerufen.includes(k)) return ruf(k, a);
-        const letztes = [...rest].reverse().find((x) => x.role === "tool"); let e = {}; try { e = JSON.parse(letztes?.content || "{}"); } catch { e = {}; }
-        if ((e.fehlt || []).length) return { text: "Wann kommt ihr ungefähr an?", chips: [], tool_calls: [] };
-        const f = String(e.alsNaechstes || "").match(/So wuerde der Chat sie stellen: "(.*?)" Du darfst/);
-        if (!f && /Ruf suchen/.test(e.alsNaechstes || "") && !gerufen.includes("suchen") && !/stay|checkout/.test(location.pathname)) return ruf("suchen", {});
-        return { text: f ? f[1] : pl.text || "Alles klar.", chips: [], tool_calls: [] };
-      },
-      async nachlesen(k) { const pl = plan(); if (k?.thema === "auswahl") return pl.haeuser ? { wahl: (k.optionen || []).length } : k.gegenprobe ? { wahl: k.gegenprobe } : null; return null; },
-      async text() { return { text: "", chips: [] }; },
-    };
-  }, { F: TEMPO, start: Date.now(), versatz: VERSATZ });
+  await c.addInitScript(SEITE_VORBEREITEN, { F: TEMPO, start: Date.now(), versatz: VERSATZ });
   const p = await c.newPage(); p.setDefaultTimeout(15000); p.on("pageerror", (e) => fehler.push(e.message.slice(0, 200)));
   p.on("console", (x) => { if (x.text().startsWith("GRUNDSATZ ")) verstoss.push(x.text().slice(0, 260)); });
   const start = () => p.evaluate(() => { document.querySelector(".einstieg")?.remove(); document.body.classList.remove("startschirm-offen"); }).catch(() => {});
@@ -198,7 +201,8 @@ async function gespraech(b, nr, toms) {
   if ((v.length || process.env.ZEIGEN) && l) console.log(l.chat.slice(-(process.env.LANG_CHAT || 14)).map((x) => "     " + x.slice(0, 240)).join("\n") + "\n     " + l.e.slice(-(process.env.EREIGNISSE || 14)).join(","));
   await c.close(); return !v.length;
 }
-(async () => {
+module.exports = { chromium, person, antwort, wuerfel, SEITE_VORBEREITEN };
+if (require.main === module) (async () => {
   if (frei[0] === "toms") {
     const b = await chromium.launch({ channel: "chrome", headless: true });
     const e = await Promise.all([1, 2].map((n) => gespraech(b, n, true)));

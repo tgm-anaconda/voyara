@@ -269,7 +269,11 @@ const Studie = {
 
   notieren(ereignis, extra = {}) {
     if (!this.daten) return;
-    this.daten.ereignisse.push({ t: Date.now(), ereignis, aufgabe: this.aufgabe()?.id || null, ...extra });
+    /* Bis Monat und Gruppe im Chat feststehen, gibt es noch keinen Massstab.
+       Die Kennung steht trotzdem fest; ohne sie fiel alles davor aus den
+       Spalten, bei Suche ohne Agent sogar jedes geoeffnete Haus (24.12.2026). */
+    const aufgabe = this.aufgabe()?.id || (this.laeuft() ? this.daten.reihenfolge?.[this.daten.aktuelle] : null) || null;
+    this.daten.ereignisse.push({ t: Date.now(), ereignis, aufgabe, ...extra });
     this.sichern();
   },
 
@@ -1468,13 +1472,18 @@ const Studie = {
     const ok = await this.post(koerper);
     this.daten.gesendet[punkt] = { ok, versuche: this.daten.gesendet[punkt].versuche + 1, zuletzt: Date.now() };
     this.sichern();
+    /* Nach dem Fragebogen oder Abbruch kommt kein Seitenaufruf mehr, der es
+       nachholt: solange das Fenster offen ist, alle 10 s neu (24.12.2026). */
+    if (!ok && !this.ablageFehlt && ["ende", "abbruch"].includes(punkt)) setTimeout(() => this.ausstehendesSenden(), 10000);
   },
 
   async ausstehendesSenden() {
     if (!this.daten) return;
-    for (const [punkt, stand] of Object.entries(this.daten.gesendet)) {
-      if (!stand.ok && stand.versuche < 6) await this.senden(punkt);
-    }
+    /* Nur den juengsten Punkt: Jeder Versand enthaelt den ganzen Stand. Ein
+       nachgeholter aelterer haette die fertige Zeile wieder "aufgabe1"
+       genannt (24.12.2026). */
+    const [punkt, stand] = Object.entries(this.daten.gesendet).pop() || [];
+    if (stand && !stand.ok && stand.versuche < 12) await this.senden(punkt);
   },
 
   async verlosungEintragen(mail) {

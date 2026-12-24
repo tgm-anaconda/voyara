@@ -44,7 +44,8 @@ export default async function handler(req, res) {
   if (koerper.art === "verlosung") {
     const mail = String(koerper.mail || "").trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)) return res.status(400).json({ ok: false, fehler: "Keine gueltige Adresse." });
-    nutzlast = { art: "verlosung", mail, zeit: new Date().toISOString() };
+    // Nur der Tag: Mit der Uhrzeit liesse sich die Mail der Studienzeile zuordnen (24.12.2026)
+    nutzlast = { art: "verlosung", mail, zeit: new Date().toISOString().slice(0, 10) };
   } else {
     const json = koerper.json && typeof koerper.json === "object" ? { ...koerper.json } : {};
     if (json.konto) json.konto = { vorhanden: true };
