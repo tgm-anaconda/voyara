@@ -1,7 +1,7 @@
 // Ergebnisseite fuer alle vier Bestaende. Filterleiste und Sortierung
 // wechseln je nach Typ (Hotel, Ferienwohnung, Mietwagen, Flug).
 
-const FILTER_AMENITIES = ["pool", "whirlpool", "sauna", "beachfront", "spa", "garten", "familyFriendly", "kidsClub", "parking", "restaurant", "petsAllowed", "adultsOnly", "gym", "bikeRental", "seaView"];
+const FILTER_AMENITIES = ["pool", "whirlpool", "sauna", "beachfront", "spa", "garten", "familyFriendly", "kidsClub", "parking", "restaurant", "petsAllowed", "gym", "bikeRental", "seaView"];
 // "spa" und "terrace" fehlten hier, obwohl 15 bzw. 65 Wohnungen sie fuehren.
 // Wer nach einer Sauna suchte, konnte danach schlicht nicht filtern.
 const APT_AMENITIES = ["kitchen", "washer", "balcony", "terrace", "garten", "pool", "whirlpool", "sauna", "spa", "parking", "aircon", "seaView", "petsAllowed", "familyFriendly", "wifi"];

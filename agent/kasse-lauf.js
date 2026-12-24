@@ -22,6 +22,18 @@ async (page) => {
       ok: (e) => [/results\.html/.test(e.url) || "nicht zurueck: " + e.url, e.besucht.length === 2 || "besucht " + e.besucht, (e.chat.match(/So unterscheiden sie sich/g) || []).length === 1 || "nicht genau ein Vergleich"] },
     vergleich_mit_ansicht: { auf: LISTE, s: [{ tu: `Kern.vorschlaegeNochmal("test")` }, { du: "worin unterscheiden die sich", stand: stand(), ...DET }],
       ok: (e) => [e.ansicht || "Vorschlagsansicht nicht wieder offen", e.besucht.length === 2 || "besucht " + e.besucht] },
+    /* Toms Lauf (24.12.2026): Die Vorschlaege bleiben offen, wenn er sie im Chat vergleicht oder eine
+       Frage zu ihnen beantwortet; Nachfragen zu Bewertungen lesen zwei lobende und einen kritischen Satz. */
+    tabelle_ansicht_bleibt: { auf: LISTE, s: [{ tu: `Kern.vorschlaegeNochmal("test")` }, { du: "vergleiche die beiden mal bitte für mich und gib mir das im chat", stand: stand({ nachricht_art: "anweisung" }), werkzeuge: { haeuser_vergleichen: {} } }],
+      ok: (e) => [e.ansicht || "Vorschlaege zu", e.ereignisse.includes("vergleich_tabelle") || "keine Tabelle", !e.ereignisse.includes("vorschlagsansicht_zu") || "Vorschlaege zwischendurch geschlossen"] },
+    wlan_der_vorschlaege: { auf: LISTE, s: [{ tu: `Kern.vorschlaegeNochmal("test"); window.__voyaraDrehbuch.nachlesen = async (k) => (k?.thema === "auswahl" ? { wahl: (k.optionen || []).length } : null)` }, { du: "und wie ist das wlan bei beiden so?", stand: stand(), werkzeuge: { faq_nachschlagen: {} }, text: "Beim WLAN liegen beide ähnlich." }],
+      pruef: `JSON.stringify(JSON.parse([...Kern.lauf.gespraech].reverse().find((n) => n.role === "tool" && /frageZuDenVorschlaegen/.test(n.content))?.content || "{}").jeHaus || [])`,
+      ok: (e) => { const d = JSON.parse(e.pruef || "[]"); return [d.length === 2 || "nicht je Haus beantwortet: " + e.pruef, d.every((h) => h.themen?.[0]?.thema === "WLAN") || "anderes Thema", e.ansicht || "Vorschlaege zu", !e.ereignisse.includes("vorschlagsansicht_zu") || "Vorschlaege zwischendurch geschlossen", /results/.test(e.url) || "ins FAQ gefahren"]; } },
+    faq_bleibt_faq: { auf: LISTE, s: [{ tu: `Kern.vorschlaegeNochmal("test"); window.__voyaraDrehbuch.nachlesen = async (k) => (k?.thema === "auswahl" ? { wahl: 1 } : null)` }, { du: "Ist WLAN bei Voyara immer inklusive?", stand: stand(), werkzeuge: { faq_nachschlagen: {} }, text: "Ja, meistens." }],
+      ok: (e) => [e.ereignisse.some((x) => /^faq_treffer$/.test(x)) || "FAQ nicht beantwortet", !e.ereignisse.includes("frage_zu_vorschlaegen") || "als Hausfrage gelesen"] },
+    nachfrage_bewertungen: { auf: "stay.html?id=h19&board=ai&" + Q, s: [{ du: "Was sagen die Gäste zum Essen?", stand: stand(), werkzeuge: { bewertungen_lesen: { id: "h19", aspekt: "Essen" } }, text: "Beim Essen loben viele die Auswahl." }],
+      pruef: `JSON.stringify((JSON.parse([...Kern.lauf.gespraech].reverse().find((n) => n.role === "tool" && /"stimmen"/.test(n.content))?.content || "{}").stimmen || []).map((x) => x.tendenz || "-"))`,
+      ok: (e) => { const d = JSON.parse(e.pruef || "[]"); return [d.filter((x) => x === "lobend").length === 2 || "Lob: " + e.pruef, d.filter((x) => x === "kritisch").length === 1 || "Kritik: " + e.pruef]; } },
     vergleich_von_der_hausseite: { auf: "stay.html?id=h19&board=ai&" + Q, s: [{ du: "Wo ist der Unterschied zwischen den beiden?", stand: stand(), ...DET }],
       ok: (e) => [/stay\.html\?id=h19/.test(e.url) || "nicht zurueck: " + e.url, e.besucht.length === 2 || "besucht " + e.besucht, e.gewaehlt === "h19" || "gewaehlt " + e.gewaehlt] },
     gezielter_vergleich: { auf: KASSE, s: [{ du: "Was ist der Unterschied beim Strand?", stand: stand(), ...DET, text: "Migjorn liegt 150 m vom Strand, Refugi 7,5 km." }],

@@ -2384,7 +2384,7 @@ const Werkzeuge = {
          muesste und dabei oft daneben liegt - und sie wird gesagt, nicht
          stumm gesetzt. */
       const feldAnkunft = this.finde("#cAnkunft");
-      if (feldAnkunft && !feldAnkunft.value && daten.ankunft) {
+      if (feldAnkunft && daten.ankunft && (!feldAnkunft.value || (daten.ankunftErsetzen && feldAnkunft.value !== daten.ankunft))) {
         const moeglich = [...feldAnkunft.options].map((o) => o.value).filter(Boolean);
         const treffer = moeglich.includes(daten.ankunft) ? daten.ankunft : moeglich[moeglich.length - 1];
         await Zeiger.setzeWert(feldAnkunft, treffer, { hinweis: "Ankunft am Haus" });
@@ -2479,7 +2479,7 @@ const Werkzeuge = {
       await pruefe("Zeitraum", r.von === soll.von && r.bis === soll.bis, Reisedaten.text?.() || `${r.von} bis ${r.bis}`, unterzeile, "prüft den Zeitraum");
     }
     if (soll.zimmer && !punkte.some((x) => x.name === "Unterkunft")) await pruefe("Zimmer", text.includes(soll.zimmer), soll.zimmer, unterzeile);
-    if (soll.verpflegung) await pruefe("Verpflegung", text.includes(soll.verpflegung), soll.verpflegung, unterzeile, "prüft die Verpflegung");
+    if (soll.verpflegung) await pruefe("Verpflegung", text.includes(soll.verpflegung), text.includes(soll.verpflegung) ? soll.verpflegung : `nicht ${soll.verpflegung}`, unterzeile, "prüft die Verpflegung");
     const reisendeBlock = bloecke.find((b) => /Reisende/.test(b.querySelector("h3")?.textContent || ""));
     if (reisendeBlock) {
       const zeilen = [...reisendeBlock.querySelectorAll(".kv")];
@@ -2495,6 +2495,8 @@ const Werkzeuge = {
       const ist = v ? `${v.airline}, ${v.depart} bis ${v.arrive}, ${klasse}` : null;
       await pruefe("Flug", !!f.flugId && (!soll.flugKlasse || (f.klasse || "economy") === soll.flugKlasse), ist, kv(kopf, /^Flug/) || kopf, "prüft den Flug");
     }
+    // "Ohne Flug" besprochen, aber einer ist dabei (24.12.2026)
+    if (soll.ohneFlug && kv(kopf, /^Flug/)) await pruefe("Flug", false, "ist noch dabei", kv(kopf, /^Flug/), "prüft den Flug");
     const kontakt = bloecke.find((b) => /Kontakt/.test(b.querySelector("h3")?.textContent || ""));
     if (kontakt) {
       const mail = kv(kontakt, /E-Mail/);

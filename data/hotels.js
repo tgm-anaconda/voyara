@@ -15,7 +15,6 @@ const AMENITY_LABELS = {
   aircon: "Klimaanlage",
   familyFriendly: "Familienfreundlich",
   petsAllowed: "Haustiere erlaubt",
-  adultsOnly: "Adults only",
   kidsClub: "Kinderclub",
   bikeRental: "Fahrradverleih",
   seaView: "Zimmer mit Meerblick",
@@ -160,7 +159,7 @@ const HOTELS = [
     distanceToBeach: 14,
     distanceToCenter: 24,
     distanceToAirport: 32,
-    amenities: ["pool", "wifi", "restaurant", "parking", "aircon", "bikeRental", "petsAllowed", "adultsOnly", "whirlpool", "garten"],
+    amenities: ["pool", "wifi", "restaurant", "parking", "aircon", "bikeRental", "petsAllowed", "whirlpool", "garten"],
     boards: [
       { key: "fruehstueck", priceDelta: 0 },
       { key: "halb", priceDelta: 32 },
@@ -246,7 +245,7 @@ const HOTELS = [
     distanceToBeach: 3.5,
     distanceToCenter: 0.2,
     distanceToAirport: 10,
-    amenities: ["pool", "spa", "wifi", "restaurant", "bar", "gym", "aircon", "terrace", "parking", "adultsOnly", "petsAllowed", "whirlpool", "sauna", "garten"],
+    amenities: ["pool", "spa", "wifi", "restaurant", "bar", "gym", "aircon", "terrace", "parking", "petsAllowed", "whirlpool", "sauna", "garten"],
     boards: [
       { key: "fruehstueck", priceDelta: 0 },
       { key: "halb", priceDelta: 45 },
@@ -421,7 +420,7 @@ const HOTELS = [
     distanceToBeach: 4.2,
     distanceToCenter: 0.9,
     distanceToAirport: 34,
-    amenities: ["pool", "spa", "wifi", "restaurant", "bar", "parking", "aircon", "terrace", "adultsOnly", "seaView", "whirlpool", "sauna"],
+    amenities: ["pool", "spa", "wifi", "restaurant", "bar", "parking", "aircon", "terrace", "seaView", "whirlpool", "sauna"],
     boards: [
       { key: "fruehstueck", priceDelta: 0 },
       { key: "halb", priceDelta: 62 },
@@ -656,14 +655,14 @@ const HOTELS = [
     rating: 4.8,
     reviewCount: 552, reviewBasis: 512,
     shortDescription:
-      "Adults-only-Haus über dem Naturhafen, mit Infinity-Pool und Blick auf die Yachten.",
+      "Klippenhaus über dem Naturhafen, mit Infinity-Pool und Blick auf die Yachten.",
     description:
-      "Das Nauta liegt am Hang über dem Naturhafen von Port d'Andratx. Alle Zimmer haben eine Terrasse zum Wasser, der Infinity-Pool scheint in den Hafen überzugehen. Das Haus nimmt nur Gäste ab sechzehn Jahren auf. Küche und Spa arbeiten mit lokalen Produkten, abends serviert die Bar auf der Klippenterrasse.",
-    highlights: ["Infinity-Pool über dem Hafen", "Adults only ab 16", "Spa mit Meerwasserbecken"],
+      "Das Nauta liegt am Hang über dem Naturhafen von Port d'Andratx. Alle Zimmer haben eine Terrasse zum Wasser, der Infinity-Pool scheint in den Hafen überzugehen. Küche und Spa arbeiten mit lokalen Produkten, abends serviert die Bar auf der Klippenterrasse.",
+    highlights: ["Infinity-Pool über dem Hafen", "Bar auf der Klippenterrasse", "Spa mit Meerwasserbecken"],
     distanceToBeach: 1.2,
     distanceToCenter: 0.9,
     distanceToAirport: 33,
-    amenities: ["pool", "spa", "wifi", "restaurant", "bar", "aircon", "adultsOnly", "gym", "parking", "seaView", "terrace", "whirlpool", "sauna"],
+    amenities: ["pool", "spa", "wifi", "restaurant", "bar", "aircon", "gym", "parking", "seaView", "terrace", "whirlpool", "sauna"],
     boards: [
       { key: "fruehstueck", priceDelta: 0 },
       { key: "halb", priceDelta: 48 },
@@ -887,7 +886,7 @@ const HOTELS = [
     distanceToBeach: 2.6,
     distanceToCenter: 0.2,
     distanceToAirport: 9,
-    amenities: ["pool", "spa", "wifi", "restaurant", "bar", "aircon", "terrace", "gym", "adultsOnly", "whirlpool"],
+    amenities: ["pool", "spa", "wifi", "restaurant", "bar", "aircon", "terrace", "gym", "whirlpool"],
     boards: [
       { key: "fruehstueck", priceDelta: 0 },
       { key: "halb", priceDelta: 44 },
@@ -1180,14 +1179,14 @@ const HOTELS = [
     rating: 4.8,
     reviewCount: 521, reviewBasis: 407,
     shortDescription:
-      "Steinhaus-Anlage über dem Golf von Mirabello, Adults only ab sechzehn.",
+      "Steinhaus-Anlage über dem Golf von Mirabello, zwischen Olivenbäumen.",
     description:
-      "Elounda Petra liegt am Hang über dem Golf von Mirabello, gebaut aus dem Stein, der beim Aushub anfiel. Die Zimmer verteilen sich auf niedrige Häuser zwischen Olivenbäumen, jedes mit eigener Terrasse zum Wasser. Der Pool liegt zwischen Säulen auf der obersten Ebene, morgens steht die Sonne genau darüber. Das Restaurant kocht kretisch mit Zutaten aus dem eigenen Garten. Das Haus nimmt Gäste ab sechzehn Jahren auf.",
-    highlights: ["Pool mit Blick auf den Golf von Mirabello", "Adults only ab 16", "Küche mit eigenem Garten"],
+      "Elounda Petra liegt am Hang über dem Golf von Mirabello, gebaut aus dem Stein, der beim Aushub anfiel. Die Zimmer verteilen sich auf niedrige Häuser zwischen Olivenbäumen, jedes mit eigener Terrasse zum Wasser. Der Pool liegt zwischen Säulen auf der obersten Ebene, morgens steht die Sonne genau darüber. Das Restaurant kocht kretisch mit Zutaten aus dem eigenen Garten.",
+    highlights: ["Pool mit Blick auf den Golf von Mirabello", "Zimmer mit eigener Terrasse zum Wasser", "Küche mit eigenem Garten"],
     distanceToBeach: 0.5,
     distanceToCenter: 1.8,
     distanceToAirport: 68,
-    amenities: ["pool", "spa", "wifi", "restaurant", "bar", "aircon", "adultsOnly", "parking", "seaView", "terrace", "gym", "petsAllowed", "sauna"],
+    amenities: ["pool", "spa", "wifi", "restaurant", "bar", "aircon", "parking", "seaView", "terrace", "gym", "petsAllowed", "sauna"],
     boards: [
       { key: "fruehstueck", priceDelta: 0 },
       { key: "halb", priceDelta: 52 },
@@ -1224,7 +1223,7 @@ const HOTELS = [
     distanceToBeach: 0.3,
     distanceToCenter: 1.6,
     distanceToAirport: 62,
-    amenities: ["pool", "spa", "wifi", "restaurant", "bar", "aircon", "gym", "parking", "terrace", "seaView", "adultsOnly", "petsAllowed", "whirlpool", "sauna", "garten"],
+    amenities: ["pool", "spa", "wifi", "restaurant", "bar", "aircon", "gym", "parking", "terrace", "seaView", "petsAllowed", "whirlpool", "sauna", "garten"],
     boards: [
       { key: "fruehstueck", priceDelta: 0 },
       { key: "halb", priceDelta: 48 },
@@ -1381,7 +1380,7 @@ const HOTELS = [
     distanceToBeach: 0.4,
     distanceToCenter: 8.5,
     distanceToAirport: 32,
-    amenities: ["pool", "spa", "wifi", "restaurant", "bar", "aircon", "gym", "parking", "terrace", "seaView", "adultsOnly", "whirlpool"],
+    amenities: ["pool", "spa", "wifi", "restaurant", "bar", "aircon", "gym", "parking", "terrace", "seaView", "whirlpool"],
     boards: [
       { key: "fruehstueck", priceDelta: 0 },
       { key: "halb", priceDelta: 48 },
@@ -1538,7 +1537,7 @@ const HOTELS = [
     distanceToBeach: 1.3,
     distanceToCenter: 0.7,
     distanceToAirport: 34,
-    amenities: ["pool", "spa", "wifi", "restaurant", "bar", "aircon", "gym", "parking", "terrace", "adultsOnly", "petsAllowed"],
+    amenities: ["pool", "spa", "wifi", "restaurant", "bar", "aircon", "gym", "parking", "terrace", "petsAllowed"],
     boards: [
       { key: "fruehstueck", priceDelta: 0 },
       { key: "halb", priceDelta: 48 },
@@ -1726,7 +1725,7 @@ const HOTELS = [
     distanceToBeach: 2.1,
     distanceToCenter: 0.5,
     distanceToAirport: 13,
-    amenities: ["pool", "spa", "wifi", "restaurant", "bar", "aircon", "gym", "parking", "terrace", "adultsOnly", "whirlpool", "sauna", "garten"],
+    amenities: ["pool", "spa", "wifi", "restaurant", "bar", "aircon", "gym", "parking", "terrace", "whirlpool", "sauna", "garten"],
     boards: [
       { key: "fruehstueck", priceDelta: 0 },
       { key: "halb", priceDelta: 48 },
@@ -2133,7 +2132,7 @@ const HOTELS = [
     distanceToBeach: null,
     distanceToCenter: 1.9,
     distanceToAirport: 24,
-    amenities: ["pool", "spa", "wifi", "restaurant", "bar", "gym", "parking", "terrace", "adultsOnly", "petsAllowed", "sauna"],
+    amenities: ["pool", "spa", "wifi", "restaurant", "bar", "gym", "parking", "terrace", "petsAllowed", "sauna"],
     boards: [
       { key: "fruehstueck", priceDelta: 0 },
       { key: "halb", priceDelta: 48 },
@@ -2195,7 +2194,7 @@ const HOTELS = [
     distanceToBeach: null,
     distanceToCenter: 4.2,
     distanceToAirport: 92,
-    amenities: ["wifi", "restaurant", "bar", "terrace", "spa", "adultsOnly", "parking", "whirlpool", "sauna"],
+    amenities: ["wifi", "restaurant", "bar", "terrace", "spa", "parking", "whirlpool", "sauna"],
     boards: [
       { key: "ohne", priceDelta: 0 },
       { key: "fruehstueck", priceDelta: 16 },
@@ -2289,7 +2288,7 @@ const HOTELS = [
     distanceToBeach: null,
     distanceToCenter: 6.4,
     distanceToAirport: 86,
-    amenities: ["pool", "spa", "wifi", "restaurant", "bar", "gym", "parking", "terrace", "adultsOnly", "petsAllowed", "sauna"],
+    amenities: ["pool", "spa", "wifi", "restaurant", "bar", "gym", "parking", "terrace", "petsAllowed", "sauna"],
     boards: [
       { key: "fruehstueck", priceDelta: 0 },
       { key: "halb", priceDelta: 48 },
@@ -2414,7 +2413,7 @@ const HOTELS = [
     distanceToBeach: null,
     distanceToCenter: 9.2,
     distanceToAirport: 28,
-    amenities: ["spa", "wifi", "restaurant", "bar", "gym", "parking", "terrace", "adultsOnly", "sauna"],
+    amenities: ["spa", "wifi", "restaurant", "bar", "gym", "parking", "terrace", "sauna"],
     boards: [
       { key: "fruehstueck", priceDelta: 0 },
       { key: "halb", priceDelta: 48 },
@@ -2852,7 +2851,7 @@ const HOTELS = [
     distanceToBeach: 0.4,
     distanceToCenter: 7.2,
     distanceToAirport: 28,
-    amenities: ["wifi", "restaurant", "bar", "aircon", "terrace", "pool", "seaView", "adultsOnly", "spa"],
+    amenities: ["wifi", "restaurant", "bar", "aircon", "terrace", "pool", "seaView", "spa"],
     boards: [
       { key: "ohne", priceDelta: 0 },
       { key: "fruehstueck", priceDelta: 16 },
@@ -5540,8 +5539,8 @@ const HOTELS = [
     shortDescription:
       "Boutique-Haus in einer alten Kapitänsvilla oberhalb der Felsbuchten von Lagos.",
     description:
-      "Sechzehn Zimmer in einer Kapitänsvilla aus dem neunzehnten Jahrhundert, mit Azulejos im Treppenhaus und einem kleinen Pool im Garten. Die Felsbucht Praia do Camilo liegt fünf Minuten zu Fuß den Hang hinunter, die Altstadt von Lagos zehn Minuten in die andere Richtung. Frühstück auf der Terrasse mit Blick auf die Klippen. Keine Kinder unter zwölf, dafür ist es entsprechend ruhig.",
-    highlights: ["Kapitänsvilla mit Azulejos", "Fünf Minuten zur Felsbucht", "Frühstück mit Klippenblick", "Ab zwölf Jahren"],
+      "Sechzehn Zimmer in einer Kapitänsvilla aus dem neunzehnten Jahrhundert, mit Azulejos im Treppenhaus und einem kleinen Pool im Garten. Die Felsbucht Praia do Camilo liegt fünf Minuten zu Fuß den Hang hinunter, die Altstadt von Lagos zehn Minuten in die andere Richtung. Frühstück auf der Terrasse mit Blick auf die Klippen.",
+    highlights: ["Kapitänsvilla mit Azulejos", "Fünf Minuten zur Felsbucht", "Frühstück mit Klippenblick", "Kleiner Pool im Garten"],
     distanceToBeach: 0.25,
     distanceToCenter: 0.9,
     distanceToAirport: 92,
@@ -6164,7 +6163,7 @@ const HOTELS = [
     distanceToBeach: 11.2,
     distanceToCenter: 9.8,
     distanceToAirport: 17,
-    amenities: ["wifi", "restaurant", "bar", "terrace", "parking", "spa", "adultsOnly", "whirlpool", "sauna"],
+    amenities: ["wifi", "restaurant", "bar", "terrace", "parking", "spa", "whirlpool", "sauna"],
     boards: [
       { key: "fruehstueck", priceDelta: 0 },
       { key: "halb", priceDelta: 46 },
@@ -6444,7 +6443,7 @@ const HOTELS = [
     distanceToBeach: null,
     distanceToCenter: 72.6,
     distanceToAirport: 54,
-    amenities: ["wifi", "pool", "restaurant", "bar", "parking", "terrace", "bikeRental", "adultsOnly", "spa", "petsAllowed", "whirlpool", "sauna"],
+    amenities: ["wifi", "pool", "restaurant", "bar", "parking", "terrace", "bikeRental", "spa", "petsAllowed", "whirlpool", "sauna"],
     boards: [
       { key: "fruehstueck", priceDelta: 0 },
       { key: "halb", priceDelta: 58 },
@@ -6629,7 +6628,7 @@ const HOTELS = [
     distanceToBeach: null,
     distanceToCenter: 1.2,
     distanceToAirport: 8,
-    amenities: ["wifi", "pool", "spa", "restaurant", "bar", "aircon", "terrace", "adultsOnly", "whirlpool"],
+    amenities: ["wifi", "pool", "spa", "restaurant", "bar", "aircon", "terrace", "whirlpool"],
     boards: [
       { key: "fruehstueck", priceDelta: 0 },
       { key: "halb", priceDelta: 62 },
@@ -6691,7 +6690,7 @@ const HOTELS = [
     distanceToBeach: null,
     distanceToCenter: 34.2,
     distanceToAirport: 38,
-    amenities: ["wifi", "pool", "spa", "restaurant", "bar", "terrace", "parking", "adultsOnly", "sauna"],
+    amenities: ["wifi", "pool", "spa", "restaurant", "bar", "terrace", "parking", "sauna"],
     boards: [
       { key: "halb", priceDelta: 0 },
       { key: "voll", priceDelta: 54 },
@@ -6909,7 +6908,7 @@ const HOTELS = [
     distanceToBeach: 0.4,
     distanceToCenter: 22.8,
     distanceToAirport: 32,
-    amenities: ["wifi", "pool", "spa", "restaurant", "bar", "aircon", "parking", "terrace", "adultsOnly", "sauna"],
+    amenities: ["wifi", "pool", "spa", "restaurant", "bar", "aircon", "parking", "terrace", "sauna"],
     boards: [
       { key: "fruehstueck", priceDelta: 0 },
       { key: "halb", priceDelta: 64 },

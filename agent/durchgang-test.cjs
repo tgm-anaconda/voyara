@@ -852,7 +852,8 @@ const liesReisende = async (text, felder, urteil = "ja") => {
       pruefe("Engpass nennt die Ausstattung", (e || {}).label, "die Ausstattungswünsche");
       // 70 seit 26.11.2026 (Saisonsperre aus, vorher 47); 71 seit 29.11.2026 (Hotels nehmen fuer vier Personen auch zwei Zimmer)
       // 66 seit 09.12.2026: Kinder (5, 8) schliessen "nur fuer Erwachsene" aus (5 Hotels weniger)
-      pruefe("Engpass: Zahl unveraendert von der Aufraeumung", (e || {}).haeuser, 66);
+      // wieder 71 seit 24.12.2026: "nur fuer Erwachsene" entfernt (Tom)
+      pruefe("Engpass: Zahl unveraendert von der Aufraeumung", (e || {}).haeuser, 71);
     }
   }
 
@@ -1287,9 +1288,9 @@ const liesReisende = async (text, felder, urteil = "ja") => {
       await kommtAn("hallo", { kinderAlter: [3, 5] }, "kinderAlter", null, false), "verworfen");
     // Ausstattung: Wortluecken
     pruefe("Wunsch 'mit sauna' kommt an",
-      await kommtAn("mit sauna", { ausstattung: ["spa"] }, "ausstattung", "wuensche", true), "kommt an");
+      await kommtAn("mit sauna", { ausstattung: ["spa"], ausstattung_filter: "filtern" }, "ausstattung", "wuensche", true), "kommt an");
     pruefe("Wunsch 'strandnah bitte' kommt an",
-      await kommtAn("strandnah bitte", { ausstattung: ["beachfront"] }, "ausstattung", "wuensche", true), "kommt an");
+      await kommtAn("strandnah bitte", { ausstattung: ["beachfront"], ausstattung_filter: "filtern" }, "ausstattung", "wuensche", true), "kommt an");
     pruefe("Wunsch ohne Einstehen bleibt streng",
       await kommtAn("hallo", { ausstattung: ["pool"] }, "ausstattung", null, false), "verworfen");
     // Reisende: der Fall vom 09.11., muss weiter gehen
@@ -1418,7 +1419,7 @@ const liesReisende = async (text, felder, urteil = "ja") => {
         { erwachsene: 2, monat: 7, selbst_genannt: ["reisende", "zeit"] }, "monat", "reisende"), "kommt an");
     pruefe("Nebenbei genannter Wunsch kommt an",
       await nebenbei("nur unterkunft, hauptsache mit sauna",
-        { flug: false, ausstattung: ["spa"], selbst_genannt: ["flug", "wuensche"] },
+        { flug: false, ausstattung: ["spa"], ausstattung_filter: "filtern", selbst_genannt: ["flug", "wuensche"] },
         "ausstattung", "flug"), "kommt an");
     // Die Sperre bleibt: ein Thema, das NICHT in selbst_genannt steht
     pruefe("Fremdes Thema bleibt gesperrt",
@@ -2361,7 +2362,7 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     // Pool als Bedingung steht nicht zusaetzlich als Wunsch da
     {
       const p = { typ: "hotel", artGenannt: true, monat: 7, erwachsene: 2, kinder: 0, naechte: 7, zielId: "mallorca" };
-      await merke({ ausstattung: ["pool"], wuensche: ["pool"] }, p, { gefragtVorher: "ausstattung" }, ["Pool"]);
+      await merke({ ausstattung: ["pool"], ausstattung_filter: "filtern", wuensche: ["pool"] }, p, { gefragtVorher: "ausstattung" }, ["Pool"]);
       pruefe("Pool steht nur noch als Muss", (p.kriterien || []).some((k) => k.id === "pool") ? "doppelt" : "einmal", "einmal");
       pruefe("Die Gewichtung beginnt danach offen",
         /Bei der Analyse der Bewertungen/.test(String(WK.themenSatz("gewichtung", p, { gefragtWie: {} }))) ? "offen" : "nachgehakt", "offen");
@@ -3207,9 +3208,10 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     pruefe("Verpflegung: 'beides' (artGenannt) plus All Inclusive fragt", g({ artGenannt: true, artEgal: true, typ: null, verpflegung: "ai" }), "verpflegung");
     pruefe("Verpflegung: nach 'Ohne Flug, dafuer beides' plus AI fragt", g({ artGenannt: true, artEgal: true, typ: null, flug: false, verpflegung: "ai" }, { artGefragt: { flug: true } }), "verpflegung");
     pruefe("Verpflegung: Hotel gewaehlt fragt nicht", g({ artGenannt: true, typ: "hotel", verpflegung: "ai" }), null);
-    pruefe("Verpflegung: Ferienwohnung gewaehlt fragt nicht", g({ artGenannt: true, typ: "apartment", verpflegung: "ai" }), null);
+    pruefe("Verpflegung: Ferienwohnung gewaehlt fragt (24.12.2026)", g({ artGenannt: true, typ: "apartment", verpflegung: "ai" }), "verpflegung");
     pruefe("Verpflegung: Art noch offen fragt nicht", g({ verpflegung: "ai" }), null);
-    pruefe("Verpflegung: schon gefragt fragt nicht", g({ artGenannt: true, artEgal: true, verpflegung: "ai" }, { artGefragt: { verpflegung: true } }), null);
+    pruefe("Verpflegung: gefragt, aber unbeantwortet fragt wieder (24.12.2026)", g({ artGenannt: true, artEgal: true, verpflegung: "ai" }, { artGefragt: { verpflegung: 2 } }), "verpflegung");
+    pruefe("Verpflegung: nach drei Fragen Schluss", g({ artGenannt: true, artEgal: true, verpflegung: "ai" }, { artGefragt: { verpflegung: 3 } }), null);
   }
   /* Runde 4 (21.11.2026): Gebucht, dann vor dem Schliessen der Aufgabe
      neu geladen - beim naechsten Laden muss die Aufgabe zu Ende gehen. */

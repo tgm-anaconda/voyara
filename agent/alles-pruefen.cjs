@@ -7,7 +7,7 @@
  * Ben (25.11.): "Dann wird das, was wir behoben haben, wieder kaputt gemacht."
  * Deshalb zaehlt eine Aenderung erst, wenn hier nichts rot ist - auch die
  * gespeicherten Antworten des echten Modells (modellbank). */
-const { execFileSync } = require("child_process"), path = require("path");
+const { execFileSync, execFile } = require("child_process"), path = require("path");
 // Browserlaeufe brauchen laenger (Reihenfolge: 48 Szenen, ueber 10 Minuten) - dort 30 Minuten
 const lauf = (datei, ...args) => { try { return { aus: execFileSync("node", [path.join(__dirname, datei), ...args], { encoding: "utf8", maxBuffer: 6e7, timeout: datei === "unsichtbar.cjs" ? 1800000 : 580000 }), code: 0 }; } catch (e) { return { aus: String(e.stdout || "") + String(e.stderr || ""), code: e.status || 1 }; } };
 const zahl = (re) => (t) => { const m = t.match(re); return m ? m.slice(1).map(Number) : null; };
@@ -23,10 +23,17 @@ const SUITEN = [
   ...["durchgang", "befunde", "katalog", "regionsfilter", "tracking", "zweimalzwei", "auswahlregel", "regeln", "leser", "ablehnung", "leser-stress", "fehler", "grenzen", "waechter", "ben0612", "auswahl", "durchlauf4", "durchlauf5", "durchlauf6", "regelprobe", "dauer", "messung"].map((n) => [n, `${n}-test.cjs`, (r) => { const z = zahl(/(\d+) richtig, (\d+) falsch/)(r.aus) || (/(\d+) richtig/.test(r.aus) ? [1, 0] : null); return !!z && z[1] === 0; }, /\d+ richtig.*/]),
 ];
 let rot = 0;
-for (const [name, datei, gut, zeile] of SUITEN) {
-  const r = lauf(datei), ok = gut(r); if (!ok) rot++;
+/* Vier Suiten zugleich (24.12.2026): Jede laeuft in ihrem eigenen Prozess und
+   haengt von keiner anderen ab; die Ausgabe bleibt in fester Reihenfolge. */
+const laufParallel = (datei) => new Promise((f) => execFile("node", [path.join(__dirname, datei)], { encoding: "utf8", maxBuffer: 6e7, timeout: 580000 },
+  (e, aus, err) => f(e ? { aus: String(aus || "") + String(err || ""), code: e.code || 1 } : { aus, code: 0 })));
+(async () => {
+const ergebnis = []; let naechste = 0;
+await Promise.all([1, 2, 3, 4].map(async () => { while (naechste < SUITEN.length) { const i = naechste++; ergebnis[i] = await laufParallel(SUITEN[i][1]); } }));
+SUITEN.forEach(([name, , gut, zeile], i) => {
+  const r = ergebnis[i], ok = gut(r); if (!ok) rot++;
   console.log(`${ok ? "OK  " : "ROT "} ${name.padEnd(30)} ${(r.aus.match(zeile) || ["keine Zahl"])[0].slice(0, 110)}`);
-}
+});
 /* --seite: alle Browserlaeufe beider Gruppen (06.12.2026). Rot ist ein Lauf,
    wenn eine Szene scheitert ODER der Waechter einen Grundsatz verletzt sieht
    (waechter.js) - egal in welcher Szene. Dazu die Zugdauern ueber 30 s. */
@@ -39,3 +46,4 @@ if (process.argv.includes("--seite")) for (const arm of ["schublade", "fenster"]
 }
 console.log(rot ? `\n${rot} ROT - nicht committen` : "\nAlles gruen");
 process.exitCode = rot ? 1 : 0;
+})();

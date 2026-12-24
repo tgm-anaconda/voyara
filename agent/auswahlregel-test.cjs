@@ -38,13 +38,27 @@ const kern = (p, text, frage) => ({ lauf: { profil: p, gespraech: [{ role: "assi
   pruefe("'gerne einen yaqusi' (Modell: whirlpool)", await merke("gerne einen yaqusi", { ausstattung: ["whirlpool"], selbst_genannt: ["ausstattung"] }), ["", "whirlpool"]);
   pruefe("'ein Pool wäre schön'", await merke("ein Pool wäre schön", { ausstattung: ["pool"] }), ["", "pool"]);
   pruefe("'Pool' auf die letzte Frage ist ein Wunsch", await merke("Pool", { ausstattung: ["pool"] }), ["", "pool"]);
-  pruefe("'muss einen Pool haben' filtert auch dort", await merke("es muss einen Pool haben", { ausstattung: ["pool"] }), ["pool", ""]);
-  pruefe("'unbedingt Sauna'", await merke("unbedingt eine Sauna", { ausstattung: ["sauna"] }), ["sauna", ""]);
+  pruefe("'muss einen Pool haben' filtert auch dort", await merke("es muss einen Pool haben", { ausstattung: ["pool"], ausstattung_filter: "filtern" }), ["pool", ""]);
+  pruefe("'unbedingt Sauna'", await merke("unbedingt eine Sauna", { ausstattung: ["sauna"], ausstattung_filter: "filtern" }), ["sauna", ""]);
   pruefe("'Pool ist kein Muss'", await merke("ein Pool ist kein Muss, aber nett", { ausstattung: ["pool"] }, "preis"), ["", "pool"]);
-  pruefe("Von sich aus 'Hotel mit Pool' filtert", await merke("ein Hotel mit Pool", { ausstattung: ["pool"] }, "art"), ["pool", ""]);
+  /* Seit 24.12.2026 entscheidet das Modell (ausstattung_filter), nicht das
+     Wort im Satz: dieselbe Nachricht, drei Entscheidungen. */
+  for (const satz of ["ein Hotel mit Pool", "ein Pool ist Pflicht", "gerne ein Pool"]) for (const thema of ["art", "gewichtung", "preis"]) {
+    pruefe(`Modell sagt filtern: '${satz}' (${thema})`, await merke(satz, { ausstattung: ["pool"], ausstattung_filter: "filtern" }, thema), ["pool", ""]);
+    pruefe(`Modell sagt wunsch: '${satz}' (${thema})`, await merke(satz, { ausstattung: ["pool"], ausstattung_filter: "wunsch" }, thema), ["", "pool"]);
+    pruefe(`Modell sagt fragen: '${satz}' (${thema})`, await merke(satz, { ausstattung: ["pool"], ausstattung_filter: "fragen" }, thema), ["", "pool"]);
+  }
+  pruefe("Ohne Entscheidung wird nie still gefiltert", await merke("ein Hotel mit Pool", { ausstattung: ["pool"] }, "art"), ["", "pool"]);
+  pruefe("Bedingung zurueckgenommen", await merke("der Pool ist doch kein Muss", { ausstattung: ["pool"], ausstattung_filter: "wunsch" }, "preis", { ausstattung: ["pool"] }), ["", "pool"]);
+  {
+    const l = { zugSeit: 7, ausstattungFrage: { felder: ["petsAllowed"], zug: 7 }, gespraech: [{ role: "user", content: "wir nehmen unseren Hund mit" }] };
+    const r = WK.bestaetigungRueckfrage({ ...BEN, ausstattung: [] }, l);
+    pruefe("Hund: es wird einmal gefragt", [/filtern, oder reicht es/.test(r?.satz || ""), r?.chips?.length, JSON.stringify(r?.wirkung?.["Danach filtern"]?.ausstattung)], [true, 2, '["petsAllowed"]']);
+    pruefe("Hund: kein zweites Mal", WK.bestaetigungRueckfrage({ ...BEN, ausstattung: [] }, { ...l, bestaetigtGefragt: { "filter:petsAllowed": true } }) || null, null);
+  }
   pruefe("Von sich aus 'am liebsten mit Pool'", await merke("am liebsten mit Pool", { ausstattung: ["pool"] }, "art"), ["", "pool"]);
-  pruefe("Muss und gerne in einem Satz", await merke("es muss einen Pool geben, gerne auch einen Whirlpool", { ausstattung: ["pool", "whirlpool"] }), ["pool", "whirlpool"]);
-  pruefe("Hund bleibt immer Bedingung", await merke("gerne mit Hund", { ausstattung: ["petsAllowed"] }), ["petsAllowed", ""]);
+  pruefe("Muss und gerne in einem Satz", await merke("es muss einen Pool geben, gerne auch einen Whirlpool", { ausstattung: ["pool"], ausstattung_filter: "filtern", wuensche: ["whirlpool"] }), ["pool", "whirlpool"]);
+  pruefe("Hund als Thema ist kein Filter", await merke("Essen und Haustiere sind mir wichtig, wir haben einen Hund", { ausstattung: ["petsAllowed"], ausstattung_filter: "wunsch" }), ["", "haustiere"]);
   pruefe("Bestehende Bedingung bleibt eine", await merke("und gerne einen Whirlpool", { ausstattung: ["pool", "whirlpool"] }, "gewichtung", { ausstattung: ["pool"] }), ["pool", "whirlpool"]);
   const schema = JSON.stringify(WK.beschreibungen ? WK.beschreibungen({}) : "");
   if (schema.length > 10) pruefe("Das Modell kennt Whirlpool und Sauna", /"whirlpool"/.test(schema) && /"sauna"/.test(schema));

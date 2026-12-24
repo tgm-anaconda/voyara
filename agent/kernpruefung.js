@@ -736,9 +736,10 @@ const Kernpruefung = {
     { name: "beides offen, vier Sterne", p: { artEgal: true, mindestSterne: 4 }, lauf: {}, grund: "sterne" },
     // Ohne Verpflegung zaehlt nicht: wer selbst kocht, meint eher die Wohnung
     { name: "beides offen, ohne Verpflegung", p: { artEgal: true, verpflegung: "ohne" }, lauf: {}, grund: null },
-    // Einmal je Grund, aber der Flug kommt auch nach der Verpflegungsfrage noch
-    { name: "Verpflegung schon gefragt", p: { artEgal: true, verpflegung: "halb" }, lauf: { artGefragt: { verpflegung: true } }, grund: null },
-    { name: "Verpflegung gefragt, jetzt der Flug", p: { artEgal: true, verpflegung: "halb", flug: true }, lauf: { artGefragt: { verpflegung: true } }, grund: null },
+    // Bis zu dreimal je Grund (24.12.2026, Tom: fragen, bis entschieden ist), und der Flug kommt auch nach der Verpflegungsfrage noch
+    { name: "Verpflegung schon gefragt, keine Antwort", p: { artEgal: true, verpflegung: "halb" }, lauf: { artGefragt: { verpflegung: true } }, grund: "verpflegung" },
+    { name: "Verpflegung dreimal gefragt", p: { artEgal: true, verpflegung: "halb" }, lauf: { artGefragt: { verpflegung: 3 } }, grund: null },
+    { name: "Verpflegung gefragt, jetzt der Flug", p: { artEgal: true, verpflegung: "halb", flug: true }, lauf: { artGefragt: { verpflegung: 3 } }, grund: null },
     { name: "Flug schon gefragt", p: { artEgal: true, flug: true }, lauf: { artGefragt: { flug: true } }, grund: null },
     // Alte Laeufe hatten nur den Schalter true - der darf nicht alles sperren
     { name: "alter Schalter, jetzt der Flug", p: { artEgal: true, flug: true }, lauf: { artGefragt: true }, grund: null },

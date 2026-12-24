@@ -49,8 +49,8 @@ const F = [
   S("preis", { preisEgal: true }, { preisEgal: true }, ["maxPreis"], "egal", "Geld spielt keine Rolle", "da bin ich offen", "keine Grenze", "Preis ist zweitrangig", "ich gönn mir was, egal was es kostet"),
   S("kinderAlter", { kinderAlter: [3, 9] }, { kinderAlter: [3, 9] }, ["kinderAlter"], "3 und 9", "drei und neun", "die Kleine ist drei, der Große neun", "9 und 3 Jahre", "im Kindergarten (3) und in der Schule (9)"),
   S("anreise", { anreise: "2027-10-14" }, { anreise: "2027-10-14" }, ["anreise"], "am 14.", "14. Oktober", "der vierzehnte", "14.10.", "Donnerstag der 14.", "am 14ten", "14 okt"),
-  S("ausstattung", { ausstattung: ["pool"] }, { ausstattung: ["pool"] }, ["ausstattung"], "Pool", "ein Schwimmbecken muss sein", "mit Pool", "wo man plantschen kann, Pool", "Swimmingpool"),
-  S("ausstattung", { ausstattung: ["petsAllowed"] }, { ausstattung: ["petsAllowed"] }, ["ausstattung"], "Hund muss mit", "Haustiere erlaubt", "wir haben einen Labrador dabei", "unser Vierbeiner kommt mit"),
+  S("ausstattung", { ausstattung: ["pool"], ausstattung_filter: "filtern" }, { ausstattung: ["pool"] }, ["ausstattung"], "Pool", "ein Schwimmbecken muss sein", "mit Pool", "wo man plantschen kann, Pool", "Swimmingpool"),
+  S("ausstattung", { ausstattung: ["petsAllowed"], ausstattung_filter: "filtern" }, { ausstattung: ["petsAllowed"] }, ["ausstattung"], "Hund muss mit", "Haustiere erlaubt", "wir haben einen Labrador dabei", "unser Vierbeiner kommt mit"),
 ];
 const text = (x) => JSON.stringify(Array.isArray(x) ? [...x].sort() : x ?? null);
 async function lauf(frage, p, du, args) {

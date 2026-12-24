@@ -312,7 +312,6 @@ const Politik = {
     { id: "kueche", label: "Küche", aspekt: "kueche", merkmal: "kitchen", nurModell: true, woerter: ["küche", "kueche", "selbst kochen", "kochen"] },
     { id: "ausstattung", label: "Ausstattung", aspekt: "ausstattung", nurModell: true, woerter: ["ausstattung", "zimmer", "bett", "möbel", "modern"] },
     { id: "fahrrad", label: "Fahrradverleih", aspekt: "fahrrad", merkmal: "bikeRental", nurModell: true, woerter: ["fahrrad", "bike"] },
-    { id: "erwachsene", label: "Nur Erwachsene", aspekt: "erwachsene", merkmal: "adultsOnly", nurModell: true, woerter: ["nur erwachsene", "adults only", "ohne kinder", "kinderfrei"] },
     { id: "spielplatz", label: "Spielplatz", aspekt: "spielplatz", nurModell: true, woerter: ["spielplatz", "spielen"] },
     { id: "wasserspass", label: "Rutschen & Wasserspaß", aspekt: "wasserspass", nurModell: true, woerter: ["rutsche", "wasserpark", "wasserspa", "aquapark"] },
     { id: "strandnah", label: "Strandnähe", naehe: "strand",

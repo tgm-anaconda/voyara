@@ -105,7 +105,9 @@ const Waechter = {
     const v = [];
     // "egal / such du aus" ueberlaesst die Wahl dem Kern (Monatsvergleich) - wie die Regel im Kern selbst
     const ueberlassen = /egal|gleich|such du|du entscheid|dein vorschlag|nimm|w(ä|ae)hl du|such(e)? (den|einen) aus/i.test(text);
-    if (neu("monat") && !this.MONATWORT.test(text) && !datumNeu && !ueberlassen) {
+    // Fuer den sichtbaren Monatsvergleich steht der erste Monat nur vorlaeufig da, die Person waehlt danach
+    const vergleich = (l.protokoll || []).slice(w.protokoll).some((e) => e.ereignis === "monatsvergleich_angesetzt");
+    if (neu("monat") && !this.MONATWORT.test(text) && !datumNeu && !ueberlassen && !vergleich) {
       const name = ["januar", "februar", "m(ä|ae)rz", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "dezember"][jetzt.monat - 1];
       if (!(name && jaAuf(new RegExp(name, "i")))) v.push({ regel: "beleg_monat", wert: jetzt.monat });
     }

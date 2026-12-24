@@ -59,7 +59,7 @@ const hatKlima = (item) => (item.amenities || []).includes("aircon");
 const KALTE_ZIELE = new Set(["lappland", "island", "tirol", "suedtirol", "wien", "ostsee"]);
 const draussenWarm = (item) => !KALTE_ZIELE.has(item.ziel);
 // Haeuser, die sich ausdruecklich an Familien richten. Ohne diese
-// Bedingung stuenden Saetze ueber Kinderbecken auch bei Adults-only.
+// Bedingung stuenden Saetze ueber Kinderbecken auch bei Haeusern ohne eines.
 const fuerFamilien = (item) => (item.amenities || []).includes("kidsClub")
   || (item.amenities || []).includes("familyFriendly");
 
@@ -651,20 +651,6 @@ const ASPEKTE = [
       "Auf der Terrasse gibt es kaum Schatten, mittags war es dort nicht auszuhalten.",
       "Die Terrassenmöbel sind in die Jahre gekommen.",
       "Die Terrasse ist ab dem späten Nachmittag voll, man findet kaum einen Platz.",
-    ],
-  },
-  {
-    id: "erwachsene", label: "Nur Erwachsene", gewicht: 0.8,
-    gilt: (item) => (item.amenities || []).includes("adultsOnly"),
-    titelPlus: "Herrlich ruhig ohne Trubel", titelMinus: "Erwachsenenhotel, aber laut",
-    plus: [
-      "Ein Haus nur für Erwachsene, und das merkt man: ruhig, entspannt, kein Geschrei am Pool.",
-      "Genau richtig für eine Auszeit zu zweit.",
-      "Viele Paare, angenehm ruhige Stimmung den ganzen Tag.",
-    ],
-    minus: [
-      "Trotz nur Erwachsene war es am Pool durch Junggesellengruppen ziemlich laut.",
-      "Für ein Erwachsenenhotel war abends erstaunlich wenig los, eher etwas steif.",
     ],
   },
   {
@@ -1268,7 +1254,6 @@ const STICHWORTE = {
   aussicht: ["meerblick", "blick aufs meer", "aufs wasser", "\\bsicht\\b"],
   klima: ["klimaanlage", "\\bklima"],
   terrasse: ["terrasse", "balkon"],
-  erwachsene: ["nur für erwachsene", "nur erwachsene", "erwachsenenhotel", "ohne kinder", "adults only"],
   spielplatz: ["spielplatz", "schaukel", "klettergerüst", "sandkasten"],
   umgebung: ["ausflug", "ausflüge", "umgebung", "sehenswürdig", "altstadt", "\\btour", "entdecken"],
   transfer: ["flughafen", "transfer", "shuttle", "anreise vom"],

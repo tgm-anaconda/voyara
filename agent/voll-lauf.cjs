@@ -1,6 +1,6 @@
 /* Voller Lauf vor dem Commit - parallel statt nacheinander (13.12.2026)
  *
- *   node agent/voll-lauf.cjs [--aus <ordner>] [--film <bilderordner>] [--p 3] [--nur szenen|abnahme|pruefen]
+ *   node agent/voll-lauf.cjs [--aus <ordner>] [--film <bilderordner>] [--p 3] [--nur szenen|abnahme|pruefen|kombi|zufall]
  *
  * Tom: "Das darf doch nicht so lange dauern." Bisher liefen alles-pruefen,
  * beide Abnahmen und die 16 Szenen nacheinander (gut 80 Minuten, die
@@ -32,7 +32,7 @@ const ARME = ["schublade", "fenster"];
 
 /* Wie viele Szenen hat ein Lauf? Gezaehlt am 13.12.2026 (Feld gesamt der Ergebnisse). Waechst ein Lauf,
    faengt ein zusaetzliches letztes Stueck den Rest auf (ein leeres Stueck meldet 0/0 und zaehlt als gruen). */
-const SZENEN_ZAHL = { kasse: 27, flug: 12, protokoll: 6, seitenauswahl: 6, spaet: 18, altfehler: 29, sammel: 25, reihenfolge: 48 };
+const SZENEN_ZAHL = { kasse: 31, flug: 12, protokoll: 6, seitenauswahl: 6, spaet: 18, altfehler: 29, sammel: 25, reihenfolge: 48 };
 const szenenZahl = (n) => (SZENEN_ZAHL[n] || 1) + 1;
 
 const auftraege = [];
@@ -50,7 +50,17 @@ if (!NUR || NUR === "szenen") for (const arm of ARME) for (const n of LAEUFE) {
   }
 }
 
+/* Jede Kombination bis zur Buchung und eingebaute Buchungsfehler (24.12.2026) */
+// Ganze Gespraeche: Toms Lauf vom 23.12. und 24 erfundene Personen (24.12.2026)
+if (!NUR || NUR === "zufall") {
+  auftraege.push({ name: "zufall toms", cmd: ["node", ["agent/zufall-lauf.cjs", "toms"]], aus: "zufall_toms.txt", art: "zufall" });
+  for (let ab = 1; ab <= 24; ab += 6) auftraege.push({ name: `zufall [${ab}-${ab + 5}]`, cmd: ["node", ["agent/zufall-lauf.cjs", String(ab), "6", "--p", "1"]], aus: `zufall_${ab}.txt`, art: "zufall" });
+}
+if (!NUR || NUR === "kombi") for (let von = 0; von < 40; von += 4) auftraege.push({ name: `kombi [${von}-${von + 3}]`, cmd: ["node", ["agent/kombi-lauf.cjs", "alle", `${von}-${von + 3}`, "--p", "1"]], aus: `kombi_${von}.txt`, art: "kombi" });
+
 const bewerten = (a, text) => {
+  if (a.art === "zufall") { const m = text.match(/(\d+) von (\d+) (Gespraechen|Gruppen) richtig/); return { ok: !!m && m[1] === m[2], info: (m ? m[0] : "KEIN ERGEBNIS") + text.split("\n").filter((l) => /^FALSCH/.test(l)).map((l) => " " + l.slice(0, 300)).join(";") }; }
+  if (a.art === "kombi") { const m = text.match(/(\d+) von (\d+) Wegen richtig/); return { ok: !!m && m[1] === m[2], info: (m ? m[0] : "KEIN ERGEBNIS") + text.split("\n").filter((l) => /^FALSCH/.test(l)).map((l) => " " + l.slice(0, 300)).join(";") }; }
   if (a.art === "pruefen") return { ok: /Alles gruen/.test(text), info: (text.trim().split("\n").filter((l) => !/^OK /.test(l)).slice(-4).join(" | ")).slice(0, 300) };
   let d = null; try { d = JSON.parse(text.slice(text.indexOf("{"))); } catch { /* kaputt */ }
   if (!d) return { ok: false, info: "KEIN ERGEBNIS " + text.slice(0, 200) };

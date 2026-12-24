@@ -963,11 +963,12 @@ const Kern = {
 
   seitenstandUebernehmen() {
     try { this.flugInKasse(); } catch { /* Kasse ohne Flug */ }
-    if (this.lauf.ausstehend) return;
     if (typeof Werkzeuge === "undefined") return;
     const seite = Werkzeuge.seite();
-    this.lauf.seite = seite;
     const id = new URLSearchParams(location.search).get("id");
+    // Laeuft beim Laden noch ein Werkzeug, hat der Agent die Hausseite geoeffnet (Rundgang, Bewertungen, 24.12.2026)
+    if (this.lauf.ausstehend) { if (seite === "stay") this.lauf.agentAufSeite = id; return; }
+    this.lauf.seite = seite;
     /* Eine Hausseite, die der Agent beim Nachsehen geoeffnet hat, ist keine
        Wahl der Person (12.12.2026: nach dem Schnellblick "Du hast X aus
        meiner Auswahl schon ausgewaehlt"). Gilt nur, solange sie dort steht. */
@@ -1042,7 +1043,9 @@ const Kern = {
            "Spaeter am Tag" galt der vorausgewaehlte Partnerflug als
            gewaehlt, und die Buchung lief damit weiter. Solange das Fenster
            auf eine Wahl wartet, zaehlt nur ein Klick (Fluege.waehlen). */
-        const nurVorwahl = this.lauf.flugWartet && !p.flugId;
+        // Auch die Vorauswahl der Buchungsseite ist keine Wahl der Person (24.12.2026, zufall-lauf Nr. 76)
+        const vorEin = [...(this.lauf.protokoll || [])].reverse().find((x) => x.ereignis === "flug_vorausgewaehlt");
+        const nurVorwahl = !p.flugId && (this.lauf.flugWartet || vorEin?.id === f.flugId);
         if (f.flugId && p.flugId !== f.flugId && !nurVorwahl) {
           p.flugId = f.flugId;
           this.lauf.flugGefragt = true;
@@ -1506,11 +1509,18 @@ const Kern = {
     if (rolle === "bot" && text && !extra?.festeAntwort) {
       const letzte = [...(this.lauf.verlauf || [])].reverse().find((x) => x.rolle === "bot");
       const gleichLaut = (a, b) => String(a).replace(/\s+/g, " ").trim() === String(b).replace(/\s+/g, " ").trim();
-      if (letzte && gleichLaut(letzte.text, text)) {
+      /* Hat die Person seither etwas gesagt, ist derselbe Aussagesatz eine
+         Antwort und kein Doppel (24.12.2026, zufall-lauf): Auf zwei
+         aehnliche Fragen blieb die zweite sonst ohne Antwort. Fragen
+         werden weiter nicht wortgleich wiederholt. */
+      const zuletzt = [...(this.lauf.verlauf || [])].reverse().find((x) => x.rolle === "user" || x.rolle === "bot");
+      const neueAntwort = zuletzt?.rolle === "user" && !String(text).includes("?") && !/^Entschuldige/.test(text);
+      if (letzte && gleichLaut(letzte.text, text) && !neueAntwort) {
         this.notieren("doppelte_nachricht", { satz: String(text).slice(0, 120) });
         return;
       }
     }
+    if (rolle === "bot" && text && !extra?.festeAntwort) text = this.schleifenbremse(text);
     const n = { rolle, text, zeit: Date.now() };
     if (links && links.length) n.links = links;
     // Wer den Satz geschrieben hat. Saetze des Kerns (Lage, Buchungsansage,
@@ -1924,6 +1934,9 @@ const Kern = {
     this.festeWerteSichern(fest);
     if (!String(text || "").trim() || liefSchon) return;
     if (zaehle() > vorher) return;
+    this.stilleAuffangen(text, standVor);
+  },
+  stilleAuffangen(text, standVor) {
     if (this.laeuft || this.lauf.ausstehend || this.istAngehalten() || this.lauf.stumm) return;
     const letzte = [...(this.lauf.verlauf || [])].reverse().find((x) => x.rolle === "bot");
     const fragen = String(letzte?.text || "").match(/[^.!?]*\?/g) || [];
@@ -2068,6 +2081,8 @@ const Kern = {
        kernAbsichtBestaetigt); true heisst: der Kern hat nachgefragt. */
     if (this.lauf.flugNachfrage && await this.flugNachfrageAntwort(t, opts)) return;
     if (this.lauf.verpflegungNachfrage && await this.verpflegungNachfrageAntwort(t, opts)) return;
+    if (this.lauf.ankunftFrage && await this.ankunftAntwort(t, opts)) return;
+    if (this.lauf.korrekturFrage && await this.korrekturAntwort(t, opts)) return;
     if (this.lauf.kasseZusageOffen && await this.kasseZusageAntwort(t, opts)) return;
     if (await this.flugFrageLesen(t, opts)) return;
     if (await this.flugAnzahlLesen(t, opts)) return;   // "Soll ich dir die 3 passendsten heraussuchen?" (06.12.2026 wieder angebunden)
@@ -2981,11 +2996,16 @@ const Kern = {
           const gesagt = this.lauf.gespraech.filter((n) => n.role === "user").map((n) => String(n.content)).join(" ").toLowerCase()
             + " " + [...(p2.wuensche || []), ...(p2.kriterien || []).map((k) => k.id), ...(p2.ausstattung || [])].join(" ").toLowerCase();
           const haeuser = (this.lauf.letzteVorlage || []).map((id) => getItemById?.(id)).filter(Boolean);
+          /* Was er in diesem Zug in Bewertungen gelesen hat, darf er sagen
+             (24.12.2026): "Die Sauna war geschlossen" fiel sonst weg. */
+          const g = this.lauf.gespraech, ab = g.map((n) => n.role).lastIndexOf("user");
+          const gelesenJetzt = g.slice(ab + 1).filter((n) => n.role === "tool" && /"stimmen"/.test(String(n.content))).map((n) => String(n.content)).join(" ");
           const offen = [];
           for (const [wort, pruefen] of Object.entries(AUSSTATTUNG_WORT)) {
             const re = new RegExp(wort, "i");
             if (!re.test(text)) continue;
             if (re.test(gesagt)) continue;
+            if (gelesenJetzt && re.test(gelesenJetzt)) continue;
             if (haeuser.length && haeuser.every((h) => pruefen(h))) continue;
             offen.push(re);
           }
@@ -2998,6 +3018,14 @@ const Kern = {
               this.notieren("eigenschaft_ungedeckt", { woerter: offen.map((r) => r.source).slice(0, 3) });
             }
           }
+        }
+        /* Stehen Hotels UND Ferienwohnungen auf der Liste, heisst die ganze
+           Zahl nicht "72 Hotels" (24.12.2026). */
+        if (text && Werkzeugkasten.seitenTyp(this.lauf.profil || {}) === "unterkunft") {
+          const n = (this.lauf.letzteTreffer || []).length;
+          const arten = new Set((this.lauf.letzteTreffer || []).map((id) => getItemById?.(id)?.type).filter(Boolean));
+          const neu = n && arten.size > 1 ? text.replace(new RegExp(`(^|[^\\d.])${n}((?:\\s+[a-zäöüß]+)?)\\s+Hotels\\b`, "g"), `$1${n}$2 Unterkünfte`) : text;
+          if (neu !== text) { text = neu; nachricht.content = text; this.notieren("artwort_korrigiert", { zahl: n }); }
         }
         // Nach einer Vorlage im selben Zug zaehlt das Modell die Haeuser gern
         // noch einmal auf - dann bleibt nur die Frage
@@ -3326,7 +3354,7 @@ const Kern = {
             }
             const bf = kernFrage ? null : Werkzeugkasten.bestaetigungRueckfrage(this.lauf.profil || {}, this.lauf);
             if (bf) {
-              (this.lauf.bestaetigtGefragt ||= {})[bf.schluessel] = true;
+              for (const s of bf.schluesselListe || [bf.schluessel]) (this.lauf.bestaetigtGefragt ||= {})[s] = true;
               this.notieren("bestaetigung_gefragt", { schluessel: bf.schluessel });
               this.lauf.dauerWahl = bf.dauerWahl || null;
               if (bf.wirkung?.Ja) this.lauf.jaNeinOffen = { werte: bf.wirkung.Ja, satz: bf.satz, thema: bf.thema };
@@ -3380,7 +3408,7 @@ const Kern = {
             this.lauf.vorschlagOffen = null;
             this.notieren("auswahl_gefragt", { thema: v.thema, knoepfe: Object.keys(v.wirkung) });
             // Die Verpflegungsfrage als Artfrage nur einmal (06.12.2026, siehe fahrplan)
-            if (v.thema === "art" && fpJetzt.naechstes === "verpflegung") this.lauf.verpflegungArtGefragt = true;
+            if (v.thema === "art" && fpJetzt.naechstes === "verpflegung") this.lauf.verpflegungArtGefragt = (Number(this.lauf.verpflegungArtGefragt) || 0) + 1;
           }
           if (kernFrage) {
             this.lauf.chipWirkung = kernFrage.wirkung || null;
@@ -3392,8 +3420,8 @@ const Kern = {
           if (artFrage) {
             // Je Grund merken, nicht pauschal: Flug und Verpflegung sind
             // zwei verschiedene Abwaegungen fuer dieselbe Entscheidung.
-            if (this.lauf.artGefragt === true) this.lauf.artGefragt = { verpflegung: true, sterne: true };
-            (this.lauf.artGefragt ||= {})[artFrage.grund] = true;
+            if (this.lauf.artGefragt === true) this.lauf.artGefragt = { verpflegung: 1, sterne: 1 };
+            (this.lauf.artGefragt ||= {})[artFrage.grund] = (Number(this.lauf.artGefragt?.[artFrage.grund]) || 0) + 1;
             this.notieren("art_rueckfrage", { grund: artFrage.grund, offen: fpJetzt.naechstes });
             /* `fragtThema` fehlte hier, und das war der ganze Fehler
                (gemeldet 06.10.2026). Ohne diesen Eintrag fuehrt der Kern
@@ -3444,7 +3472,7 @@ const Kern = {
             fpJetzt = { ...fpJetzt, nurKern: true, kernFragt: true, naechstes: null,
               chips: "Anderes Haus | Anderer Zeitraum | Ich mache das selbst",
               // Fragezeichen aus dem Fehlertext raus: Eine Frage je Nachricht
-              satz: `Hier komme ich nicht weiter: ${sg.fehler.replace(/\s+/g, " ").replace(/\?/g, ".").trim().slice(0, 120)}. `
+              satz: `Hier komme ich nicht weiter: ${(() => { const s = sg.fehler.replace(/\s+/g, " ").replace(/\?/g, ".").trim(); return s.length <= 120 ? s.replace(/[.\s]+$/, "") : (s.match(/^.{20,160}?[.!](?=\s)/)?.[0] || `${s.slice(0, 117).replace(/\s+\S*$/, "")} …`).replace(/[.\s]+$/, ""); })()}. `
                 + "Sollen wir ein anderes Haus nehmen, den Zeitraum ändern, oder machst du den Rest selbst?" };
           }
           /* Welche Rueckfrage diesen Zug belegt (12.11.2026).
@@ -3607,6 +3635,9 @@ const Kern = {
              Agenten starr. */
           if (freierZug && fpJetzt.satz) {
             this.notieren("freier_zug", { art: this.lauf.nachrichtArt, offen: fpJetzt.naechstes });
+            // Die Artfrage zaehlt auch hier mit - sonst kaeme sie bei lauter Zwischenfragen endlos (24.12.2026)
+            const ag = fpJetzt.naechstes === "verpflegung" ? Werkzeugkasten.artRueckfrage(this.lauf.profil || {}, this.lauf) : null;
+            if (ag) this.lauf.artGefragt = { ...(this.lauf.artGefragt || {}), [ag.grund]: (Number(this.lauf.artGefragt?.[ag.grund]) || 0) + 1 };
           }
           /* Auch wenn der Kern seine Frage zurueckhaelt, wird die Annahme
              gesagt. Sonst bliebe sie liegen, bis die Person wieder auf
@@ -4366,6 +4397,9 @@ const Kern = {
     }
     this.laeuft = false;
     await this.zug();
+    // Dieselbe Regel wie in eingabe: Nach einem Seitenwechsel darf es auch nicht still bleiben (24.12.2026)
+    const zuletzt = [...(this.lauf.verlauf || [])].reverse().find((x) => x.rolle === "user" || x.rolle === "bot");
+    if (zuletzt?.rolle === "user") this.stilleAuffangen(zuletzt.text, JSON.stringify(this.FESTE_FELDER.map((f) => this.lauf.profil?.[f] ?? null)));
   },
 
   /* ==================================================================
@@ -4964,16 +4998,19 @@ const Kern = {
       hinweis: "Der Chat hat gefragt, welche Region dazukommen soll. Ruf KEIN Werkzeug und schreib nichts dazu." } };
   },
 
-  engstelleVorRundgang(liste, p, { immer = false } = {}) {
-    if (!liste?.length || !this.lauf) return null;
+  engstelleVorRundgang(liste, p, { immer = false, leer = false } = {}) {
+    if (!liste || (!liste.length && !leer) || !this.lauf) return null;
     if (liste.length >= Werkzeugkasten.ENGSTELLE_FRAGE_GRENZE && !immer) return null;
     /* engstelle() haelt `lauf.letzteEngstelle` fest - ohne diesen Lauf
        weiss die Rueckfrage nicht, woran es liegt. Einmal je Stand, der
        Satz selbst wird hier nicht ausgegeben. */
     try { Werkzeugkasten.engstelle(liste, p, this.lauf); } catch { /* dann eben ohne */ }
+    // Mit null Haeusern geht es ohne Aenderung nicht weiter, also darf die Frage noch einmal kommen
+    if (leer && this.lauf.engstelleGefragt) { delete this.lauf.engstelleGefragt.leer; }
     const ef = Werkzeugkasten.engstelleRueckfrage(p, this.lauf);
     if (!ef) return null;
     (this.lauf.engstelleGefragt ||= {})[ef.grund] = true;
+    if (leer) this.lauf.engstelleGefragt.leer = true;
     (this.lauf.engstelleZahl ||= {})[ef.grund] = this.lauf.letzteEngstelle?.jetzt ?? liste.length;
     // Siehe oben: Auch ein getipptes "ja" soll die Ausweitung ausloesen.
     this.lauf.engstelleOffen = { feld: ef.grund, werte: ef.werte || null, kandidaten: ef.kandidaten || [] };
@@ -5253,8 +5290,43 @@ const Kern = {
     /* Seit 08.12.2026 (Stufe 5): "Der Flug geht um 9 Uhr" ist keine Ankunft
        am Haus - das Modell bestaetigt, bevor der Kern die Zeit eintraegt. */
     if (!(await this.kernAbsichtBestaetigt(t, opts, "ankunft", `Die Person sagt, wann sie an der Unterkunft ankommt (gegen ${uhr})`))) return;
-    p.ankunft = wert;
+    p.ankunft = wert; delete p.ankunftAngenommen;
+    this.lauf.ankunftFrage = null;
     this.notieren("ankunft_gesagt", { wert: p.ankunft });
+    /* Fehlte genau das im Formular, geht die Buchung weiter (24.12.2026,
+       kombi-lauf) - sonst hing es daran, ob das Modell daran denkt. */
+    if (this.lauf.formularFehlt === this.lauf.gewaehlt && this.lauf.gewaehlt && !this.lauf.fortsetzenMit) this.lauf.fortsetzenMit = "buchung_vorbereiten";
+    this.lauf.formularFehlt = null;
+  },
+
+  /* Keine Frage ein drittes Mal, wenn sich nichts geaendert hat (Tom,
+     24.12.2026). Gilt fuer jeden Satz des Agenten, egal ob Kern oder Modell
+     ihn schreibt: Im Lauf von Tom wechselten sich drei Fragen beim Buchen
+     endlos ab, und jede einzelne Bremse sah nur ihre eigene Stelle.
+     "Nichts geaendert" heisst: gleicher Stand, gleiche Seite, gleiches Haus.
+     Dann nennt er das Hindernis und die Auswege; die Knoepfe bleiben.
+     Offene Angebote ("Welches genauer ansehen?") halten nichts auf. */
+  FRAGE_ANGEBOT: /genauer ansehen|vormerken|noch etwas|sonst noch|weiterhelfen|mehr (wissen|erfahren)/i,
+  schleifenbremse(text) {
+    try {
+      const m = String(text).match(/(?:^|(?<=[.!?:]\s))[^.!?]*\?(?=[^?]*$)/);
+      const frage = m ? m[0].trim() : "";
+      if (frage.length < 12 || this.FRAGE_ANGEBOT.test(frage)) return text;
+      const l = this.lauf, key = frage.toLowerCase().replace(/\s+/g, " ");
+      const kasse = typeof Kasse !== "undefined" ? Kasse.stand?.() : null;
+      const roh = JSON.stringify([l.profil || {}, l.gewaehlt || null, l.letzteVorlage || [], l.seite || null, kasse?.schritt ?? null, kasse?.gesamt ?? null]);
+      let stand = 0; for (let i = 0; i < roh.length; i++) stand = (stand * 31 + roh.charCodeAt(i)) | 0;   // nur ein Abdruck, der Verlauf bleibt klein
+      const z = (l.fragenZaehler ||= {});
+      z[key] = z[key]?.stand === stand ? { mal: z[key].mal + 1, stand } : { mal: 1, stand };
+      if (z[key].mal < 3) return text;
+      this.notieren("frage_schleife", { frage: frage.slice(0, 120), mal: z[key].mal });
+      const kern = frage.replace(/\?\s*$/, "");
+      const selbst = kasse ? "die Buchung selbst auf der Seite zu Ende bringen" : "„Entscheide du“ schreiben oder selbst auf der Seite weitermachen";
+      const statt = z[key].mal === 3
+        ? `An dieser Stelle komme ich ohne deine Entscheidung nicht weiter. Offen ist: „${kern}“. Du kannst antworten${kasse ? " oder " : ", "}${selbst}.`
+        : `Ich warte mit der offenen Entscheidung, bis du so weit bist. Du kannst auch ${selbst}.`;
+      return String(text).replace(m[0], statt).trim();
+    } catch { return text; }
   },
 
   // Ein Satz des Kerns, der auch im Verlauf fuer das Modell steht
@@ -5452,7 +5524,9 @@ const Kern = {
     if (r?.gefragt) { this.lauf.kasseZusageOffen = id; return true; }
     if (r?.wahl === "ja") {
       this.lauf.kasseZugesagt = id;
-      this.lauf.fortsetzenMit = "buchung_vorbereiten";
+      // Nach einer Selbstkorrektur steht die Buchung schon auf der Pruefseite (24.12.2026)
+      this.lauf.fortsetzenMit = this.lauf.korrekturZusage === id ? "buchung_abschliessen" : "buchung_vorbereiten";
+      this.lauf.korrekturZusage = null;
       this.notieren("kasse_zusage", { id, ja: true });
       return false;
     }
@@ -5465,6 +5539,52 @@ const Kern = {
       this.lauf.chips = []; AgentPanel.setSuggestions([]);
       this.sichern();
       return true;
+    }
+    return false;
+  },
+
+  // Die zwei Auswege, wenn sich in der Kasse etwas nicht einstellen laesst (24.12.2026)
+  /* Antwort auf "Wann ungefaehr ist die Ankunft?" (24.12.2026). Eine blosse
+     Uhrzeit gilt sofort, alles andere liest das Modell. Bis zur Antwort
+     bleibt die Frage offen; Gegenfragen gehen den normalen Weg. */
+  async ankunftAntwort(t, opts = {}) {
+    const l = this.lauf, id = l.ankunftFrage;
+    if (typeof Werkzeuge === "undefined" || Werkzeuge.seite() !== "checkout" || l.gewaehlt !== id) { l.ankunftFrage = null; return false; }
+    const roh = String(t || "").trim();
+    const zahl = roh.match(/^(?:so |circa |ca\.? |etwa |ungef(?:ä|ae)hr |gegen |um |ab )*(\d{1,2})(?:[:.](\d{2}))?\s*(?:uhr|h)?[.!]?$/i);
+    const uhr = zahl && Number(zahl[1]) <= 23 ? this.ankunftKernLesen(`${zahl[1]}${zahl[2] ? `:${zahl[2]}` : ""} uhr`)?.wert : null;
+    let wahl = uhr;
+    if (!wahl) {
+      if (this.ankunftKernLesen(roh)) return false;   // Uhrzeit im Satz: ankunftLesen laesst das Modell bestaetigen
+      const r = await this.auswahlKlaeren(t, opts, "ankunft_zeit", Werkzeugkasten.ANKUNFT_WAHL, null);
+      if (r?.gefragt) return true;
+      wahl = r?.wahl || null;
+    }
+    if (!wahl) return false;
+    l.ankunftFrage = null; l.formularFehlt = null;
+    if (!opts.gezeigt) { this.sagen(t, "user"); opts.gezeigt = true; }
+    if (wahl === "offen") Werkzeugkasten.ankunftOffen(this);
+    else { const p = (l.profil ||= {}); p.ankunft = wahl; delete p.ankunftAngenommen; this.notieren("ankunft_gesagt", { wert: wahl }); }
+    l.fortsetzenMit = "buchung_vorbereiten";
+    return false;
+  },
+
+  async korrekturAntwort(t, opts = {}) {
+    const f = this.lauf.korrekturFrage;
+    this.lauf.korrekturFrage = null;
+    const optionen = [
+      { key: "so", label: `Trotzdem buchen: ${f.chips[0]}`, sinn: "ich soll so buchen, wie es jetzt eingestellt ist", chip: f.chips[0] },
+      { key: "anders", label: `Nicht buchen, sondern: ${f.chips[1]}`, sinn: "ich soll etwas anderes suchen", chip: f.chips[1] }];
+    const r = await this.auswahlKlaeren(t, opts, "korrektur", optionen, null);
+    if (r?.gefragt) { this.lauf.korrekturFrage = f; return true; }
+    if (r?.wahl) this.notieren("korrektur_antwort", { id: f.id, wahl: r.wahl });
+    if (r?.wahl === "so") {
+      this.lauf.korrekturAkzeptiert = { id: f.id, punkte: f.punkte };
+      this.lauf.fortsetzenMit = "buchung_abschliessen";
+    } else if (r?.wahl === "anders") {
+      if (f.punkte.includes("Verpflegung")) Object.assign(this.lauf.profil ||= {}, { typ: "hotel", artGenannt: true, artEgal: false });
+      this.lauf.neuSuchen = true;
+      this.lauf.fortsetzenMit = "suchen";
     }
     return false;
   },
@@ -6804,6 +6924,11 @@ const Kern = {
     this.lauf.rahmenEinstellen = { y: r.y, vorschlaege: r.vorschlaege, kasse: r.kasse || null };
     if (hier !== r.pfad) {
       this.rahmenZiel = { pfad: r.pfad, y: r.y, vorschlaege: r.vorschlaege, t: Date.now() };
+      /* Die eigene Rueckkehr auf eine Hausseite ist keine Wahl der Person
+         (24.12.2026, Toms Lauf nachgespielt): Sonst stand "Du hast X schon
+         ausgewaehlt" im Chat und `selbst_geoeffnet` im Protokoll. */
+      const haus = /stay\.html/.test(r.pfad) ? new URLSearchParams(r.pfad.split("?")[1] || "").get("id") : null;
+      if (haus) this.lauf.gewaehlt = haus;
       this.sichern();
       // Von der Hausseite zur Liste ueber den sichtbaren Zurueck-Pfeil (09.12.2026, Ben)
       // Im Bericht-Arm ist der Zeiger unsichtbar und die Seite verdeckt: direkt dorthin, unter der Abdeckung (17.12.2026)
@@ -6964,9 +7089,16 @@ const Kern = {
      rausgehen muessen"). Der Schnellblick (Werkzeugkasten.ueberAuswahl)
      klickt dann direkt die Karte in der offenen Ansicht. */
   ansichtBleibt(werkzeug, args) {
-    if (werkzeug !== "haus_details" || typeof Vorschlaege === "undefined" || !Vorschlaege.offen) return false;
+    // Seit 24.12.2026 auch fuer den Vergleich (die Tabelle rechnet der Kern, er muss nirgends hin) und fuer
+    // Fragen, die die Vorschlaege meinen koennen ("wie ist das WLAN bei beiden?")
+    if (!["haus_details", "haeuser_vergleichen", "faq_nachschlagen"].includes(werkzeug) || typeof Vorschlaege === "undefined" || !Vorschlaege.offen) return false;
     if (typeof document === "undefined" || !document.getElementById("vorschlagSchirm")) return false;
     const vorlage = (this.lauf.letzteVorlage || []).map((x) => (typeof x === "string" ? x : x?.id));
+    if (werkzeug === "faq_nachschlagen") {
+      const letzte = String([...(this.lauf.gespraech || [])].reverse().find((n) => n.role === "user")?.content || "");
+      return Werkzeugkasten.themenIm(letzte).length > 0;
+    }
+    if (werkzeug === "haeuser_vergleichen") return vorlage.length > 1 && (args?.ids || []).every((id) => vorlage.includes(id));
     return !!args?.id && vorlage.includes(args.id);
   },
 

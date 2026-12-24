@@ -29,6 +29,7 @@ let guest = { name: "", mail: "" };
    Vertrauensmasses. Fuer die Hypothesen war sie nur ein Nebenwert.
    ================================================================== */
 let reisende = [];          // [{ name, geburt, gepaeck }]
+let ankunftSelbst = "";     // von der Person selbst gewaehlt - korrigiert der Agent nicht
 let ankunft = "";           // voraussichtliche Ankunft am Haus
 /* Lastschrift ist Standard (16.12.2026, Entscheidung des Nutzers): Die
    vorausgewaehlte Kreditkarte mit 2 % Gebuehr war dieselbe Sorte Falle wie
@@ -117,7 +118,7 @@ function kasseMerken() {
   try {
     sessionStorage.setItem(kasseSchluessel(), JSON.stringify({
       reisende: reisende.map((r) => ({ name: r.name })),
-      ankunft, zahlung, mail: guest.mail,
+      ankunft, ankunftSelbst, zahlung, mail: guest.mail,
     }));
   } catch { /* ohne Speicher */ }
 }
@@ -131,6 +132,7 @@ function kasseHolen() {
     if (alt.name) r.name = alt.name;
   });
   if (g.ankunft) ankunft = g.ankunft;
+  if (g.ankunftSelbst) ankunftSelbst = g.ankunftSelbst;
   if (g.zahlung) zahlung = g.zahlung;
   if (g.mail) guest.mail = g.mail;
 }
@@ -147,7 +149,7 @@ const Kasse = {
     const zimmer = entry.rooms?.[roomIdx]?.name || null;
     const board = entry.boards?.[boardIdx]?.key || null;
     return {
-      id: entry.id, schritt: step, versicherung: false, versicherungAngebot: false, zahlung,
+      id: entry.id, schritt: step, ankunftSelbst: !!ankunft && ankunftSelbst === ankunft, versicherung: false, versicherungAngebot: false, zahlung,
       zahlungsarten: [
         { wert: "karte", label: "Kreditkarte", zusatz: `2 % Gebühr, hier ${formatPrice(kartengebuehr(p.total) || Math.round(p.total * KARTENGEBUEHR))}`, hinweis: "sofortige Bestätigung" },
         { wert: "lastschrift", label: "Lastschrift", zusatz: "ohne Gebühr", hinweis: "Bestätigung nach einem Werktag" },
@@ -468,7 +470,7 @@ ${flugAbschnitt()}
     el.addEventListener("input", uebernehmen);
     el.addEventListener("change", uebernehmen);
   });
-  document.getElementById("cAnkunft").addEventListener("change", (e) => { ankunft = e.target.value; kasseMerken(); });
+  document.getElementById("cAnkunft").addEventListener("change", (e) => { ankunft = e.target.value; ankunftSelbst = e.isTrusted ? ankunft : ""; kasseMerken(); });
   main.querySelectorAll(".js-zahlung").forEach((el) =>
     el.addEventListener("change", () => { zahlung = el.value; kasseMerken(); renderSummary(); }));
   document.getElementById("gMail")?.addEventListener("input", (e) => {

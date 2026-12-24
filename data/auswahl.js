@@ -49,15 +49,9 @@ const Auswahl = {
   passtGruppe(h, v) {
     const personen = (v.erwachsene || 0) + (v.kinder || 0) || v.personen || 0;
     if (!personen) return true;
-    /* Nur fuer Erwachsene, aber Kinder reisen mit (09.12.2026). In Bens
-       viertem Durchlauf wurde einer Familie mit einem Zweijaehrigen
-       Punta Granito vorgelegt und gebucht - ein Haus mit "Adults only"
-       (ab 16 oder 18, f-adults-only). Ein Kind unter 16 oder ohne
-       bekanntes Alter schliesst solche Haeuser aus; Liste und Agent
-       nutzen dieselbe Regel. */
-    const alter = Array.isArray(v.kinderAlter) ? v.kinderAlter : [];
-    const jungesKind = (v.kinder || 0) > 0 && (alter.length < (v.kinder || 0) || alter.some((a) => a == null || Number(a) < 16));
-    if (jungesKind && (h.amenities || []).includes("adultsOnly")) return false;
+    /* "Nur fuer Erwachsene" gibt es seit dem 24.12.2026 nicht mehr (Tom):
+       Familien verloren dadurch unbemerkt 15 der 68 Fuenf-Sterne-Hotels.
+       Das Alter der Kinder schliesst kein Haus mehr aus. */
     if (h.type === "apartment") return (h.maxGuests || 0) >= personen;
     // Hotels: die Zimmerzahl waechst mit der Gruppe (29.11.2026, zimmerZahlFuer in data/ziele.js)
     return true;

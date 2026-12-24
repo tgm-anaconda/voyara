@@ -47,6 +47,10 @@ const { chromium } = require(ort);
        beim Ansehen nachlesen kann, was der Agent getan hat. Nur fuer Filme;
        zaehlt in diesem Lauf als schritte_geoeffnet, die Messung echter
        Teilnehmender beruehrt es nicht. */
+    // DATUM=2027-01-15 stellt den Tag, die Uhr laeuft normal weiter (24.12.2026)
+    if (process.env.DATUM) await c.addInitScript((v) => {
+      const D = Date; window.Date = class extends D { constructor(...x) { if (x.length) super(...x); else super(D.now() + v); } static now() { return D.now() + v; } };
+    }, new Date(process.env.DATUM + "T10:00:00").getTime() - Date.now());
     if (process.env.AUFKLAPPEN) await c.addInitScript(() => {
       const auf = () => document.querySelectorAll(".msg.schritte:not(.offen) .schritte-kopf").forEach((k) => { if (!k.dataset.filmAuf) { k.dataset.filmAuf = "1"; setTimeout(() => k.click(), 400); } });
       new MutationObserver(auf).observe(document, { childList: true, subtree: true });

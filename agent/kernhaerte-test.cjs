@@ -142,8 +142,28 @@ async function lauf(thema, vor, du, args, zusatz = {}) {
   // Ein Ja auf einen Vorschlag des Agenten muss dagegen ankommen
   const VORSCHLAG = [["Soll ich Hamburg als Abflughafen nehmen?", "ja gerne", { flugAb: "Hamburg" }, "flugAb", { ...H, flug: true, zielId: "kreta" }], ["Soll ein Flug dazu?", "ja", { flug: true }, "flug", H], ["Soll ich mit Halbpension rechnen?", "ja passt", { verpflegung: "halb" }, "verpflegung", { ...HF }],
     ["Sollen wir es bis 150 € pro Nacht versuchen?", "ok", { maxPreis: 150 }, "maxPreis", HF], ["Soll ich auf Kreta schauen?", "ja gern", { ziel: "kreta" }, "zielId", H], ["Passt euch der Juli?", "ja", { monat: 7 }, "monat", ohne("monat")], ["Wollt ihr 10 Nächte bleiben?", "genau", { naechte: 10 }, "naechte", ohne("naechte")],
-    ["Soll ich nach Hotels mit Pool suchen?", "ja bitte", { ausstattung: ["pool"] }, "ausstattung", H]];
+    ["Soll ich nach Hotels mit Pool suchen?", "ja bitte", { ausstattung: ["pool"], ausstattung_filter: "filtern" }, "ausstattung", H]];
   for (const [frage, du, m, feld, vor] of VORSCHLAG) { FRAGE_TEXT = frage; const r = await lauf(null, vor, du, { ...JA, ...m, selbst_genannt: [{ zielId: "ziel", monat: "zeit", naechte: "dauer" }[feld] || feld] }); FRAGE_TEXT = null; werte("ja auf vorschlag", text(r.p[feld]) === text(Object.values(m)[0]), `"${frage}" / "${du}" -> ${feld}=${text(r.p[feld])}`); }
+  // --- Teil 6: Toms Lauf vom 23.12. (24.12.2026) ---
+  {
+    const T = (name, ok) => werte("toms lauf", ok, name);
+    // Dieselbe Frage bei gleichem Stand: das dritte Mal nennt er das Hindernis; aendert sich der Stand, zaehlt es neu
+    KN.lauf = { profil: { naechte: 7 }, protokoll: [], gespraech: [] }; const altN = KN.notieren; KN.notieren = () => {};
+    const F = "Soll ich die Buchung jetzt abschließen?", G2 = "Möchtest du selbst alles noch einmal prüfen?", s = (t) => KN.schleifenbremse(t);
+    T("zweimal bleibt", s(F) === F && s(G2) === G2 && s(F) === F && s(G2) === G2);
+    const drei = s(`Der Flug steht. ${F}`), vier = s(F);
+    T("drittes Mal nennt Hindernis und Auswege", !drei.includes("?") && drei.startsWith("Der Flug steht.") && /ohne deine Entscheidung/.test(drei) && /Entscheide du/.test(drei));
+    T("viertes Mal kein Echo", vier !== drei && !vier.includes("?"));
+    KN.lauf.profil.naechte = 8; T("neuer Stand zaehlt neu", s(F) === F);
+    T("offene Angebote bleiben", [1, 2, 3, 4].every(() => s("Welches möchtest du dir genauer ansehen?").endsWith("?")));
+    KN.notieren = altN;
+    // 60 € pro Person und 360 € fuer sechs: keine Rueckfrage; ein anderer Betrag schon
+    const kon = (m) => { const k = { lauf: { profil: { maxPreis: 360, preisProPerson: 60 }, selbstGelesen: ["maxPreis"], zugSeit: 1 }, notieren() {} }; const a = { maxPreis: m }; WK.kernGegenModell(a, k); return k.lauf.leseKonflikt || null; };
+    T("60 je Person = 360", !kon(60) && !kon(360)); T("anderer Betrag wird geklaert", !!kon(80));
+    // Hotels und Ferienwohnungen getrennt
+    const HO = vm.runInContext("HOTELS.slice(0,5)", ctx), AP = vm.runInContext("APARTMENTS.slice(0,3)", ctx), u = WK.umfang([...HO, ...AP], G);
+    T("Umfang je Art", u.hotels?.anzahl === 5 && u.ferienwohnungen?.anzahl === 3 && !WK.umfang(HO, G).hotels);
+  }
   console.log(Object.entries(z).map(([k, [a, b]]) => `${k} ${a}/${b}`).join("   "));
   const max = process.argv.includes("--alle") ? 9999 : 25; console.log(fehl.slice(0, max).join("\n")); if (fehl.length > max) console.log(`... ${fehl.length} insgesamt`);
   const je = {}; fehl.forEach((x) => { const k = x.match(/^\[(.*?)\] (\w+)/) || [0, x.slice(0, 14), ""]; je[`${k[1]}/${k[2]}`] = (je[`${k[1]}/${k[2]}`] || 0) + 1; }); if (fehl.length) console.log(JSON.stringify(je));
