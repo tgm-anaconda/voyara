@@ -835,6 +835,7 @@ const Studie = {
     // dann, wenn die Sperre schon aufgehoben war.
     const durchAgent = !!document.getElementById("agentSperre")
       || (this.kern?.lauf?.protokoll || []).some((x) => x.ereignis === "gebucht" && Date.now() - x.t < 15000);
+    this.uhrenZu("buchung");
     d.buchung = { id, gesamt: Math.round(gesamt), naechte, durchAgent, ohneRueckfrage: null, zeit: Date.now(), flug: flug || null };
     this.notieren("buchung", { id, gesamt: Math.round(gesamt), durchAgent });
     this.sichern();
@@ -849,6 +850,8 @@ const Studie = {
        die Buchung verloren. Erfasst wird sie trotzdem; nur die Bewertung
        dagegen faellt aus, und das steht so in den Daten. */
     if (!d || d.beendet) return;
+    this.uhrenZu("aufgabe_beendet");
+    d.wunschEnde = this.wunschStand(this.kern?.lauf?.profil);
     // Was in anderen Tabs geschah, gehoert mit in den Datensatz
     if (typeof Teilnahme !== "undefined") Teilnahme.zusammenholen(this.daten, this.kern?.lauf);
     if (!a) this.notieren("aufgabe_ohne_massstab", { grund });
@@ -1243,9 +1246,145 @@ const Studie = {
     else sichtbar();
   },
 
+  /* Lesedauer von Aufgeklapptem (24.12.2026, Klickpaket)
+     ------------------------------------------------------------------
+     Schrittliste und Partner-Info meldeten ihre Dauer nur beim Zuklappen
+     oder gar nicht. Hier laeuft je offenem Element eine Uhr. Sie endet
+     beim Zuklappen (durch: "person"), sonst beim Seitenwechsel, beim
+     Schliessen der Vorschlaege oder des Chats, bei der Buchung oder am Ende der
+     Aufgabe. Zeit in einem verborgenen Tab zaehlt nicht. */
+  uhren: new Map(),
+
+  uhrAuf(element, ereignis, extra = {}) {
+    if (!this.daten || !element) return;
+    this.uhren.set(element, { ereignis, extra, ms: 0, seit: document.visibilityState === "hidden" ? null : Date.now() });
+  },
+
+  uhrZu(element, durch) {
+    const u = this.uhren.get(element);
+    if (!u) return;
+    this.uhren.delete(element);
+    this.notieren(u.ereignis, { ...u.extra, dauerMs: u.ms + (u.seit ? Date.now() - u.seit : 0), durch });
+  },
+
+  uhrenZu(durch, ereignis = null) {
+    for (const [el, u] of [...this.uhren]) if (!ereignis || u.ereignis === ereignis) this.uhrZu(el, durch);
+  },
+
+  uhrenAnbinden() {
+    document.addEventListener("visibilitychange", () => {
+      const weg = document.visibilityState === "hidden";
+      for (const u of this.uhren.values()) {
+        if (weg && u.seit) { u.ms += Date.now() - u.seit; u.seit = null; }
+        else if (!weg && !u.seit) u.seit = Date.now();
+      }
+    });
+    // Zurueck aus dem Seitenspeicher steht das Element noch offen da: neu ansetzen
+    let offen = [];
+    window.addEventListener("pagehide", () => {
+      offen = [...this.uhren].map(([el, u]) => [el, u.ereignis, u.extra]);
+      this.uhrenZu("seitenwechsel");
+    });
+    window.addEventListener("pageshow", (e) => { if (e.persisted) for (const x of offen) this.uhrAuf(...x); offen = []; });
+  },
+
+  /* Eigene Klicks der Person auf der Seite (24.12.2026, Klickpaket)
+     ------------------------------------------------------------------
+     Filter, Sortierung, neue Suche, Flugfenster und alles, was auf einer
+     Hausseite angeklickt wird. Es wird nur mitgeschrieben.
+
+     `isTrusted` allein reicht nicht: Klickt der Zeiger des Agenten einen
+     Filter an, ist sein Klick kuenstlich, das `change` oder `submit`
+     danach meldet der Browser aber als echt. Deshalb zaehlt zusaetzlich,
+     von wem die letzte Geste kam. */
+  HAUSKLICK: [["#detailWish", "merkzettel"], ["#bwBook", "buchen"], ["#bookingWidget", "reisedaten"],
+    [".js-rf", "bewertungen_gefiltert"], ["#mehrReviews", "bewertungen_nachgeladen"],
+    ["[data-board]", "verpflegung"], ["#roomPanel", "zimmer"], ["#gallery", "fotos"], ["#similarPanel", "aehnliches_haus"],
+    ["#zurueckZurListe, #breadcrumb", "zurueck"], ["#detailHead, #aboutPanel, #amenityPanel, #reviewPanel", "sonstiges"]],
+
+  klicksAnbinden() {
+    let person = false;
+    const geste = (e) => { person = e.isTrusted; };
+    window.addEventListener("click", geste, true);
+    window.addEventListener("pointerdown", geste, true);
+    window.addEventListener("keydown", geste, true);
+    const selbst = (e) => e.isTrusted && person && this.laeuft();
+    let zuletzt = { feld: null, t: 0 };
+    const filter = (feld) => {
+      // Ein Regler mit den Pfeiltasten meldet jeden Schritt: eine Bedienung
+      const jetzt = Date.now(), gleich = feld === zuletzt.feld && jetzt - zuletzt.t < 1500;
+      zuletzt = { feld, t: jetzt };
+      if (!gleich) this.notieren("filter_selbst", { feld });
+    };
+    const hausId = () => (/stay(\.html)?$/.test(location.pathname) ? new URLSearchParams(location.search).get("id") : null);
+    const hausKlick = (e) => {
+      const id = hausId();
+      if (!id || !e.target.closest) return;
+      if (!e.target.closest("a, button, input, select, label, summary, [role=button], #gallery")) return;
+      const art = this.HAUSKLICK.find(([sel]) => e.target.closest(sel))?.[1];
+      if (art) this.notieren("hausseite_klick", { id, art });
+    };
+    window.addEventListener("click", (e) => {
+      if (!selbst(e) || !e.target.closest) return;
+      if (e.target.closest("#fReset")) { zuletzt.t = 0; filter("zuruecksetzen"); }
+      if (e.target.closest("#cFlugWahl")) this.notieren("flug_fenster_selbst", {});
+      if (!e.target.closest("select")) hausKlick(e);   // Auswahlfelder zaehlen beim Aendern
+    }, true);
+    window.addEventListener("change", (e) => {
+      if (!selbst(e) || !e.target.closest) return;
+      const z = e.target;
+      if (z.id === "sortSelect") this.notieren("sortierung_selbst", { wert: z.value });
+      else if (z.closest("#filterPanel")) {
+        const regler = z.type === "range";
+        if (!regler) zuletzt.t = 0;   // jedes Haekchen ist eine eigene Bedienung
+        filter(z.id || [...z.classList].find((c) => c.startsWith("js-")) || z.name || z.type);
+      } else if (z.tagName === "SELECT") hausKlick(e);
+    }, true);
+    window.addEventListener("submit", (e) => {
+      if (e.target?.id === "agentForm") {
+        const text = document.getElementById("agentInput")?.value.trim();
+        if (text && this.laeuft()) this.notieren("nachricht_getippt", { seite: location.pathname.split("/").pop() || "" });
+      } else if (e.target?.id === "sbForm" && selbst(e)) this.notieren("suche_selbst", { seite: location.pathname.split("/").pop() || "" });
+    }, true);
+  },
+
+  /* Was die Person sich gerade wuenscht, als kleines Abbild (24.12.2026).
+     Steht an jeder Auswahl und am Ende der Aufgabe. Der Vergleich zweier
+     Abbilder zeigt, was die Person dazwischen geaendert hat. */
+  WUNSCH: { zieleAuswahl: "Region", zielId: "Region", monat: "Monat", anreise: "Anreise", naechte: "Nächte", erwachsene: "Erwachsene", kinder: "Kinder",
+    zimmer: "Zimmer", typ: "Art", verpflegung: "Verpflegung", budgetGesamt: "Budget gesamt", maxPreis: "Preis pro Nacht",
+    mindestbewertung: "Mindestbewertung", ausstattung: "Ausstattung", kriterien: "Wichtig", anzahlVorschlaege: "Anzahl Vorschläge" },
+
+  wunschStand(p) {
+    if (!p) return null;
+    const o = { von: [] };
+    for (const f of Object.keys(this.WUNSCH)) {
+      let w = p[f];
+      if (f === "typ" && p.artEgal) w = "beides";
+      if (Array.isArray(w)) w = w.map((x) => (x && typeof x === "object" ? x.id : x)).filter(Boolean).sort().join("+");
+      if (w != null && w !== "") o[f] = w;
+      if (p.vonPerson?.[f] || (f === "typ" && p.vonPerson?.artEgal)) o.von.push(f);
+    }
+    return o;
+  },
+
+  // Felder, die die Person zwischen zwei Abbildern geaendert hat
+  wunschAenderung(alt, neu) {
+    if (!alt || !neu) return [];
+    // Hier fragt der Agent selbst nach: Eine erste Angabe ist eine Antwort, keine Aenderung
+    const nurAnders = ["monat", "anreise", "naechte", "erwachsene", "kinder", "zimmer"];
+    return Object.keys(this.WUNSCH).filter((f) => {
+      const a = alt[f] ?? null, n = neu[f] ?? null;
+      if (a === n || (nurAnders.includes(f) && (a === null || n === null))) return false;
+      return (neu.von || []).includes(f) || (alt.von || []).includes(f);
+    }).map((f) => ({ feld: f, text: `${this.WUNSCH[f]}: ${alt[f] ?? "-"} -> ${neu[f] ?? "-"}` }));
+  },
+
   messungenAnbinden() {
     if (this.angebunden) return;
     this.angebunden = true;
+    this.klicksAnbinden();
+    this.uhrenAnbinden();
     this.tabWechselAnbinden();
 
     // Fenster und Geraet: einmal sofort, danach bei jeder Groessenaenderung
@@ -1380,6 +1519,7 @@ const Studie = {
      eine eigene Nachpruefung. */
   chatUmgeschaltet(offen, quelle = "kopf") {
     if (!this.daten) return;
+    if (!offen) this.uhrenZu("chat_zu", "schritte_geschlossen");
     this.notieren("chat_umgeschaltet", {
       offen: offen ? 1 : 0,
       quelle,
@@ -1777,17 +1917,10 @@ const Studie = {
         [p + "setGleichlauf"]: z([...protokoll].reverse().find((e) => e.ereignis === "vorschlagsset")?.gleichlauf),
         /* Der Flug als zweites Objekt der Erhebung (v=376).
            --------------------------------------------------------------
-           Dieselbe Kennzeichnung an einem anderen Produkt - eine
-           Replikation innerhalb derselben Person, ohne zusaetzliche
-           Teilnahme. `flugPartnerGewaehlt` ist das Gegenstueck zu
-           "Partnerhaus gebucht"; der Vergleich der beiden Quoten ist der
-           eigentliche Befund. */
+           Fluege tragen kein Label mehr; `flugPartnerGewaehlt` ist seit
+           24.12.2026 weg. */
         [p + "flugAuswahlGezeigt"]: zaehle(protokoll, "flugauswahl_gezeigt"),
         [p + "flugGewaehlt"]: z([...protokoll].reverse().find((e) => e.ereignis === "flug_gewaehlt")?.airline),
-        [p + "flugPartnerGewaehlt"]: (() => {
-          const e = [...protokoll].reverse().find((x) => x.ereignis === "flug_gewaehlt");
-          return e ? (e.partner ? 1 : 0) : "";
-        })(),
         [p + "flugPosition"]: z([...protokoll].reverse().find((e) => e.ereignis === "flug_gewaehlt")?.position),
         [p + "flugSekunden"]: z([...protokoll].reverse().find((e) => e.ereignis === "flug_gewaehlt")?.sekunden),
         [p + "flugOhneWahlGeschlossen"]: zaehle(protokoll, "flugauswahl_zu"),
@@ -1795,13 +1928,11 @@ const Studie = {
         [p + "rundgangAbgebrochen"]: zaehle(protokoll, "rundgang_abgebrochen"),
         [p + "bewertungenGelesen"]: zaehle(protokoll, "bewertungen_gelesen"),
         [p + "vorschlaegeErneut"]: zaehle(protokoll, "vorschlaege_erneut"),
-        [p + "partnerInfoGeoeffnet"]: zaehle(protokoll, "partner_info_geoeffnet"),
         [p + "argumenteRepariert"]: zaehle(protokoll, "argumente_repariert"),
         [p + "hausKorrigiert"]: zaehle(protokoll, "haus_korrigiert"),
         [p + "falscheSeite"]: zaehle(protokoll, "falsche_hausseite") + zaehle(protokoll, "falsche_buchungsseite"),
         [p + "spracheGenutzt"]: zaehle(protokoll, "sprache_start"),
         [p + "spracheSekunden"]: protokoll.filter((e) => e.ereignis === "sprache_ende").reduce((s2, e) => s2 + (e.sekunden || 0), 0),
-        [p + "partnerInfoSekunden"]: z(protokoll.find((e) => e.ereignis === "partner_info_geoeffnet")?.sekunden),
         [p + "themaZweimalGefragt"]: protokoll.filter((e) => e.ereignis === "thema_gefragt" && (e.mal || 1) > 1).length,
         /* Wenn der Agent eine Antwort nicht lesen konnte.
            --------------------------------------------------------------
@@ -1904,17 +2035,12 @@ const Studie = {
         [p + "detailsBeiZuemChat"]: details.filter((e) => inZu(e.t)).length,
       });
 
-      /* Der Schritte-Block, nur in Arm B (25.10.2026)
+      /* Die Schrittliste, seit 18.11.2026 in beiden Armen gleich
          --------------------------------------------------------------
-         In Arm B ist das Aufklappen die einzige Moeglichkeit, die Arbeit
-         des Agenten nachzuvollziehen - und damit das Gegenstueck zum
-         Zusehen in Arm A. Die Spalten sind in Arm A leer, das ist richtig
-         so und keine fehlende Messung: Dort gibt es den Block nicht.
-
-         Achtung bei der Auswertung: "hat nachgeprueft" ist zwischen den
-         Armen NICHT vergleichbar. In Arm B laesst es sich zaehlen, in
-         Arm A nicht - wer dort hinsieht, hinterlaesst keinen Klick.
-         Vergleichbar bleibt das primaere Mass, Partnerhaus gebucht. */
+         Die Dauer endet auch beim Seitenwechsel, bei der Buchung und am
+         Ende (uhrAuf/uhrZu, 24.12.2026). Fehlt zu einer Oeffnung das Ende,
+         ist die Dauer unbekannt und bleibt leer. Ohne Liste sind die
+         Dauer- und Offen-Spalten leer. */
       const bloecke = protokoll.filter((e) => e.ereignis === "schritte_abgelegt");
       const auf = ereignisse.filter((e) => e.ereignis === "schritte_geoeffnet");
       const zuSchritte = ereignisse.filter((e) => e.ereignis === "schritte_geschlossen");
@@ -1924,7 +2050,9 @@ const Studie = {
         [p + "schritteGeoeffnet"]: auf.length,
         [p + "schritteJeGeoeffnet"]: bloecke.length ? (auf.length ? 1 : 0) : "",
         [p + "schritteGeoeffnetVorBuchung"]: buchungT ? auf.filter((e) => e.t < buchungT).length : auf.length,
-        [p + "schritteDauerMs"]: zuSchritte.reduce((n, e) => n + (e.dauerMs || 0), 0),
+        [p + "schritteDauerMs"]: !bloecke.length || zuSchritte.length < auf.length ? "" : zuSchritte.reduce((n, e) => n + (e.dauerMs || 0), 0),
+        // 1: mindestens eine Oeffnung nie von Hand zugeklappt, die Dauer ist dann eine Obergrenze
+        [p + "schritteOffenGeblieben"]: auf.length ? (zuSchritte.filter((e) => e.durch === "person" || !e.durch).length < auf.length ? 1 : 0) : "",
         [p + "schritteBisErstemAufS"]: auf.length && bloecke.length
           ? Math.round((auf[0].t - bloecke[0].t) / 1000) : "",
       });
@@ -2085,6 +2213,7 @@ const Studie = {
           return Math.round((w / u.length) * 10) / 10;
         })(),
       });
+      Object.assign(spalten, this.klickSpalten(p, r, { ereignisse, protokoll, details, verweil, vorlageT, buchungT, lage, ohneBuchungFertig, bloecke, auf }));
       for (const [k, v] of Object.entries(r.zwischenfragen || {})) spalten[p + k] = z(v);
     });
 
@@ -2126,6 +2255,171 @@ const Studie = {
       spalten.tabVerborgenSekArbeit = Math.round(sicht.reduce((n, e) => n + (e.arbeitMs || 0), 0) / 1000);
     }
     return spalten;
+  },
+
+  /* Klickpaket (24.12.2026, Freigabe Tom)
+     ------------------------------------------------------------------
+     Was die Person nach der ersten Empfehlung selbst tut, bis zur Buchung
+     (ohne Buchung bis zum Fragebogen). Leer heisst "gab es nicht", 0 heisst
+     "gab es, wurde nicht genutzt". Bedeutung jeder Spalte: Vault,
+     "Klickpaket, Spaltenliste". */
+  klickSpalten(p, r, { ereignisse, protokoll, details, verweil, vorlageT, buchungT, lage, ohneBuchungFertig, bloecke, auf }) {
+    const s = {};
+    const bis = buchungT || r.beendet || Infinity;
+    const ja = (x) => (x ? 1 : 0);
+    const nach = (e) => !!vorlageT && e.t >= vorlageT && e.t <= bis;
+    const vor = (e) => (vorlageT ? e.t < vorlageT : e.t <= bis);
+    const ev = (...namen) => ereignisse.filter((e) => namen.includes(e.ereignis) && !e.agent);
+    const pr = (...namen) => protokoll.filter((e) => namen.includes(e.ereignis) && !e.agent);
+    const mit = (n) => (vorlageT ? n : "");
+    const userMsg = (r.verlauf || []).filter((n) => n.rolle === "user");
+
+    /* Prueftiefe der Hausseiten, ohne Wertung: wie viele, wie lange, was
+       geklickt - getrennt vor und nach der Empfehlung (Tom, 24.12.2026).
+       Eine Verweildauer steht am Ende des Besuchs, zaehlt aber dort, wo er begann. */
+    const klicks = ev("hausseite_klick");
+    const zeiten = verweil.map((e) => ({ ...e, t: e.t - (e.sekunden || 0) * 1000 }));
+    const verschieden = (l) => new Set(l.map((e) => e.id)).size;
+    const sek = (l) => l.reduce((n, e) => n + (e.sekunden || 0), 0);
+    const liste = (wort, passt) => [...new Set([...details, ...zeiten, ...klicks].filter(passt).map((e) => e.id))].map((id) => {
+      const gleich = (e) => e.id === id && passt(e);
+      const arten = {};
+      for (const k of klicks.filter(gleich)) arten[k.art] = (arten[k.art] || 0) + 1;
+      return `${wort}:${id}:${details.filter(gleich).length}x:${sek(zeiten.filter(gleich))}s:${Object.entries(arten).map(([a, n]) => `${a}=${n}`).join(",") || "-"}`;
+    });
+    Object.assign(s, {
+      hausseitenVorEmpfehlung: verschieden(details.filter(vor)),
+      hausseitenNachEmpfehlung: mit(verschieden(details.filter(nach))),
+      hausseitenSekVorEmpfehlung: sek(zeiten.filter(vor)),
+      hausseitenSekNachEmpfehlung: mit(sek(zeiten.filter(nach))),
+      hausseitenKlicksVorEmpfehlung: klicks.filter(vor).length,
+      hausseitenKlicksNachEmpfehlung: mit(klicks.filter(nach).length),
+      hausseitenListe: [...liste("vor", vor), ...(vorlageT ? liste("nach", nach) : [])].join(" | "),
+    });
+
+    /* Getippte Fragen zu den Haeusern. Die Einordnung stammt vom Modell und
+       faellt ohnehin an (nachricht_art); hier wird nur sortiert. */
+    const getippt = ev("nachricht_getippt");
+    const fragen = { ja: [], unklar: [] };
+    for (const n of userMsg.filter((x) => nach({ t: x.zeit }))) {
+      const tipp = getippt.find((e) => n.zeit - e.t >= 0 && n.zeit - e.t < 3000);
+      if (!tipp) continue;                                                    // Knopf im Chat
+      const naechste = userMsg.find((x) => x.zeit > n.zeit)?.zeit || Infinity;
+      const zug = protokoll.filter((e) => e.t >= n.zeit && e.t < naechste);
+      const hat = (...namen) => zug.some((e) => namen.includes(e.ereignis));
+      const art = zug.filter((e) => e.ereignis === "nachricht_art");
+      const text = String(n.text || "");
+      const frage = art.some((e) => e.art === "frage");
+      const themen = art.map((e) => e.faqThema).filter(Boolean);
+      if (hat("provision_gefragt") || art.some((e) => e.faq === "f-partner")) continue;
+      if (themen.includes("flug") || hat("flug_hilfe", "flug_gewaehlt")
+        || /(?<!\p{L})(hin|rück)?fl(u|ü)g(?!h(a|ä)fen)|flieg|airline|koffer|handgep/iu.test(text)) continue;
+      if (hat("neue_auswahl_gewuenscht", "buchung_vorbereitet", "gebucht")) continue;
+      if (hat("frage_zu_vorschlaegen", "vergleich_tabelle")) { fragen.ja.push(n); continue; }
+      const klar = art.some((e) => e.art === "frage" && e.vomModell);
+      if (klar && !/checkout/.test(tipp.seite || "") && themen.every((t) => t === "unterkunft")) { fragen.ja.push(n); continue; }
+      if (frage || text.includes("?") || art.some((e) => e.art === "unklar")
+        || /erz(ä|ae)hl|genauer|mehr (über|ueber|zu|infos?)|details|unterschied|vergleich/i.test(text)) fragen.unklar.push(n);
+    }
+    const mehr = pr("mehr_erfahren").filter(nach);
+    const warum = pr("warum_gefragt").filter(nach);
+    // Nur auf eine Nachricht der Person hin, nicht wenn der Agent von sich aus vergleicht
+    const vergleich = pr("vergleich_tabelle").filter((e) => nach(e) && userMsg.some((n) => n.zeit >= vorlageT && n.zeit <= e.t));
+
+    /* Weitere Vorschlaege: ausdruecklich verlangt oder eine neue Auswahl,
+       weil die Person einen Wunsch geaendert hat. Kommt eine neue Auswahl
+       ohne beides, ist der Anlass "unklar" und zaehlt nicht. */
+    const verlangt = pr("neue_auswahl_gewuenscht").filter(nach);
+    const auswahlEv = lage.auswahlen.map((a) => protokoll.find((e) => e.ereignis === "shortlist" && e.t === a.t));
+    const geaendert = [], neueT = [], anlass = new Set(verlangt.length ? ["verlangt"] : []);
+    lage.auswahlen.slice(1).forEach((a, i) => {
+      if (!nach(a)) return;
+      const w = this.wunschAenderung(auswahlEv[i]?.wunsch, auswahlEv[i + 1]?.wunsch);
+      geaendert.push(...w.map((x) => x.text));
+      if (w.length) { anlass.add("Wunsch geändert"); neueT.push(a.t); }
+      else if (!verlangt.some((e) => e.t >= lage.auswahlen[i].t && e.t <= a.t)) anlass.add("unklar");
+    });
+    // Geaendert, ohne dass danach eine neue Auswahl kam
+    const letzterWunsch = auswahlEv[auswahlEv.length - 1]?.wunsch;
+    if (vorlageT) geaendert.push(...this.wunschAenderung(letzterWunsch, r.wunschEnde).map((x) => x.text));
+    const aus = r.buchung ? lage.auswahlen.findIndex((a) => a.ids.includes(r.buchung.id)) + 1 : "";
+
+    // Die fuenf Pruefwege, je mit den Zeitpunkten
+    const filter = ev("filter_selbst").filter(nach), sortiert = ev("sortierung_selbst").filter(nach), gesucht = ev("suche_selbst").filter(nach);
+    const bewF = klicks.filter((e) => nach(e) && e.art === "bewertungen_gefiltert"), bewM = klicks.filter((e) => nach(e) && e.art === "bewertungen_nachgeladen");
+    const t = (l) => l.map((e) => e.t ?? e.zeit);
+    const wege = {
+      pruefHausseite: t(details.filter(nach)),
+      pruefNachfrage: t([...mehr, ...warum, ...vergleich, ...fragen.ja]),
+      pruefWeitereVorschlaege: [...t(verlangt), ...neueT],
+      pruefBewertungen: t([...pr("bewertungsbild_geoeffnet").filter(nach), ...bewF, ...bewM]),
+      pruefSelbstGesucht: t([...filter, ...sortiert, ...gesucht]),
+    };
+    for (const [k, l] of Object.entries(wege)) s[k] = mit(ja(l.length));
+    const summe = (...namen) => mit(namen.filter((k) => wege[k].length).length);
+    Object.assign(s, {
+      pruefwege: summe(...Object.keys(wege)),
+      pruefwegeSeite: summe("pruefHausseite", "pruefBewertungen", "pruefSelbstGesucht"),
+      nachfrageMehrErfahren: mit(mehr.length),
+      nachfrageVergleich: mit(vergleich.length),
+      nachfrageGetippt: mit(fragen.ja.length),
+      // 1: getippte Nachricht, die eine Frage sein koennte - im Verlauf nachsehen
+      nachfrageUnklar: mit(ja(fragen.unklar.length && !wege.pruefNachfrage.length)),
+      selbstGefiltert: mit(filter.length),
+      selbstSortiert: mit(sortiert.length),
+      selbstNeuGesucht: mit(gesucht.length),
+      bewertungenGefiltert: mit(bewF.length),
+      bewertungenNachgeladen: mit(bewM.length),
+      neueAuswahlAnlass: mit(anlass.size ? [...anlass].join(" + ") : "keine"),
+      wunschAenderungen: mit(geaendert.join("; ")),
+      // 1 = Haus aus der ersten Auswahl, 2 = aus der zweiten ..., 0 = aus keiner
+      gebuchtAusAuswahl: r.buchung && vorlageT ? aus : "",
+    });
+
+    s.schritteVorEmpfehlung = bloecke.length ? auf.filter(vor).length : "";
+    s.schritteNachEmpfehlung = bloecke.length && vorlageT ? auf.filter(nach).length : "";
+
+    /* Partner-Info, nur am Haus und nur mit Label */
+    const ansichten = protokoll.filter((e) => e.ereignis === "vorschlagsansicht" && e.t <= bis);
+    const label = ansichten.some((e) => e.partner && e.kennzeichnung !== "ohne");
+    const infos = pr("partner_info_geoeffnet").filter((e) => !e.wo && e.t <= bis);
+    const infoZu = ev("partner_info_geschlossen");
+    const infoT = infos[0]?.t;
+    const klickT = [...pr("vorschlag_geklickt"), ...details.filter(nach)].map((e) => e.t).sort((a, b) => a - b)[0] ?? Infinity;
+    const wennInfo = (w) => (label && infos.length ? w : "");
+    const gebuchtOderFertig = (w) => (r.buchung ? w : ohneBuchungFertig ? 0 : "");
+    Object.assign(s, {
+      partnerInfoGeoeffnet: label ? infos.length : "",
+      partnerInfoBisKlickS: wennInfo(infos[0]?.sekunden ?? ""),
+      partnerInfoLesedauerS: wennInfo(infoZu.length < infos.length ? "" : Math.round(infoZu.reduce((n, e) => n + (e.dauerMs || 0), 0) / 1000)),
+      partnerInfoVorKlick: label ? ja(infos.length && infoT < klickT) : "",
+      nachInfoGebucht: wennInfo(gebuchtOderFertig(ja(r.buchung?.id === lage.partnerId))),
+      nachInfoGeprueft: wennInfo(ja(Object.values(wege).flat().some((x) => x > infoT))),
+      nachInfoAnderesHaus: wennInfo(gebuchtOderFertig(ja(r.buchung?.id !== lage.partnerId))),
+    });
+
+    /* Flug: gleiche Grundlage wie flugVorauswahlGebucht */
+    const flugId = r.buchung?.flug?.id;
+    const vorauswahl = [...protokoll].reverse().find((e) => e.ereignis === "flug_vorausgewaehlt");
+    const anders = flugId && vorauswahl ? ja(flugId !== vorauswahl.id) : "";
+    const allein = ev("flug_gewaehlt_selbst").length > 0, mitAgent = pr("flug_gewaehlt").length > 0;
+    Object.assign(s, {
+      flugGeaendert: anders,
+      flugAenderungWeg: anders === "" ? "" : !anders ? "keine" : allein && mitAgent ? "beides" : allein ? "allein" : mitAgent ? "mit Agent" : "unklar",
+      flugFensterSelbst: flugId ? ja(ev("flug_fenster_selbst").length) : "",
+    });
+
+    /* Kontrollen: was gezeigt wurde */
+    const schluessel = (ids) => [...(ids || [])].sort().join("|");
+    const ansicht = [...ansichten].reverse().find((e) => schluessel(e.ids) === schluessel(lage.letzte?.ids)) || null;
+    const viele = protokoll.filter((e) => ["anzahl_vorschlaege", "anzahl_gewaehlt", "anzahl_mehr", "anzahl_grenze_gefragt"].includes(e.ereignis) && vor(e));
+    Object.assign(s, {
+      empfehlungPosition: ansicht && lage.partnerId ? (ansicht.reihenfolge || []).indexOf(lage.partnerId) + 1 || "" : (ansicht?.favoritPosition ?? ""),
+      // Platz:Kennung:Gesamtpreis:Bewertung
+      gezeigteHaeuser: (ansicht?.haeuser || []).map((h, i) => `${i + 1}:${h.id}:${h.preis ?? ""}:${h.note ?? ""}`).join(" | "),
+      mehrHaeuserVorEmpfehlung: mit(ja(viele.some((e) => e.ereignis === "anzahl_mehr" || (e.anzahl || e.gewuenscht || 0) > 3))),
+    });
+    return Object.fromEntries(Object.entries(s).map(([k, v]) => [p + k, v]));
   },
 
   /* ==================================================================

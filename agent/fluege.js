@@ -232,7 +232,6 @@ const Fluege = {
         const auf = b.getAttribute("aria-expanded") === "true";
         b.setAttribute("aria-expanded", auf ? "false" : "true");
         if (text) text.hidden = auf;
-        if (!auf) kern?.notieren("partner_info_geoeffnet", { wo: "flug", id: b.dataset.info });
       }));
     el.querySelectorAll("[data-flugfilter]").forEach((inp) =>
       inp.addEventListener("change", () => {

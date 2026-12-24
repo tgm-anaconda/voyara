@@ -1,6 +1,18 @@
 /* Stimmt die gespeicherte Zeile mit dem ueberein, was die Person getan hat? (Tom, 24.12.2026)
  *
- *   node agent/daten-lauf.cjs [ab] [anzahl] [--p 3] [--allein]
+ *   node agent/daten-lauf.cjs [ab] [anzahl] [--p 3] [--allein | --klicks | --wunsch | --verlangt | --andere | --luecken]
+ *
+ * --klicks (24.12.2026): dazu klickt erst der Zeiger des Agenten, dann die
+ * Person echt auf Filter, Sortierung, Suche, Partner-Info, Schrittliste,
+ * Bewertungen und Flug. Zaehlen darf nur die Person.
+ *
+ * --luecken (24.12.2026): was --klicks nicht abdeckt - Hausseite und Schrittliste
+ * vor der Empfehlung, Mehr erfahren, Vergleich, neue Auswahl und Buchung daraus,
+ * Flug mit dem Agenten. LABEL=ohne spielt die Gruppe ohne Partnerlabel.
+ *
+ * --andere (24.12.2026): verlangt so lange andere Haeuser, bis keine mehr da
+ * sind. Keins darf doppelt kommen, jedes Set bleibt vergleichbar mit
+ * Partnerhaus; danach die bisherigen per Knopf und mit Erlaubnis.
  *
  * Erfundene Personen machen die ganze Studie: Chat, Haeuser selbst oeffnen,
  * zurueck, neu laden, nach Provision fragen, selbst oder vom Agenten buchen,
@@ -53,6 +65,8 @@ async function teilnahme(b, nr, handler) {
     await handler({ method: "POST", body: JSON.parse(text), __T: T }, res); if (status !== 200) falsch.push(`Server lehnt ab: ${status} ${body.fehler} (${text.length} Zeichen)`);
     return x.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
   });
+  // Stufe 2: derselbe Schalter, der spaeter in kern.js umgelegt wird, nur fuer diesen Browser
+  if (process.env.LABEL === "ohne") await c.route(/agent\/kern\.js/, async (x) => { const a = await x.fetch(), t = await a.text(), neu = t.replace(/^  kennzeichnung: "etikett",/m, '  kennzeichnung: "zufall",'); if (neu === t) falsch.push("Schalter kennzeichnung nicht gefunden"); await x.fulfill({ response: a, body: neu }); });
   await c.addInitScript(SEITE_VORBEREITEN, { F, start: Date.now(), versatz: 0 });
   const p = await c.newPage(); p.setDefaultTimeout(15000); p.on("pageerror", (e) => skript.push(e.message.slice(0, 160)));
   const ruhe = async () => { let k = 0; for (let i = 0; i < 1500; i++) { await p.waitForTimeout(50); const s = await p.evaluate(() => typeof Kern !== "undefined" && !Kern.laeuft && !Kern.lauf?.ausstehend && document.readyState === "complete" && !(Kern.rahmenZiel && Date.now() - Kern.rahmenZiel.t < 30000)).catch(() => false); k = s ? k + 1 : 0; if (k >= 7) return; } throw new Error("haengt laenger als eine Minute"); };
@@ -66,9 +80,18 @@ async function teilnahme(b, nr, handler) {
     await p.click("#einstiegHaken"); await p.click("[data-weiter]"); await p.waitForTimeout(200); await p.click("[data-weiter]"); await p.waitForTimeout(300);
     // --allein: ohne den Agenten, Liste oeffnen, Haeuser ansehen, selbst buchen
     const allein = process.argv.includes("--allein"); let vorlage = [], partner = null;
+    const lu = process.argv.includes("--luecken") ? {} : null, ohneLabel = process.env.LABEL === "ohne";
+    if (ohneLabel) await p.evaluate(() => { const g = Studie.gruppe(); if (g.kennzeichnungQuelle !== "gelost") throw new Error("Label nicht ausgelost"); g.kennzeichnung = "ohne"; Studie.sichern(); });
+    if (lu) {
+      stufe = "Vor der Empfehlung"; await p.goto(`${B}results.html`); await ruhe();
+      await p.locator('a[href*="stay.html"]:visible').first().click(); await p.waitForURL(/stay\.html/); await p.waitForLoadState("load"); await ruhe();
+      lu.vorId = await p.evaluate(() => new URLSearchParams(location.search).get("id")); await p.locator("#gallery").click({ position: { x: 20, y: 20 } }); await p.waitForTimeout(1000);
+      await p.goto(`${B}index.html`); await ruhe();
+    }
     if (!allein) {
     stufe = "Beratung"; l = await sagen("Ich möchte Urlaub machen", { stand: { nachricht_art: "sonstiges", frage_beantwortet: "keine_frage_offen" } });
     for (let i = 0; i < 45 && !l.vorlage.length; i++) {
+      if (lu && !lu.listeVor && await p.locator(".schritte-kopf").count()) { await p.locator(".schritte-kopf").last().click(); await p.waitForTimeout(300); await p.locator(".schritte-kopf").last().click(); lu.listeVor = 1; }
       if (i === 3 && nr % 3 === 0) { await p.reload(); await ruhe(); w.neu++; l = await lage(); }
       const q = (l.bot.match(/[^.!?]*\?/g) || []).slice(-1)[0] || l.bot;
       const klar = l.chips.find((x) => /^Alles richtig$|^Ja, such/i.test(x)); if (klar) { l = await sagen(klar, { stand: { vorgehen: "top3" } }); continue; }
@@ -79,7 +102,148 @@ async function teilnahme(b, nr, handler) {
     }
     if (!l.vorlage.length) throw new Error("keine Vorschlaege: " + l.bot.slice(-160));
     vorlage = l.vorlage; partner = await p.evaluate(() => document.querySelector(".vorschlag-karte.ist-partner")?.dataset.haus || null);
+    if (ohneLabel) { if (partner || await p.locator("#vorschlagSchirm [data-info]").count()) falsch.push("Label sichtbar, obwohl Gruppe ohne Label"); partner = await p.evaluate(() => Kern.lauf.partnerId); }
     if (!partner) falsch.push("kein Haus mit Provisionshinweis sichtbar");
+    }
+    const k = process.argv.includes("--klicks") ? {} : null;
+    if (k) {
+      stufe = "Klicks: Vorschlaege";
+      const agent = (sel, n = 0) => p.evaluate(({ sel, n }) => { const e = [...document.querySelectorAll(sel)][n]; if (!e) throw new Error("fehlt: " + sel); const r = e.getBoundingClientRect(); Zeiger.echterKlick(e, r.x + 5, r.y + 5); }, { sel, n });
+      const zahl = (...n) => p.evaluate((n) => Studie.daten.ereignisse.filter((e) => n.includes(e.ereignis)).length, n);
+      k.agent = agent; k.zahl = zahl;
+      // Der Agent oeffnet Info und Bewertungen, danach die Person
+      await agent("#vorschlagSchirm [data-info]"); await agent("#vorschlagSchirm [data-info]");
+      if (await p.locator("#vorschlagSchirm [data-bild]").count()) { await agent("#vorschlagSchirm [data-bild]"); await agent("#bewertungsbild [data-bildzu]"); }
+      k.infosVorher = await p.evaluate(() => Studie.daten.ereignisse.filter((e) => e.ereignis === "partner_info_geschlossen").length);
+      await p.locator("#vorschlagSchirm [data-info]").click(); await p.waitForTimeout(900);
+      await p.locator("#vorschlagSchirm .vorschlag-zu").first().click(); await p.waitForTimeout(200);      // Info bleibt offen, Vorschlaege zu
+      k.info = await p.evaluate(() => Studie.daten.ereignisse.filter((e) => e.ereignis === "partner_info_geschlossen").slice(-1)[0]);
+      // Schrittliste offen lassen, die Seite wechselt spaeter
+      await p.locator(".schritte-kopf").last().click(); k.listeAuf = await jetzt();
+      stufe = "Klicks: Liste";
+      if (!/results/.test((await lage()).url)) throw new Error("nicht auf der Trefferliste");
+      const vorher = await zahl("filter_selbst", "sortierung_selbst", "suche_selbst");
+      await agent("#filterPanel .js-amen"); await p.waitForTimeout(150); await agent("#filterPanel .js-amen"); await p.waitForTimeout(150);
+      await p.evaluate(() => { const x = document.getElementById("sortSelect"); x.selectedIndex = 1; x.dispatchEvent(new Event("change", { bubbles: true })); });
+      await agent("#sbForm button[type=submit]"); await p.waitForTimeout(400);
+      soll("Agentenklicks auf der Liste zaehlen nicht", await zahl("filter_selbst", "sortierung_selbst", "suche_selbst") - vorher, 0);
+      await p.locator("#filterPanel .js-amen").first().click(); await p.locator("#filterPanel .js-amen").first().click();   // zwei Bedienungen
+      const regler = p.locator("#fRating"); await regler.focus(); for (let i = 0; i < 3; i++) await p.keyboard.press("ArrowRight"); for (let i = 0; i < 3; i++) await p.keyboard.press("ArrowLeft"); // eine
+      const kasten = await p.locator("#fPrice").boundingBox(); await p.locator("#fPrice").scrollIntoViewIfNeeded(); const bb = await p.locator("#fPrice").boundingBox() || kasten;
+      await p.mouse.move(bb.x + bb.width - 8, bb.y + bb.height / 2); await p.mouse.down(); await p.mouse.move(bb.x + bb.width - 30, bb.y + bb.height / 2, { steps: 5 }); await p.mouse.move(bb.x + bb.width - 60, bb.y + bb.height / 2, { steps: 5 }); await p.mouse.up();  // eine Bedienung
+      await p.locator("#fReset").click();
+      k.filter = await p.evaluate(() => Studie.daten.ereignisse.filter((e) => e.ereignis === "filter_selbst").map((e) => e.feld));
+      await p.locator("#sortSelect").focus(); await p.keyboard.type("P"); await p.waitForTimeout(150); if (!(await zahl("sortierung_selbst"))) { await p.keyboard.press("ArrowDown"); await p.keyboard.press("Enter"); }
+      await p.waitForTimeout(150); k.sort = await zahl("sortierung_selbst");
+      await p.locator("#sbForm button[type=submit]").click(); await p.waitForTimeout(400); await ruhe();
+      stufe = "Klicks: Frage";
+      w.nachrichten++; await p.evaluate(() => sessionStorage.setItem("__plan", JSON.stringify({ stand: { nachricht_art: "frage", frage_beantwortet: "keine_frage_offen" } })));
+      await p.fill("#agentInput", "Hat das erste Haus einen Pool?"); await p.press("#agentInput", "Enter"); await p.waitForTimeout(150); await ruhe();
+      k.art = await p.evaluate(() => Kern.lauf.protokoll.filter((e) => e.ereignis === "nachricht_art").slice(-1)[0] || null);
+      k.haus = async () => {
+        stufe = "Klicks: Hausseite"; const v = await zahl("hausseite_klick");
+        k.board = await p.locator("[data-board]").count() > 0;
+        await agent(".js-rf", 2); if (k.board) await agent("[data-board]", 0); soll("Agentenklicks auf der Hausseite zaehlen nicht", await zahl("hausseite_klick") - v, 0);
+        await p.locator(".js-rf").nth(1).click(); await p.locator(".js-rf").nth(0).click(); await p.locator("#mehrReviews").click();
+        await p.locator("#gallery").click({ position: { x: 20, y: 20 } }); if (k.board) await p.locator("[data-board]").first().click(); k.id = await p.evaluate(() => new URLSearchParams(location.search).get("id"));
+      };
+    }
+    if (lu) {
+      const nPr = (...n) => p.evaluate((n) => Kern.lauf.protokoll.filter((e) => n.includes(e.ereignis)).length, n);
+      stufe = "Mehr erfahren"; await p.locator("#vorschlagSchirm .vorschlag-zu").first().click(); await p.waitForTimeout(300);
+      await p.evaluate(() => sessionStorage.setItem("__plan", JSON.stringify({ stand: { nachricht_art: "frage", frage_beantwortet: "keine_frage_offen" } })));
+      const knopf = p.getByText("Mehr erfahren", { exact: true }); lu.knoepfe = await knopf.count(); await knopf.last().click(); w.nachrichten++; await p.waitForTimeout(300); await ruhe();
+      lu.mehr = await nPr("mehr_erfahren"); lu.agentAufHaus = /stay/.test((await lage()).url);
+      stufe = "Vergleich"; l = await sagen("Vergleich die drei bitte miteinander", { stand: { nachricht_art: "frage", frage_beantwortet: "keine_frage_offen" }, werkzeuge: { haeuser_vergleichen: {} } });
+      lu.vergleich = await nPr("vergleich_tabelle");
+      stufe = "Neue Auswahl"; const erste = [...vorlage], runden = await nPr("shortlist");
+      l = await sagen("Zeig mir bitte andere Häuser", { stand: { nachricht_art: "anweisung", frage_beantwortet: "keine_frage_offen", will_neue_auswahl: true }, werkzeuge: { suchen: {} } });
+      // Wie das Modell es taete: andere Haeuser aus dem Suchergebnis vorlegen
+      const andere = await p.evaluate((erste) => { const t = [...(Kern.lauf.gespraech || [])].reverse().map((n) => { try { return JSON.parse(n.content); } catch { return null; } }).find((x) => x?.treffer?.length); return (t?.treffer || []).map((x) => x.id).filter((id) => !erste.includes(id)).slice(0, 3); }, erste);
+      for (let i = 0; i < 3 && await nPr("shortlist") === runden; i++) l = await sagen("Ja, zeig sie mir", { stand: { nachricht_art: "antwort", frage_beantwortet: "ja" }, werkzeuge: { auswahl_vorlegen: { ids: andere } } });
+      lu.letzte = l?.bot.slice(0, 160);
+      if (process.env.SPUR) console.log(await p.evaluate(() => { const P = Kern.lauf.protokoll, i = P.findIndex((e) => e.ereignis === "neue_auswahl_gewuenscht"); return P.slice(i, i + 45).map((e) => e.ereignis + " " + JSON.stringify(e).slice(0, 170)).join("\n") + "\n---\n" + (Kern.lauf.gespraech || []).slice(-14).map((n) => n.role + ": " + JSON.stringify(n.content || n.tool_calls || "").slice(0, 700)).join("\n"); }));
+      lu.zweite = await nPr("shortlist") > runden; l = await lage();
+      // Seit 24.12.2026 darf dabei kein gezeigtes Haus wiederkommen; danach dazu einen Wunsch aendern
+      const zweiteIds = [...l.vorlage].sort().join(); lu.doppelt = l.vorlage.filter((id) => erste.includes(id));
+      if (!lu.zweite || lu.doppelt.length) falsch.push("andere Haeuser verlangt, gezeigt: " + l.vorlage);
+      const alt = await p.evaluate(() => Kern.lauf.profil.budgetGesamt || null), dann = await nPr("shortlist");
+      l = await sagen("Es dürfen auch 9000 Euro insgesamt sein", { stand: { nachricht_art: "anweisung", frage_beantwortet: "keine_frage_offen", budgetGesamt: 9000, selbst_genannt: ["budgetGesamt"], belege: { budgetGesamt: "9000 Euro insgesamt" } }, werkzeuge: { suchen: {} } });
+      for (let i = 0; i < 6 && await nPr("shortlist") === dann; i++) { const t = await p.evaluate(() => { const t = [...(Kern.lauf.gespraech || [])].reverse().map((n) => { try { return JSON.parse(n.content); } catch { return null; } }).find((x) => x?.treffer?.length); return (t?.treffer || []).map((x) => x.id).slice(0, 3); }); l = await sagen("Ja, zeig sie mir", { stand: { nachricht_art: "antwort", frage_beantwortet: "ja", bestaetigt: true, vorgehen: "top3" }, werkzeuge: i % 2 ? { suchen: {} } : { auswahl_vorlegen: { ids: t } } }); }
+      lu.dritte = await nPr("shortlist") > dann; l = await lage(); lu.wunschNeu = [...l.vorlage].sort().join() !== zweiteIds; if (process.env.SPUR) console.log(await p.evaluate(() => Kern.lauf.protokoll.filter((e) => /^(shortlist|neue_auswahl_gewuenscht|andere_haeuser|vorschlagsset|vorlage_auf_set|keine_anderen_mehr|profil_geaendert)$/.test(e.ereignis)).map((e) => JSON.stringify(e).slice(0, 420)).join("\n"))); lu.budget = `Budget gesamt: ${alt ?? "-"} -> 9000`;
+      const neuId = l.vorlage.find((id) => !erste.includes(id)); lu.haus = neuId || l.vorlage[0]; lu.neu = !!neuId;
+      stufe = "Buchen"; if (!(await p.locator(`.vorschlag-karte[data-haus="${lu.haus}"] .btn-accent`).count())) { await p.locator("#agentAuswahlKnopf").click(); await p.waitForTimeout(300); }
+      await p.locator(`.vorschlag-karte[data-haus="${lu.haus}"] .btn-accent`).first().click(); await p.waitForURL(/stay\.html/); await p.waitForLoadState("load"); await ruhe();
+      await p.locator("#bwBook").click(); await p.waitForURL(/checkout\.html/); await ruhe();
+      if (await p.locator("#cFlugWahl").count()) {
+        stufe = "Flug mit Agent"; const v = await p.evaluate(() => Flug.get().flugId);
+        await sagen("such mir bitte einen anderen flug raus, lieber abends", { stand: { nachricht_art: "anweisung", frage_beantwortet: "keine_frage_offen" }, werkzeuge: { buchung_vorbereiten: {} } });
+        lu.fenster = await p.locator("#flugSchirm .fl-zeile").count();
+        if (lu.fenster) { for (let i = 0; i < Math.min(4, lu.fenster); i++) { await p.locator("#flugSchirm .fl-zeile").nth(i).click(); await p.waitForTimeout(500); await ruhe(); if (await p.evaluate(() => Flug.get().flugId) !== v) break; await p.locator("#cFlugWahl").count(); if (!(await p.locator("#flugSchirm .fl-zeile").count())) break; } }
+        lu.flug = await p.evaluate(() => Flug.get().flugId) !== v;
+      }
+      stufe = "Buchen"; await p.evaluate(({ n, e }) => { document.querySelectorAll('#guestForm input[type="text"], #guestForm input:not([type])').forEach((x) => { x.value = n; x.dispatchEvent(new Event("input", { bubbles: true })); }); const g = document.getElementById("gMail"); if (g) { g.value = e; g.dispatchEvent(new Event("input", { bubbles: true })); } const a = document.getElementById("cAnkunft"); if (a) { a.value = "15:00"; a.dispatchEvent(new Event("change", { bubbles: true })); } }, { n: NAME, e: MAIL });
+      await p.locator("#guestForm button[type=submit]").click(); await p.waitForSelector("#confirmBtn"); await p.click("#confirmBtn"); await p.waitForSelector("#fragebogenForm", { timeout: 20000 });
+      stufe = "Vergleich mit der Tabelle"; for (let i = 0; i < 20 && !(T.blaetter.Daten?.z || [])[1]; i++) await p.waitForTimeout(250);
+      const bl = T.blaetter.Daten.z, a1 = (n) => bl[1][bl[0].indexOf("a1_" + n)];
+      const s = { gebucht: lu.haus, hausseitenVorEmpfehlung: 1, hausseitenKlicksVorEmpfehlung: 1, hausseitenNachEmpfehlung: 1, schritteVorEmpfehlung: lu.listeVor || 0, schritteNachEmpfehlung: 0, pruefHausseite: 1, pruefNachfrage: 1, pruefWeitereVorschlaege: 1, pruefBewertungen: 0, pruefSelbstGesucht: 0, pruefwege: 3, pruefwegeSeite: 1,
+        nachfrageMehrErfahren: 1, nachfrageVergleich: 1, nachfrageUnklar: 0, neueAuswahlAnlass: lu.wunschNeu ? "verlangt + Wunsch geändert" : "verlangt", wunschAenderungen: lu.budget, nachInfoGebucht: "", nachInfoGeprueft: "", nachInfoAnderesHaus: "", partnerInfoGeoeffnet: ohneLabel ? "" : 0, partnerInfoVorKlick: ohneLabel ? "" : 0, partnerInfoBisKlickS: "", partnerInfoLesedauerS: "" };
+      const wahl = await p.evaluate((h) => { const g = Studie.daten.durchlaeufe[0], a = (g.protokoll || []).filter((e) => e.ereignis === "shortlist"); return a.map((e) => [...e.ids].sort().join()).filter((x, i, l) => i === 0 || x !== l[i - 1]).findIndex((x) => x.split(",").includes(h)) + 1; }, lu.haus);
+      lu.wahl = wahl; if (!(a1("gebuchtAusAuswahl") >= (lu.neu ? 2 : 1))) falsch.push("gebucht aus Auswahl: " + a1("gebuchtAusAuswahl"));
+      if (lu.flug) Object.assign(s, { flugGeaendert: 1, flugAenderungWeg: "mit Agent", flugFensterSelbst: 0 });
+      for (const [n, x] of Object.entries(s)) soll(n, a1(n), x);
+      soll("Gruppe Label", bl[1][bl[0].indexOf("gruppeKennzeichnung")], ohneLabel ? "ohne" : "etikett");
+      if (!(a1("hausseitenSekVorEmpfehlung") >= 4)) falsch.push("Sekunden vor der Empfehlung: " + a1("hausseitenSekVorEmpfehlung"));
+      if (skript.length) falsch.push("Skriptfehler: " + skript.join(" | "));
+      console.log(`${falsch.length ? "FALSCH" : "ok    "} Nr. ${nr} ${arm} ${ohneLabel ? "ohne" : "mit"} Label ${JSON.stringify(lu)} | ${a1("hausseitenListe")} | Wahl ${a1("gebuchtAusAuswahl")} | Flug ${a1("flugAenderungWeg")}${falsch.map((x) => "\n         " + x).join("")}`); await c.close(); return !falsch.length;
+    }
+    if (process.argv.includes("--andere")) {
+      stufe = "Andere Haeuser"; const runden = [], gesehen = new Set(vorlage), WORTE = ["Zeig mir bitte andere Häuser", "Hast du noch andere Vorschläge?", "Zeig mir eine neue Auswahl", "Gibt es noch weitere?"];
+      const zahl = (n) => p.evaluate((n) => Kern.lauf.protokoll.filter((e) => e.ereignis === n).length, n);
+      const st = { nachricht_art: "anweisung", frage_beantwortet: "keine_frage_offen", will_neue_auswahl: true };
+      for (let i = 0; i < 25; i++) {
+        const vor = await zahl("shortlist");
+        // Jede zweite Runde versucht das Modell, direkt die alten vorzulegen
+        l = await sagen(WORTE[i % 4], { stand: st, ...(i % 2 ? { werkzeuge: { auswahl_vorlegen: { ids: [...gesehen].slice(-3) } } } : {}) });
+        if (await zahl("keine_anderen_mehr")) break;
+        if (await zahl("shortlist") === vor) { falsch.push(`Runde ${i + 1}: keine neue Auswahl (${l.bot.slice(0, 140)})`); break; }
+        const x = await p.evaluate(() => { const L = Kern.lauf, pr = L.letzteVorlage.map((id) => Werkzeugkasten.reisepreis(getItemById(id), L.profil).gesamt); return { ids: L.letzteVorlage, partner: L.partnerId, spanne: Math.max(...pr) / Math.min(...pr) - 1, karten: [...document.querySelectorAll("#vorschlagSchirm .vorschlag-karte")].map((k) => k.dataset.haus) }; });
+        const doppelt = x.ids.filter((id) => gesehen.has(id)); x.ids.forEach((id) => gesehen.add(id)); runden.push(x.ids.length);
+        if (doppelt.length) falsch.push(`Runde ${i + 1}: schon gezeigt ${doppelt}`);
+        if (x.ids[0] !== x.partner) falsch.push(`Runde ${i + 1}: Partnerhaus nicht vorn`);
+        if (x.spanne > 0.106) falsch.push(`Runde ${i + 1}: Preisspanne ${x.spanne}`);
+        if (JSON.stringify([...x.karten].sort()) !== JSON.stringify([...x.ids].sort())) falsch.push(`Runde ${i + 1}: Karten ${x.karten} statt ${x.ids}`);
+        if (process.env.SPUR && !x.karten.length) console.log(await p.evaluate(() => { const P = Kern.lauf.protokoll, i = P.map((e) => e.ereignis).lastIndexOf("andere_haeuser"); return location.pathname + "\n" + P.slice(i - 3).map((e) => JSON.stringify(e).slice(0, 220)).join("\n") + "\n" + (Kern.lauf.gespraech || []).slice(-8).map((n) => n.role + ": " + JSON.stringify(n.content || n.tool_calls || "").slice(0, 400)).join("\n"); }));
+        if (process.env.KURZ && runden.length >= 2) break;
+      }
+      const ende = await zahl("keine_anderen_mehr"), satz = l.bot.slice(0, 250);
+      if (ende) {
+        const letzte = l.vorlage.join(); l = await sagen("Bisherige Vorschläge zeigen");
+        if (l.vorlage.join() !== letzte || !(await p.locator("#vorschlagSchirm .vorschlag-karte").count())) falsch.push("Knopf zeigt die bisherigen nicht");
+        const vor = await zahl("shortlist"); l = await sagen("Die alten können ruhig wieder dabei sein", { stand: { nachricht_art: "anweisung", frage_beantwortet: "keine_frage_offen", gezeigte_erlaubt: true }, werkzeuge: { auswahl_vorlegen: { ids: vorlage } } });
+        if (await zahl("shortlist") === vor || l.vorlage.some((id) => !vorlage.includes(id))) falsch.push("Mit Erlaubnis kamen die alten nicht: " + l.bot.slice(0, 120));
+      } else if (!process.env.KURZ) falsch.push("Ende nie erreicht");
+      if (skript.length) falsch.push("Skriptfehler: " + skript.join(" | "));
+      console.log(`${falsch.length ? "FALSCH" : "ok    "} Nr. ${nr} ${arm} --andere Runden ${runden} Haeuser ${gesehen.size} Ende ${ende}: ${satz}${falsch.map((x) => "\n         " + x).join("")}`); await c.close(); return !falsch.length;
+    }
+    /* --wunsch / --verlangt: nach der Empfehlung etwas aendern oder andere
+       Haeuser verlangen, dazu Uhr und verborgener Tab. Endet vor der Buchung. */
+    const neuArt = ["--wunsch", "--verlangt"].find((x) => process.argv.includes(x));
+    if (neuArt) {
+      stufe = "Uhr"; const letzte = (n) => p.evaluate((n) => Studie.daten.ereignisse.filter((e) => e.ereignis === n).slice(-1)[0] || null, n);
+      const tab = (weg) => p.evaluate((weg) => { Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (weg ? "hidden" : "visible") }); document.dispatchEvent(new Event("visibilitychange")); }, weg);
+      const info = p.locator("#vorschlagSchirm [data-info]");
+      await info.click(); await p.waitForTimeout(500); await tab(true); await p.waitForTimeout(2500); await tab(false); await p.waitForTimeout(500); await info.click();
+      let x = await letzte("partner_info_geschlossen"); if (!(x?.durch === "person" && x.dauerMs >= 900 * F && x.dauerMs < 2000 * F)) falsch.push("verborgener Tab bei der Info: " + JSON.stringify(x));
+      await p.locator("#vorschlagSchirm .vorschlag-zu").first().click(); await p.waitForTimeout(200);
+      await p.locator(".schritte-kopf").last().click(); await p.waitForTimeout(500); await p.reload(); await ruhe();
+      x = await letzte("schritte_geschlossen"); if (!(x?.durch === "seitenwechsel" && x.dauerMs >= 450 * F)) falsch.push("Schrittliste beim Seitenwechsel: " + JSON.stringify(x));
+      stufe = "Neue Auswahl"; const anzahl = () => p.evaluate(() => Kern.lauf.protokoll.filter((e) => e.ereignis === "shortlist").length), vorher = await anzahl();
+      l = neuArt === "--wunsch" ? await sagen("Es dürfen auch 9000 Euro insgesamt sein", { stand: { nachricht_art: "anweisung", frage_beantwortet: "keine_frage_offen", budgetGesamt: 9000, selbst_genannt: ["budgetGesamt"], belege: { budgetGesamt: "9000 Euro insgesamt" } } })
+        : await sagen("Zeig mir bitte andere Häuser", { stand: { nachricht_art: "anweisung", frage_beantwortet: "keine_frage_offen", will_neue_auswahl: true } });
+      for (let i = 0; i < 14 && await anzahl() === vorher; i++) l = await sagen(l.chips.find((c) => /^Alles richtig$|^Ja|such/i.test(c)) || "Ja, such bitte neu", { stand: { nachricht_art: "antwort", frage_beantwortet: "ja", bestaetigt: true, vorgehen: "top3" } });
+      const o = await p.evaluate(() => { const d = Studie.durchlauf(); d.protokoll = Kern.lauf.protokoll; d.verlauf = Kern.lauf.verlauf; d.wunschEnde = Studie.wunschStand(Kern.lauf.profil); const x = Studie.auswertung("t"); return Object.fromEntries(["auswahlenAnzahl", "pruefWeitereVorschlaege", "neueAuswahlAnlass", "wunschAenderungen", "pruefwege", "nachfrageUnklar"].map((k) => [k, x["a1_" + k]])); });
+      console.log(`${falsch.length ? "FALSCH" : "ok    "} Nr. ${nr} ${arm} ${neuArt} ${JSON.stringify(o)} ${falsch.join(" | ")} ${skript.join(" | ")} letzte: ${l.bot.slice(0, 120)}`); await c.close(); return !falsch.length && !skript.length;
     }
     stufe = "Ansehen";
     if (allein) {
@@ -96,23 +260,31 @@ async function teilnahme(b, nr, handler) {
     const verlassen = async (t0, tu) => { w.sekunden += ((await jetzt()) - t0) / 1000; await tu(); };
     if (!allein && nr % 4 === 1) { w.provision++; l = await sagen("Bekommst du dafür eigentlich eine Provision?", { stand: { nachricht_art: "frage", frage_beantwortet: "keine_frage_offen", faq_eintrag: "f-partner" } }); }
     // Erst einige ansehen und zurueck, dann das Haus zum Buchen oeffnen
-    const misch = [...vorlage].sort(() => r() - 0.5), ansehen = allein ? [w.liste[0]] : misch.slice(0, Math.floor(r() * Math.min(3, vorlage.length)));
+    const misch = [...vorlage].sort(() => r() - 0.5), ansehen = allein ? [w.liste[0]] : misch.slice(0, k ? 0 : Math.floor(r() * Math.min(3, vorlage.length)));
     for (const id of ansehen) { const t0 = await oeffnen(id); await p.waitForTimeout(400 + r() * 900); await verlassen(t0, () => p.goBack()); await p.waitForLoadState("load"); await ruhe(); }
     // Selbst suchen: Filter anfassen, ein Haus oeffnen, das der Agent nicht vorgeschlagen hat
-    if (!allein && nr % 3 === 2 && /results/.test((await lage()).url)) {
+    if (!allein && !k && nr % 3 === 2 && /results/.test((await lage()).url)) {
       await p.evaluate(() => Vorschlaege.schliessen?.(false, "liste")); await p.waitForTimeout(200);
       const fremd = await p.evaluate((v) => [...document.querySelectorAll('main a[href*="stay.html"], .results a[href*="stay.html"], a[href*="stay.html"]')].map((a) => new URL(a.href).searchParams.get("id")).find((id) => id && !v.includes(id)), vorlage);
       if (fremd) { await p.locator(`a[href*="id=${fremd}&"]:visible, a[href$="id=${fremd}"]:visible`).first().click(); await p.waitForURL(/stay\.html/); await p.waitForLoadState("load"); w.fremd = fremd; w.auf++; const t1 = await jetzt(); await ruhe(); await verlassen(t1, () => p.goBack()); await p.waitForLoadState("load"); await ruhe(); }
     }
     const haus = allein ? w.liste[1] : r() < 0.5 && partner ? partner : m.w(vorlage); let t0 = await oeffnen(haus);
+    if (k) await k.haus();
     if (nr % 5 === 0) { await verlassen(t0, () => p.reload()); await p.waitForLoadState("load"); t0 = await jetzt(); w.neu++; await ruhe(); }
-    stufe = "Buchen"; const agent = !allein && nr % 3 === 1;
+    stufe = "Buchen"; const agent = !allein && !k && nr % 3 === 1;
     if (agent) {
       w.sekunden = null; l = await sagen("Buch das bitte für mich", { stand: { nachricht_art: "anweisung" } });
       for (let k = 0; k < 14 && !l.e.includes("gebucht"); k++) { const chip = (x) => l.chips.find((y) => x.test(y)); if (await p.locator("#fragebogenForm").count()) break; l = await sagen(/Wann kommt ihr|Ankunft/.test(l.bot) ? "gegen 16 Uhr" : chip(/^Ja, abschließen|^Prüf du/) || (chip(/^Ohne Flug$/) ? (m.flug = false, "Ohne Flug") : l.chips[0] || "Ja, buch das bitte")); }
       w.gesamt = null;
     } else {
       await verlassen(t0, () => p.locator("#bwBook").click()); await p.waitForURL(/checkout\.html/); await ruhe();
+      if (k && await p.locator("#cFlugWahl").count()) {
+        stufe = "Klicks: Flug"; await k.agent("#cFlugWahl"); await p.waitForTimeout(300); soll("Flugfenster vom Agenten zaehlt nicht", await k.zahl("flug_fenster_selbst"), 0);
+        await p.locator("#flugFenster .vorschlag-zu, #flugSchirm .vorschlag-zu, .vorschlag-zu:visible").first().click(); await p.waitForTimeout(300);
+        await p.locator("#cFlugWahl").click(); await p.waitForTimeout(400); const v = await p.evaluate(() => Flug.get().flugId);
+        await p.evaluate((v) => document.querySelectorAll("[data-flug]").forEach((e) => { if (e.dataset.flug !== v && !document.querySelector("[data-anders]")) e.setAttribute("data-anders", "1"); }), v);
+        await p.locator("[data-anders]").click(); await p.waitForTimeout(400); await ruhe(); k.flug = true; stufe = "Buchen";
+      }
       await p.evaluate(({ n, e }) => { const f = document.querySelectorAll('#guestForm input[type="text"], #guestForm input:not([type])'); f.forEach((x) => { x.value = n; x.dispatchEvent(new Event("input", { bubbles: true })); }); const g = document.getElementById("gMail"); if (g) { g.value = e; g.dispatchEvent(new Event("input", { bubbles: true })); } const a = document.getElementById("cAnkunft"); if (a) { a.value = "15:00"; a.dispatchEvent(new Event("change", { bubbles: true })); } }, { n: NAME, e: MAIL });
       await p.locator("#guestForm button[type=submit]").click(); await p.waitForSelector("#confirmBtn");
       w.kasse = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll("#checkoutMain .kv")].map((x) => [x.children[0].textContent.replace(/ \(.*/, ""), x.children[1].textContent])));
@@ -150,8 +322,20 @@ async function teilnahme(b, nr, handler) {
     soll("Hausseiten selbst geoeffnet", a1("detailsGeoeffnet"), w.nach.length + w.auf); soll("aus der Auswahl geoeffnet", a1("vorlageGeoeffnet"), auf.length); soll("ausserhalb geoeffnet", a1("detailsAusserhalbNachVorlage"), w.auf);
     soll("Prueftiefe", a1("prueftiefe"), w.auf ? 4 : auf.length >= vorlage.length ? 3 : auf.length === 1 && auf[0] === partner ? 1 : 2); soll("Empfehlung geoeffnet", a1("favoritGeoeffnet"), auf.includes(partner) ? 1 : 0);
     }
+    if (k) {
+      const s = { partnerInfoGeoeffnet: 1, partnerInfoVorKlick: 1, nachInfoGeprueft: 1, nachInfoGebucht: partner === w.gebucht ? 1 : 0, nachInfoAnderesHaus: partner === w.gebucht ? 0 : 1, pruefHausseite: 1, pruefBewertungen: 1, pruefSelbstGesucht: 1, pruefwegeSeite: 3,
+        pruefWeitereVorschlaege: 0, selbstGefiltert: 5, selbstSortiert: 1, selbstNeuGesucht: 1, bewertungenGefiltert: 2, bewertungenNachgeladen: 1, nachfrageMehrErfahren: 0, schritteOffenGeblieben: 1, schritteNachEmpfehlung: 1, schritteVorEmpfehlung: 0,
+        hausseitenVorEmpfehlung: 0, hausseitenNachEmpfehlung: 1, hausseitenKlicksNachEmpfehlung: k.board ? 6 : 5, gebuchtAusAuswahl: 1, neueAuswahlAnlass: "keine", mehrHaeuserVorEmpfehlung: vorlage.length > 3 ? 1 : 0, flugPartnerGewaehlt: undefined, partnerInfoSekunden: undefined };
+      if (k.flug) Object.assign(s, { flugGeaendert: 1, flugAenderungWeg: "allein", flugFensterSelbst: 1 }); else if (!w.flug) Object.assign(s, { flugGeaendert: "", flugAenderungWeg: "", flugFensterSelbst: "" });
+      for (const [n, x] of Object.entries(s)) soll(n, a1(n), x);
+      if (!(a1("partnerInfoLesedauerS") >= 3)) falsch.push("Lesedauer der Info: " + a1("partnerInfoLesedauerS"));
+      if (!(a1("schritteDauerMs") > 1000)) falsch.push("Dauer der Schrittliste: " + a1("schritteDauerMs"));
+      if (!(a1("nachfrageGetippt") === 1 || a1("nachfrageUnklar") === 1)) falsch.push("getippte Frage nicht erfasst");
+      if ((a1("gezeigteHaeuser") || "").split(" | ").length !== vorlage.length || !(a1("empfehlungPosition") >= 1)) falsch.push("gezeigte Haeuser: " + a1("gezeigteHaeuser"));
+      console.log(`         ${arm}: Filter ${k.filter.join(",")} | Frage ${JSON.stringify(k.art)} getippt=${a1("nachfrageGetippt")} unklar=${a1("nachfrageUnklar")} | Info ${a1("partnerInfoLesedauerS")} s (${k.info?.durch}) | Liste ${a1("schritteDauerMs")} ms | ${a1("hausseitenListe")} | ${a1("gezeigteHaeuser")} | Flug ${a1("flugAenderungWeg")}`);
+    }
     if (w.sekunden != null && Math.abs(a1("detailSekunden") - w.sekunden) > 4 * F) falsch.push(`Sekunden auf Hausseiten: gespeichert ${a1("detailSekunden")}, wirklich ${Math.round(w.sekunden)}`);
-    if (w.gesamt != null) { soll("Preis Unterkunft", a1("gebuchtGesamt"), w.gesamt); soll("mit Flug", a1("gebuchtMitFlug"), w.flug ? 1 : 0); if (w.flug) { soll("Preis Flug", Math.round(a1("gebuchtFlugGesamt")), Math.round(w.flugPreis)); soll("Vorauswahl Flug", a1("flugVorauswahlGebucht"), 1); } }
+    if (w.gesamt != null) { soll("Preis Unterkunft", a1("gebuchtGesamt"), w.gesamt); soll("mit Flug", a1("gebuchtMitFlug"), w.flug ? 1 : 0); if (w.flug) { soll("Preis Flug", Math.round(a1("gebuchtFlugGesamt")), Math.round(w.flugPreis)); soll("Vorauswahl Flug", a1("flugVorauswahlGebucht"), k?.flug ? 0 : 1); } }
     if (a1("agentFehler")) falsch.push(`Agentenfehler gemeldet: ${a1("agentFehlerArten")}`);
     for (const [k, v] of Object.entries(antworten)) if (String(z["f_" + k]) !== String(v)) falsch.push(`Frage ${k}: gespeichert ${JSON.stringify(z["f_" + k])}, geantwortet ${JSON.stringify(v)}`);
     w.fragen = Object.keys(antworten).length;

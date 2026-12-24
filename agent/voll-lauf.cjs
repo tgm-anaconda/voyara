@@ -59,6 +59,9 @@ if (!NUR || NUR === "zufall") {
 // Gespeicherte Zeile gegen das, was die Person getan hat; beide Gruppen gleich (24.12.2026)
 if (!NUR || NUR === "daten") {
   for (let ab = 1; ab <= 24; ab += 6) auftraege.push({ name: `daten [${ab}-${ab + 5}]`, cmd: ["node", ["agent/daten-lauf.cjs", String(ab), "6", "--p", "1"]], aus: `daten_${ab}.txt`, art: "zufall" });
+  for (const nr of [41, 42]) auftraege.push({ name: `daten Klicks [${nr}]`, cmd: ["node", ["agent/daten-lauf.cjs", String(nr), "1", "--p", "1", "--klicks"]], aus: `daten_klicks_${nr}.txt`, art: "zufall" });
+  for (const [nr, label] of [[41, "etikett"], [42, "etikett"], [43, "ohne"], [44, "ohne"]]) auftraege.push({ name: `daten Luecken [${nr}, ${label}]`, cmd: ["env", [`LABEL=${label}`, "node", "agent/daten-lauf.cjs", String(nr), "1", "--p", "1", "--luecken"]], aus: `daten_luecken_${nr}.txt`, art: "zufall" });
+  for (const [nr, kurz] of [[41, "1"], [42, ""], [43, "1"], [44, ""]]) auftraege.push({ name: `daten andere Haeuser [${nr}]`, cmd: ["env", [`KURZ=${kurz}`, "node", "agent/daten-lauf.cjs", String(nr), "1", "--p", "1", "--andere"]], aus: `daten_andere_${nr}.txt`, art: "zufall" });
   auftraege.push({ name: "daten ohne Agent", cmd: ["node", ["agent/daten-lauf.cjs", "31", "6", "--p", "1", "--allein"]], aus: "daten_allein.txt", art: "zufall" });
   auftraege.push({ name: "beide Gruppen", cmd: ["node", ["agent/arme-lauf.cjs", "21", "4"]], aus: "arme.txt", art: "zufall" });
 }

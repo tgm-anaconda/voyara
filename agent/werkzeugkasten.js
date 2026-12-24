@@ -211,6 +211,7 @@ const Werkzeugkasten = {
              setzt dann genau den gefragten Wert - das Modell muss ihn nicht
              noch einmal schicken. */
           will_neue_auswahl: { type: "boolean", description: "true, wenn die Person andere oder weitere Haeuser sehen will als die gerade vorgelegten (z. B. 'such mir nochmal 3 Ferienwohnungen raus', 'zeig mir was anderes', 'neu suchen') - auch wenn sie gerade auf einer Hausseite oder in der Kasse steht. Nicht bei Fragen zu den vorgelegten Haeusern." },
+          gezeigte_erlaubt: { type: "boolean", description: "NUR true, wenn die Person ausdruecklich sagt, dass schon gezeigte Haeuser wieder dabei sein duerfen oder noch einmal gezeigt werden sollen ('die alten koennen ruhig dabei sein', 'dann zeig mir die bisherigen'). Sonst weglassen." },
           bestaetigt: { type: "boolean", description: "Nur wenn deine letzte Nachricht eine Rueckfrage oder ein Vorschlag war ('Kurz zur Sicherheit: ...', 'Meinst du ...?', 'Stimmt das?'): true, wenn die Person zustimmt - in welcher Form auch immer (ja, genau, korrekt, stimmt so, passt, richtig, so ist es, jep). false, wenn sie widerspricht oder etwas anderes sagt. Sonst weglassen." },
           frage_beantwortet: { type: "string", enum: ["ja", "teilweise", "nein_klaert_noch", "nein", "keine_frage_offen"],
             description: "Was die letzte Nachricht der Person fuer die zuletzt von dir gestellte Frage bedeutet. ja = sie hat sie beantwortet. teilweise = ein Teil steht, ein Teil fehlt. nein_klaert_noch = sie hat NICHT geantwortet, ist aber beim Thema: sie fragt zurueck, korrigiert eine fruehere Angabe, ueberlegt laut oder braucht erst eine Auskunft von dir ('wann zaehlt man als Kind?', 'dann sind wir doch zwei Erwachsene'). nein = sie geht nicht darauf ein und auch nicht auf das Thema. keine_frage_offen = du hattest gar nichts gefragt. Immer angeben und ehrlich: Bei nein_klaert_noch fragt der Assistent weiter, bei nein nimmt er irgendwann das Naheliegende an." },
@@ -5849,6 +5850,31 @@ const Werkzeugkasten = {
   /* ==================================================================
      Die Werkzeuge
      ================================================================== */
+  /* "Zeig mir andere Haeuser" (24.12.2026, Tom: "da duerfen dann die alten
+     Haeuser nicht nochmal gezeigt werden. Ausser das wird explizit erlaubt").
+     Dass die Person andere will, erkennt das Modell (will_neue_auswahl). Der
+     Kern merkt sich nur, was schon gezeigt wurde, und baut Partnerhaus und
+     Vergleichsset aus dem Rest. Einmal je Nachricht: Ein zweiter Aufruf im
+     selben Zug darf die eben gezeigten neuen nicht gleich mit ausschliessen. */
+  andereVerlangt(kern) {
+    const l = kern.lauf;
+    if (!(l.letzteVorlage || []).length || (l.andereZug && l.andereZug === l.zugSeit)) return;
+    l.andereZug = l.zugSeit || null;
+    l.nichtNochmal = [...new Set([...(l.nichtNochmal || []), ...(l.auswahlen || []).flatMap((x) => x.ids || []), ...l.letzteVorlage])];
+    l.andereOffen = true;       // bis suchen das neue Set gebaut hat
+    l.setIds = [];
+    l.vorlageFuer = null;       // sonst gilt dieselbe Vorgabe als "schon vorgelegt"
+    l.vorgehenFuer = null;      // der Fahrplan verlangt damit die Suche
+    kern.notieren("andere_haeuser", { ausgenommen: l.nichtNochmal.slice() });
+  },
+  gezeigteErlauben(kern) {
+    const l = kern.lauf;
+    if (!(l.nichtNochmal || []).length) return;
+    l.nichtNochmal = [];
+    l.andereOffen = false;
+    kern.notieren("gezeigte_erlaubt", {});
+  },
+
   werkzeuge: {
     async stand_merken(a, kern) {
       const p = kern.lauf.profil;
@@ -5861,6 +5887,8 @@ const Werkzeugkasten = {
          Modell (Feld bestaetigt); der Kern setzt den gefragten Wert, bevor
          irgendeine Pruefung laeuft, und laesst das Feld fuer den Rest aus. */
       if (a.will_neue_auswahl === true) { kern.lauf.neuSuchen = true; kern.notieren("neue_auswahl_gewuenscht", { durch: "modell" }); }
+      if (a.gezeigte_erlaubt === true) Werkzeugkasten.gezeigteErlauben(kern);
+      else if (a.will_neue_auswahl === true) Werkzeugkasten.andereVerlangt(kern);
       const rfBest = kern.lauf.rueckfrageAbrechnen;
       /* Ein Ja mit anderem Wert ist eine Korrektur (07.12.2026, Satztest):
          Auf "Sind die Kinder 5 und 6?" kam "nein, 4 und 6" - das Modell
@@ -8159,6 +8187,11 @@ const Werkzeugkasten = {
         kern.lauf.faqEintrag = { id: a.faq_eintrag, zug: kern.lauf.zugSeit };
         if (kern.lauf.nachrichtArt === "antwort" && !["ja", "teilweise"].includes(a.frage_beantwortet)) kern.lauf.nachrichtArt = "frage";
       }
+      /* Nur fuer die Auswertung (24.12.2026): Nach der ersten Auswahl steht im
+         Protokoll, wie das Modell die Nachricht eingeordnet hat. Daraus
+         zaehlt Studie.auswertung getippte Fragen zu den Haeusern. */
+      if (kern.lauf.vorlagen) kern.notieren("nachricht_art", { art: kern.lauf.nachrichtArt, vomModell: !!kern.lauf.artVomModell,
+        faq: a.faq_eintrag || null, faqThema: Werkzeugkasten.faqListe().find((e) => e.id === a.faq_eintrag)?.thema || null });
       /* Die Rueckmeldung des Modells zur offenen Frage. Fehlt sie, wird
          nichts geraten: `null` heisst "keine Auskunft", und der Kern
          faellt auf seine alte Zaehlung zurueck (siehe `offeneAntwort`). */
@@ -8710,12 +8743,20 @@ const Werkzeugkasten = {
            steht dort nicht vorn, und so landeten Haeuser mit 57 Prozent in
            der Vorlage, obwohl es 73 Prozent gab. */
         // Budget mit dem teuersten empfehlbaren Flug (budgetMitFlugPuffer)
-        const auswahl = darfEmpfehlen ? sortiere(Werkzeugkasten.budgetMitFlugPuffer(imKatalog.slice(), p)) : liste;
-        if (darfEmpfehlen && auswahl.length < imKatalog.length) {
-          kern.notieren("budget_flugpuffer", { vorher: imKatalog.length, nachher: auswahl.length });
+        const auswahlVoll = darfEmpfehlen ? sortiere(Werkzeugkasten.budgetMitFlugPuffer(imKatalog.slice(), p)) : liste;
+        // Hat die Person andere verlangt, zaehlen die schon gezeigten nicht mehr mit (24.12.2026)
+        const gezeigtRaus = new Set(kern.lauf.nichtNochmal || []);
+        const auswahl = gezeigtRaus.size ? auswahlVoll.filter((h) => !gezeigtRaus.has(h.id)) : auswahlVoll;
+        if (darfEmpfehlen && auswahlVoll.length < imKatalog.length) {
+          kern.notieren("budget_flugpuffer", { vorher: imKatalog.length, nachher: auswahlVoll.length });
         }
         kern.lauf.letzteTreffer = auswahl.map((h) => h.id);
         kern.lauf.vorgehenFuer = fp.schluessel + p.vorgehen;
+        kern.lauf.andereOffen = false;
+        if (auswahl.length < auswahlVoll.length
+          && !Werkzeugkasten.partnerUndSet(auswahl, p, 2, { partnerFuer: typeof Studie !== "undefined" && Studie.partnerhaus ? (ids) => Studie.partnerhaus(ids, ids) : null })) {
+          return { ...basis, ...kern.keineAnderenMehr(auswahl.length).ergebnis };
+        }
         if (!auswahl.length) {
           /* Statt noch einmal offen zu fragen: die Zahl nennen.
              ------------------------------------------------------------
@@ -8919,7 +8960,7 @@ const Werkzeugkasten = {
         const regionHalt = typeof kern.regionVorRundgang === "function" ? kern.regionVorRundgang(p) : null;
         if (regionHalt) return { ...basis, ...(regionHalt.ergebnis || {}) };
         // Passt preislich nichts zusammen, wird auf jeden Fall gefragt
-        const halt = kern.engstelleVorRundgang(auswahl, p, { immer: !gebaut });
+        const halt = kern.engstelleVorRundgang(auswahlVoll, p, { immer: !gebaut });
         if (halt) return { ...basis, ...(halt.ergebnis || {}) };
         /* Wie viele Haeuser? Erst fragen, dann den Rundgang starten.
            Begruendung steht bei Kern.anzahlVorRundgang. */
@@ -9401,7 +9442,21 @@ const Werkzeugkasten = {
       try { passend = new Set(Werkzeugkasten.katalogTreffer(pj, Werkzeugkasten.filterAusStand(pj)).map((h) => h.id)); } catch { passend = null; }
       const zuletzt = String([...(kern.lauf.gespraech || [])].reverse().find((x) => x.role === "user")?.content || "").toLowerCase();
       const genannt = (id) => { const n = String(getItemById(id)?.name || "").toLowerCase(); return n.length > 3 && zuletzt.includes(n); };
-      let ids = (passend ? bekannt.filter((id) => passend.has(id) || genannt(id)) : bekannt).slice(0, wieViele);
+      /* Andere Haeuser verlangt (24.12.2026): erst die neue Suche, und schon
+         gezeigte nur, wenn die Person sie selbst beim Namen nennt. */
+      const gezeigt = new Set(kern.lauf.nichtNochmal || []);
+      if (kern.lauf.andereOffen && !bekannt.some(genannt)) return { ergebnis: { fehler: "Die Person will andere Haeuser sehen.",
+        hinweis: "Ruf suchen - es stellt neue, vergleichbare Haeuser zusammen und legt sie vor." } };
+      let frei = bekannt.filter((id) => !gezeigt.has(id) || genannt(id));
+      // Liegt die neue Auswahl schon vor, bleibt sie stehen - auch wenn das Modell alte nachreicht
+      const neueDa = kern.lauf.letzteVorlage || [];
+      if (!frei.length && neueDa.length && !neueDa.some((id) => gezeigt.has(id))) {
+        kern.notieren("vorlage_auf_set", { modell: bekannt, set: neueDa });
+        frei = neueDa.slice();
+      }
+      if (!frei.length) return { ergebnis: { fehler: "Diese Haeuser wurden schon gezeigt, und die Person wollte andere.",
+        hinweis: "Nichts vorlegen. Will die Person die bisherigen ausdruecklich wiedersehen, ruf stand_merken mit gezeigte_erlaubt=true und dann auswahl_vorlegen." } };
+      let ids = (passend ? frei.filter((id) => passend.has(id) || genannt(id)) : frei).slice(0, wieViele);
       /* Das vergleichbare Set gewinnt gegen die freie Wahl des Modells
          (25.11.2026) - ausser die Person hat selbst Haeuser genannt. */
       const setIds = kern.lauf.setIds || [];
@@ -9964,7 +10019,6 @@ const Werkzeugkasten = {
       const tage = p.naechte || 7;
       if (stufe === 1 && !(Werkzeuge.seite() === "results" && new URLSearchParams(location.search).get("type") === "car")) {
         kern.lauf.mietwagenSuche = { ziel, klasse, zurueck: location.href };
-        kern.notieren("mietwagen_suche", { ziel, klasse, personen });
         kern.sperreAn();
         kern.sichern();
         await Zeiger.warte(300);
@@ -10870,6 +10924,8 @@ const Werkzeugkasten = {
       if (e.anzahl) p.anzahlVorschlaege = e.anzahl;
       if (e.such) Object.assign(l, e.such);
       l.neuSuchen = false;
+      l.nichtNochmal = (l.nichtNochmal || []).filter((id) => !e.ids.includes(id));   // selbst zurueckgeholt
+      l.andereOffen = false;
       kern.notieren("auswahl_zurueck", { nummer: i + 1, von: liste.length, ids: e.ids, partner: e.partnerId || null });
       kern.vorschlaegeNochmal("frueher");
       return { ergebnis: { gezeigt: true, auswahl: `${e.ids.length} ${e.wort}`, hinweis: `Die fruehere Auswahl (${e.ids.length} ${e.wort}) liegt wieder vor der Person. Sag das in einem kurzen Satz und frag, welches sie sich ansehen moechte. Zaehl die Haeuser nicht auf.` } };

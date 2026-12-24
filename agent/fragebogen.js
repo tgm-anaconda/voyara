@@ -143,7 +143,7 @@ const FRAGEBOGEN = [
      (Tom, 20.12.2026: sensibel und fuer keine Hypothese noetig). */
   {
     titel: "Zu dir",
-    hinweis: "Alle Angaben bleiben anonym.",
+    hinweis: "Deine Antworten werden ohne deinen Namen gespeichert. Falls du an der Verlosung teilnimmst, wird deine E-Mail-Adresse getrennt davon gespeichert.",
     fragen: [
       { id: "p_alter", text: "Alter", art: "zahl", min: 16, max: 99 },
       { id: "p_geschlecht", text: "Geschlecht", art: "wahl",

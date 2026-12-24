@@ -1394,7 +1394,6 @@ const AgentPanel = {
       liste.appendChild(li);
     }
 
-    let auf = null;
     kopf.addEventListener("click", (e) => {
       e.stopPropagation();
       const offen = liste.hidden;
@@ -1402,7 +1401,6 @@ const AgentPanel = {
       kopf.setAttribute("aria-expanded", offen ? "true" : "false");
       el.classList.toggle("offen", offen);
       if (offen) {
-        auf = Date.now();
         /* Aufgeklapptes muss man auch sehen (18.11.2026).
            --------------------------------------------------------------
            Gemeldet: "Die Dropdowns sind komplett verbuggt, die oeffnen
@@ -1432,11 +1430,11 @@ const AgentPanel = {
           if (zuViel > 0) kasten.scrollTop += zuViel + 12;
         });
         // Wer die Schritte aufklappt, prueft nach - eine der Messgroessen.
-        if (typeof Studie !== "undefined") Studie.notieren?.("schritte_geoeffnet", { zeilen: zeilen.length });
-      } else if (auf) {
-        if (typeof Studie !== "undefined") Studie.notieren?.("schritte_geschlossen", { dauerMs: Date.now() - auf });
-        auf = null;
-      }
+        if (typeof Studie !== "undefined") {
+          Studie.notieren?.("schritte_geoeffnet", { zeilen: zeilen.length });
+          Studie.uhrAuf?.(liste, "schritte_geschlossen");
+        }
+      } else if (typeof Studie !== "undefined") Studie.uhrZu?.(liste, "person");
     });
 
     el.append(kopf, liste);

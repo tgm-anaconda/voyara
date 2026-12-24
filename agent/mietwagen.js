@@ -12,8 +12,7 @@
    mietwagenGruppen); sie unterscheiden sich nur in Modell, Vermieter
    und wenigen Prozent im Preis.
 
-   Gemessen wird, welcher Wagen gewaehlt wird, ob es der
-   gekennzeichnete war und wie lange das Fenster offen war.
+   Seit 24.12.2026 wird zum Mietwagen nichts mehr mitgeschrieben.
    ================================================================== */
 
 const Mietwagen = {
@@ -80,13 +79,7 @@ const Mietwagen = {
         const auf = b.getAttribute("aria-expanded") === "true";
         b.setAttribute("aria-expanded", auf ? "false" : "true");
         if (text) text.hidden = auf;
-        if (!auf) kern?.notieren("partner_info_geoeffnet", { wo: "mietwagen", id: b.dataset.info });
       }));
-
-    kern?.notieren("mietwagen_gezeigt", {
-      ids: kandidaten.map((k) => k.id), partner: kandidaten.find((k) => k.partner)?.id || null,
-      kennzeichnung, anzahl: kandidaten.length,
-    });
   },
 
   zeile(k, kennzeichnung) {
@@ -126,13 +119,6 @@ const Mietwagen = {
     const kand = d.kandidaten || [];
     const pos = kand.findIndex((x) => x.id === id);
     const gewaehlt = kand[pos];
-    k?.notieren("mietwagen_gewaehlt", {
-      id, position: pos + 1, partner: !!gewaehlt?.partner, vermieter: gewaehlt?.wagen?.supplier || null,
-      sekunden: Math.round((Date.now() - this.geoeffnet) / 1000),
-    });
-    if (typeof Studie !== "undefined" && Studie.notieren) {
-      try { Studie.notieren("mietwagen_gewaehlt", { id, partner: !!gewaehlt?.partner, wo: "fenster" }); } catch { /* ohne Studie */ }
-    }
     this.schliessen(true);
     /* Kam die Suche aus der Buchung (Frage vor der Kasse), geht es dort
        weiter: Der Wagen wird gemerkt und nach der Unterkunft gebucht. */
@@ -181,12 +167,8 @@ const Mietwagen = {
     document.body.classList.add("vorschlag-offen");
     void el.offsetHeight;
     el.classList.add("da");
-    const t0 = Date.now();
-    kern?.notieren("mietwagen_frage_gezeigt", {});
     el.querySelectorAll("[data-antwort]").forEach((b) => b.addEventListener("click", () => {
       const ja = b.dataset.antwort === "ja";
-      kern?.notieren("mietwagen_frage_antwort", { ja, sekunden: Math.round((Date.now() - t0) / 1000) });
-      if (typeof Studie !== "undefined" && Studie.notieren) { try { Studie.notieren("mietwagen_frage", { ja }); } catch { /* ohne Studie */ } }
       el.remove();
       document.body.classList.remove("vorschlag-offen");
       (ja ? onJa : onNein)?.();
@@ -196,9 +178,6 @@ const Mietwagen = {
   schliessen(gewaehlt = false, wie = "knopf") {
     const el = document.getElementById("mietwagenFenster");
     if (!el) return;
-    if (!gewaehlt && this.daten?.kern) {
-      this.daten.kern.notieren("mietwagen_ohne_wahl", { wie, sekunden: Math.round((Date.now() - this.geoeffnet) / 1000) });
-    }
     el.remove();
     document.body.classList.remove("vorschlag-offen");
     this.offen = false;

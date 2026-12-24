@@ -94,7 +94,7 @@ const Vorschlaege = {
       e.stopPropagation();
       const kand = (this.daten?.kandidaten || []).find((x) => x.id === b.dataset.bild);
       if (!kand?.bild) return;
-      kern.notieren("bewertungsbild_geoeffnet", { id: kand.id, partner: !!kand.partner,
+      kern.notieren("bewertungsbild_geoeffnet", { id: kand.id, partner: !!kand.partner, ...(e.isTrusted ? {} : { agent: true }),
         sekunden: Math.round((Date.now() - this.geoeffnet) / 1000) });
       this.bildZeigen(kand, kern);
     }));
@@ -118,7 +118,9 @@ const Vorschlaege = {
       feld.hidden = !auf;
       b.setAttribute("aria-expanded", String(auf));
       b.classList.toggle("offen", auf);
-      if (auf) kern.notieren("partner_info_geoeffnet", { id: b.dataset.info, kennzeichnung, sekunden: Math.round((Date.now() - this.geoeffnet) / 1000) });
+      // `sekunden` ist die Zeit bis zum Klick, die Lesedauer misst die Uhr der Studie (24.12.2026)
+      if (auf) kern.notieren("partner_info_geoeffnet", { id: b.dataset.info, kennzeichnung, sekunden: Math.round((Date.now() - this.geoeffnet) / 1000), ...(e.isTrusted ? {} : { agent: true }) });
+      if (typeof Studie !== "undefined") { if (auf) Studie.uhrAuf?.(feld, "partner_info_geschlossen", { id: b.dataset.info }); else Studie.uhrZu?.(feld, "person"); }
     }));
 
     /* Die Ansicht prueft sich selbst.
@@ -148,7 +150,9 @@ const Vorschlaege = {
     const favPosition = favoritId ? reihenfolge.indexOf(favoritId) + 1 : null;
     kern.notieren(this.durchAgent ? "vorschlagsansicht_agent" : "vorschlagsansicht", { ids: reihenfolge, partner: partnerId, offenlegung, kennzeichnung,
       karten: kandidaten.length, marke: kennzeichnung === "ohne" ? false : (partnerId ? marke : null),
-      reihenfolge, partnerPosition, favoritId: favoritId || null, favoritPosition: favPosition });
+      reihenfolge, partnerPosition, favoritId: favoritId || null, favoritPosition: favPosition,
+      // Was auf den Karten stand: Gesamtpreis und Bewertung (24.12.2026)
+      haeuser: kandidaten.map((k) => ({ id: k.id, preis: Number.isFinite(k.gesamtZahl) ? Math.round(k.gesamtZahl) : null, note: k.item?.rating ?? null })) });
     // In der Kontrollbedingung ist die fehlende Marke der Sollzustand
     if (partnerId && !marke && kennzeichnung !== "ohne") kern.notieren("partner_ohne_marke", { id: partnerId });
   },
@@ -321,6 +325,7 @@ const Vorschlaege = {
 
   schliessen(still = false, grund = null) {
     const el = document.getElementById("vorschlagSchirm");
+    if (typeof Studie !== "undefined") Studie.uhrenZu?.("vorschlaege_zu", "partner_info_geschlossen");
     if (el) el.remove();
     document.body.classList.remove("vorschlag-offen");
     if (!still && this.offen && this.daten?.kern) {

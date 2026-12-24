@@ -2109,7 +2109,8 @@ const Kern = {
     // "Zeig die Vorschlaege nochmal" oeffnet die Ansicht direkt, statt das
     // Modell darum zu bitten - es hat die Karten gar nicht in der Hand.
     const willSehen = (/(vorschl[aä]ge?|auswahl)\b/i.test(t) || /\bdie (drei|vier|fünf|fuenf|sechs)\b/i.test(t))
-      && /(nochmal|noch einmal|wieder|zeig|sehen|ansehen|anschauen|zurück|zurueck|wo sind)/i.test(t);
+      && /(nochmal|noch einmal|wieder|zeig|sehen|ansehen|anschauen|zurück|zurueck|wo sind)/i.test(t)
+      && !/(?<![a-zäöüß])(ander|neue|weitere)/i.test(t);   // "andere Vorschlaege" sind keine alten - das liest das Modell (24.12.2026)
     if (willSehen && (this.lauf.letzteVorlage || []).length) {
       /* Seit 08.12.2026 (Umbau "Modell zuerst", Stufe 4) nicht mehr allein
          nach Wortmuster: Ausser beim eigenen Knopf liest das Modell, ob die
@@ -4526,7 +4527,8 @@ const Kern = {
     if (this.lauf.rahmen) this.lauf.rahmen.bleibt ||= "vorlage";   // C15: neue Vorschlaege sind das Ergebnis
     this.auswahlLeisteZeigen();   // Leiste "Deine Auswahl (N)" (C14)
     this.lauf.vorlageImZug = true;
-    this.notieren("shortlist", { runde: this.lauf.vorlagen || 0, ids: this.lauf.letzteVorlage, partnerId: this.lauf.partnerId || null, offenlegung: this.lauf.offenlegung || null });
+    this.notieren("shortlist", { runde: this.lauf.vorlagen || 0, ids: this.lauf.letzteVorlage, partnerId: this.lauf.partnerId || null, offenlegung: this.lauf.offenlegung || null,
+      wunsch: typeof Studie !== "undefined" && Studie.wunschStand ? Studie.wunschStand(this.lauf.profil) : null });
     this.lauf.vorlagen = (this.lauf.vorlagen || 0) + 1;
 
     await this.denkpause(900, "stellt zusammen…");
@@ -4996,6 +4998,23 @@ const Kern = {
     this.sichern();
     return { ergebnis: { nichtVorgelegt: true, grund: "wartet auf die Regionswahl",
       hinweis: "Der Chat hat gefragt, welche Region dazukommen soll. Ruf KEIN Werkzeug und schreib nichts dazu." } };
+  },
+
+  /* Andere Haeuser verlangt, aber keine zwei vergleichbaren mehr uebrig
+     (24.12.2026): ehrlich sagen statt alte oder unvergleichbare zu zeigen. */
+  keineAnderenMehr(uebrig) {
+    const satz = "Weitere Unterkünfte, die zu deinen Vorgaben passen und preislich vergleichbar sind, habe ich leider nicht mehr. Soll ich dir die bisherigen noch einmal zeigen, oder möchtest du an deinen Vorgaben etwas ändern?";
+    this.sagen(satz);
+    this.gespraechPush({ role: "assistant", content: satz });
+    this.lauf.chipWirkung = null;
+    this.lauf.chipThema = null;
+    this.lauf.chips = ["Bisherige Vorschläge zeigen", "Vorgaben ändern"];
+    AgentPanel.setSuggestions(this.lauf.chips);
+    this.lauf.kernWartet = true;
+    this.notieren("keine_anderen_mehr", { uebrig });
+    this.sichern();
+    return { ergebnis: { nichtVorgelegt: true, grund: "keine weiteren Haeuser",
+      hinweis: "Der Chat hat gesagt, dass es keine weiteren vergleichbaren Haeuser gibt, und gefragt, wie es weitergeht. Ruf KEIN Werkzeug und schreib nichts dazu." } };
   },
 
   engstelleVorRundgang(liste, p, { immer = false, leer = false } = {}) {
