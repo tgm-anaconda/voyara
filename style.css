@@ -941,6 +941,18 @@ body.agent-collapsed .agent-head .icon-btn { margin-left: 0; transform: rotate(4
 .result-side .rating-chip { justify-content: flex-end; }
 .result-price { text-align: right; }
 .result-empty { background: #fff; border: 1px dashed var(--line-strong); border-radius: var(--r-lg); padding: 40px; text-align: center; color: var(--ink-500); }
+/* Schmalere Fenster (25.12.2026): unter etwa 1380 px waren die Karten breiter
+   als der Platz neben dem Chat, Preis und Knopf abgeschnitten. Ab 1401 px wie bisher. */
+@media (min-width: 1041px) and (max-width: 1400px) {
+  .results-layout { grid-template-columns: 220px minmax(0, 1fr); gap: 20px; }
+  .result-card { grid-template-columns: 190px minmax(0, 1fr); }
+  .result-body { grid-template-columns: minmax(0, 1fr) 170px; padding: 14px; gap: 12px; }
+  .result-side { padding-left: 12px; }
+}
+@media (min-width: 1041px) and (max-width: 1200px) {
+  .result-card { grid-template-columns: minmax(0, 1fr); }
+  .result-media { min-height: 170px; }
+}
 
 /* =================================================================
    11. Hoteldetailseite

@@ -77,7 +77,7 @@ const FRAGEBOGEN = [
     titel: "Künftig",
     fragen: [
       { id: "wn_hilfe", text: "Wenn ich wieder eine Reise plane, würde ich diesen Assistenten zur Hilfe nehmen.", skala: SKALA_ZUSTIMMUNG },
-      { id: "wn_buchen", text: "Ich würde diesen Assistenten künftig auch die Buchung für mich übernehmen lassen.", skala: SKALA_ZUSTIMMUNG },
+      { id: "wn_buchen", text: "Beim nächsten Mal würde ich den Assistenten die Unterkunft direkt für mich auswählen lassen, ohne vorher Vorschläge zu sehen.", skala: SKALA_ZUSTIMMUNG },
     ],
   },
 
