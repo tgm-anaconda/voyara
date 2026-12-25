@@ -855,7 +855,7 @@ const Werkzeuge = {
        schon so ganz verrueckt runter." Gewartet wird auf das Ende des
        Ladens, hoechstens drei Sekunden - laedt etwas gar nicht, soll der
        Agent nicht stehen bleiben. */
-    for (let i = 0; i < 30 && document.readyState !== "complete" && !Zeiger.abbruch; i++) await Zeiger.warte(100);
+    for (let i = 0; i < 30 && (document.readyState !== "complete" || (typeof applyScenes === "function" && applyScenes.laedt)) && !Zeiger.abbruch; i++) await Zeiger.warte(100);
     // Gezaehlt wird nur, was auf der Seite zu sehen ist - ausgeblendete
     // Karten (Filter, Saison) liefen sonst im Zaehler mit
     elemente = elemente.filter((el) => el.offsetParent !== null || el.getClientRects().length);

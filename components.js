@@ -2031,12 +2031,32 @@ function applyScenes(root = document) {
      200 Karten etwa 4 MB, und es kann wieder alles sofort geladen werden.
      Kein Beobachter, kein Scroll-Handler - nichts, was waehrend des
      Scrollens rechnet. */
+  const spaeter = [];
+  let nr = 0;
   root.querySelectorAll("[data-bild]").forEach((el) => {
     const pfad = el.dataset.bild;
     if (!pfad) return;
-    el.style.backgroundImage = `url("${pfad}")`;
     delete el.dataset.bild;
+    if (nr++ < 24) el.style.backgroundImage = `url("${pfad}")`;
+    else spaeter.push([el, pfad]);
   });
+  /* Die obersten 24 zuerst, der Rest gleich danach von selbst, von oben
+     nach unten (25.12.2026, Tom). Ueber 500 Bilder auf einmal bremsten
+     sich auf langsamen Leitungen gegenseitig aus. Das haengt NICHT am
+     Scrollen: kein Beobachter, kein Vermessen. Baut ein Filter die Liste
+     neu, faellt weg, was nicht mehr auf der Seite ist. */
+  // Safari zaehlt diese Bilder nicht zum Laden der Seite. Der Agent wartet
+  // vor dem Scrollen darauf (scrollDurch), deshalb steht es hier dabei.
+  if (spaeter.length && document.readyState !== "complete") applyScenes.laedt = true;
+  const weiter = () => {
+    let x;
+    do x = spaeter.shift(); while (x && !x[0].isConnected);
+    if (!x) { applyScenes.laedt = false; return; }
+    const [el, pfad] = x, bild = new Image();
+    bild.onload = bild.onerror = () => { el.style.backgroundImage = `url("${pfad}")`; weiter(); };
+    bild.src = pfad;
+  };
+  for (let i = 0; i < 24 && spaeter.length; i++) weiter();
 }
 
 function wishButton(id) {
