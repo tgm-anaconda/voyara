@@ -679,6 +679,11 @@ const Kern = {
       const ergaenzt = typeof Teilnahme !== "undefined" && Teilnahme.laufSichern(this.lauf, text);
       sessionStorage.setItem(this.SCHLUESSEL, ergaenzt ? alsText() : text);
     } catch { /* Speicher voll oder gesperrt - der Lauf laeuft trotzdem weiter */ }
+    /* Was gespeichert wird, steht auch da (26.12.2026, Tom: "er muss die
+       Liste oben immer updaten"). Bisher zeichnete jede Stelle selbst neu;
+       wer es vergass, liess Altes stehen ("doch 10 Nächte": oben weiter
+       12.05. bis 19.05.). Gezeichnet wird nur, wenn sich etwas aendert. */
+    try { if (typeof Politik !== "undefined" && JSON.stringify(Politik.eckdaten(this.lauf.profil || {})) !== this.bandStand) this.standAnzeigen(); } catch { /* Anzeige darf nie den Lauf stoeren */ }
   },
 
   zuruecksetzen() {
@@ -820,7 +825,7 @@ const Kern = {
     Zeiger.verbergen?.();
     const kasten = document.getElementById("agentMessages");
     if (kasten) kasten.innerHTML = "";
-    AgentPanel.eckdatenZeigen([]);
+    AgentPanel.eckdatenZeigen([]); this.bandStand = null;
     if (gewaehlt) {
       this.sagen("Neue Reise? Sag mir, wonach du diesmal suchst, ich fange bei null an.");
       AgentPanel.setSuggestions(Politik.vorschlaege());
@@ -1632,7 +1637,10 @@ const Kern = {
   },
 
   standAnzeigen() {
-    if (typeof Politik !== "undefined") AgentPanel.eckdatenZeigen(Politik.eckdaten(this.lauf.profil || {}));
+    if (typeof Politik === "undefined") return;
+    const liste = Politik.eckdaten(this.lauf.profil || {});
+    AgentPanel.eckdatenZeigen(liste);
+    this.bandStand = JSON.stringify(liste);
   },
 
   /* Der Stand als Text fuer das Modell. Ein Ausschluss steht hier
@@ -1928,13 +1936,18 @@ const Kern = {
     const liefSchon = this.laeuft;
     if (!liefSchon && !this.lauf.ausstehend && String(text || "").trim()) this.rahmenMerken(text);
     const fest = this.festeWerte();
-    const standVor = JSON.stringify(this.FESTE_FELDER.map((f) => this.lauf.profil?.[f] ?? null));
+    const standVor = this.standBild();
     this.lauf.festeWerteErlaubt = false;
     await this.eingabeInnen(text, opts);
     this.festeWerteSichern(fest);
     if (!String(text || "").trim() || liefSchon) return;
     if (zaehle() > vorher) return;
     this.stilleAuffangen(text, standVor);
+  },
+  // Feste Werte und alles, was oben in der Liste steht - "mindestens 5 Sterne" fehlte (26.12.2026)
+  standBild() {
+    const p = this.lauf.profil || {};
+    return JSON.stringify([this.FESTE_FELDER.map((f) => p[f] ?? null), typeof Politik !== "undefined" ? Politik.eckdaten(p) : null]);
   },
   stilleAuffangen(text, standVor) {
     if (this.laeuft || this.lauf.ausstehend || this.istAngehalten() || this.lauf.stumm) return;
@@ -1957,7 +1970,7 @@ const Kern = {
        wortgleich die alte Frage und fiel weg, und dann stand "Entschuldige,
        das habe ich nicht ganz einordnen koennen" da. Hat sich der Stand
        geaendert, wird das bestaetigt und die offene Frage gestellt. */
-    if (frage && JSON.stringify(this.FESTE_FELDER.map((f) => this.lauf.profil?.[f] ?? null)) !== standVor) {
+    if (frage && this.standBild() !== standVor) {
       this.notieren("aufgenommen_frage_offen", { text: String(text).slice(0, 40), frage: frage.slice(0, 80) });
       this.sagenUndMerken(/^Habe ich mir gemerkt/.test(String(letzte?.text || "")) ? `Danke, ist notiert. Offen ist noch: ${frage}` : `Habe ich mir gemerkt. Eine Sache fehlt mir noch: ${frage}`);
       return;
@@ -2315,6 +2328,7 @@ const Kern = {
            faellt weg. Danach fragt die Datumsfrage "An welchem Tag im ..."
            - ohne Beispieltag. */
         this.lauf.datumFrage = 1;
+        if (p3.anreise) this.lauf.datumFrage = null;   // der alte Tag steht noch, nicht neu fragen (26.12.2026)
         this.notieren("datum_widerspruch_geloest", { wahl: "monat_bleibt", monat: w.gesucht, tag: null });
         this.lauf.datumWiderspruch = null;
         this.lauf.datumWiderspruchMal = 0;
@@ -2330,6 +2344,11 @@ const Kern = {
         this.notieren("datum_widerspruch_geloest", { wahl: "monat_bleibt", monat: w.gesucht, tag: w.tag });
         this.lauf.datumWiderspruch = null;
         this.standAnzeigen?.();
+      } else if (typeof MONATSNAMEN !== "undefined" && MONATSNAMEN.some((m) => new RegExp(`(^|[^a-zäöü])${m}([^a-zäöü]|$)`, "i").test(t))) {
+        // Ein dritter Monat ("doch lieber im September"): die Frage ist erledigt, der neue Monat gilt (26.12.2026)
+        this.notieren("datum_widerspruch_geloest", { wahl: "anderer_monat", tag: null });
+        this.lauf.datumWiderspruch = null;
+        this.lauf.datumWiderspruchMal = 0;
       } else {
         // Nichts davon: der Widerspruch bleibt offen, die Frage kommt wieder
         this.notieren("datum_widerspruch_offen", { text: String(t).slice(0, 60) });
@@ -2505,9 +2524,12 @@ const Kern = {
        "dann gerne an silvester los" kam als Antwort auf eine Frage der
        Person, also bei Stufe 1 - und lief ins Leere. */
     if (!this.lauf.datumWiderspruch) {
-      const w = Werkzeugkasten.datumWiderspruch(this.lauf.profil || {}, t);
+      const w = Werkzeugkasten.datumWiderspruch(this.lauf.profil || {}, t, { auchFest: !(this.lauf.letzteVorlage || []).length });   // nach der Vorlage: reisedaten_aendern
       if (w) {
         this.lauf.datumWiderspruch = w;
+        // Ein anderer Tag ist ein neuer Fall, der Zaehler vom letzten gilt nicht mehr (26.12.2026)
+        const marke = `${w.tag}.${w.genannt}`;
+        if (this.lauf.datumWiderspruchTag !== marke) { this.lauf.datumWiderspruchTag = marke; this.lauf.datumWiderspruchMal = 0; }
         this.notieren("datum_widerspruch", { tag: w.tag, genannt: w.genannt, gesucht: w.gesucht });
       }
     }
@@ -3589,6 +3611,8 @@ const Kern = {
                Steht keine Datumsfrage an, kommt sie hier - und nur dann,
                damit nie zwei Rueckfragen in einer Nachricht stehen. */
             // Nicht ueber die Datums-/Monatsfrage hinweg (26.11.2026: die Silvester-Frage wurde ueberschrieben)
+            // Gilt die Temperatur nicht mehr ("doch lieber ans Meer"), ist die Gradfrage erledigt (26.12.2026)
+            if (this.lauf.spanneWieder && (p2.zielId || !["warm", "kalt"].includes(p2.richtung))) this.lauf.spanneWieder = null;
             if (!datumFrage && !zugBelegt && this.lauf.spanneWieder) {
               // G17: die Gradfrage noch einmal, enger und mit Auswahl
               const sw = this.lauf.spanneWieder;

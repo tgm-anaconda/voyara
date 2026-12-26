@@ -127,6 +127,8 @@ const merke = async (text, args, frage, vor = {}) => {
     pruefe("Naehe: Modell wiederholt nicht, Rueckfrage bleibt", WK.flughafenNaeheStreichen("Von Dortmund aus ist Düsseldorf der nächste Flughafen. Soll ich Düsseldorf als nächsten Flughafen nehmen?", L).text, "Soll ich Düsseldorf als nächsten Flughafen nehmen?");
     for (const f of ["index", "results", "stay", "checkout", "faq", "info", "merkzettel"]) { const h = fs.readFileSync(B + f + ".html", "utf8"); pruefe(`Seitenwechsel ohne Luecke: ${f}.html`, [/rel = "expect"; warte\.href = "#seiteFertig"/.test(h), h.split('id="seiteFertig"').length], [true, 2]); }
   }
+  for (const [t, p, soll] of [["am 3. Juni", { monat: 5, anreise: "2027-05-12", von: "2027-05-12", bis: "2027-05-19" }, 6], ["bis 3. Juni", { monat: 5, anreise: "2027-05-28" }, null], ["zurück am 3. Juni", { monat: 5, anreise: "2027-05-28" }, null], ["am 20. Mai", { monat: 5, anreise: "2027-05-12" }, null], ["doch lieber im Juni", { monat: 5, anreise: "2027-05-12" }, null], ["150 Euro", { monat: 5, anreise: "2027-05-12" }, null]])
+    pruefe(`Neuer Tag im anderen Monat: "${t}"`, WK.datumWiderspruch(p, t, { auchFest: true })?.genannt ?? null, soll);
   /* 1. Feste Faelle: was es nicht gibt, wird nicht still zu "egal" */
   const VOR = { monat: 3, naechte: 7, erwachsene: 2, kinder: 0, typ: "hotel", artGenannt: true, richtung: "warm", zielOffen: true, zieleErlaubt: ["krabi", "kapstadt"], flug: true, vonPerson: {} };
   const zug = async (t, a, f, vor = {}) => { const p = JSON.parse(JSON.stringify({ ...VOR, ...vor })), k = kern(p, t, f); await WK.werkzeuge.stand_merken.call(WK, { nachricht_art: "antwort", frage_beantwortet: "ja", ...a }, k);
@@ -142,6 +144,8 @@ const merke = async (text, args, frage, vor = {}) => {
   { const r = await zug("fliegt ihr auch ab Bremen?", { flugAb: "Bremen", frage_beantwortet: "teilweise" }, "flugAb"); pruefe("Auch wenn das Modell die Frage Antwort nennt", r.p.flugAb ?? null, null); }
   { const r = await zug("oder geht auch Karlsruhe", { flugAb: "Karlsruhe" }, "flugAb", { flugAb: "Hamburg" }); pruefe("Ein schon gewaehlter Flughafen bleibt", r.p.flugAb, "Hamburg"); }
   { const r = await zug("Kleinkleckersdorf", { flugAbEgal: true }, "flugAb"); pruefe("Ohne zweite Lesung bleibt es wie bisher", r.p.flugAbEgal, true); }
+  for (const [ab, re] of [["Hamburg", /Am nächsten liegt Düsseldorf \(etwa 64 km Luftlinie\)\. Eingestellt bleibt erst mal Hamburg - sag Bescheid/], ["Düsseldorf", /Düsseldorf \(etwa 64 km Luftlinie\), das ist schon eingestellt/]]) {
+    const r = await zug("mit Flug ab Dortmund", { flug: true, flugAb: "Dortmund" }, "anreise", { flugAb: ab }); pruefe(`Ab Dortmund, ${ab} steht: bleibt und wird gesagt`, [r.p.flugAb, re.test(r.sagt + JSON.stringify(r.l))], [ab, true]); }
   zweit = (k) => (k.thema === "egal" ? { egal: "nein", genannt: k.antwort } : null);
   { const r = await zug("Kleinkleckersdorf", { flugAbEgal: true }, "flugAb"); pruefe("Unbekannter Ort: fragen, nicht guenstigster", [r.p.flugAb ?? null, !!r.p.flugAbEgal, r.l.flughafenUnbekannt], [null, false, "Kleinkleckersdorf"]); }
   { const r = await zug("vegan", { verpflegungEgal: true }, "verpflegung"); pruefe("vegan ist nicht egal", [!!r.p.verpflegungEgal, r.l.nichtEgal?.genannt], [false, "vegan"]); }

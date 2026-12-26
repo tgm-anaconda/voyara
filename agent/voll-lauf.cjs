@@ -50,6 +50,8 @@ if (!NUR || NUR === "szenen") for (const arm of ARME) for (const n of LAEUFE) {
   }
 }
 
+// Verstanden-Liste auf der Seite nach jeder Aenderung (26.12.2026)
+if (!NUR || NUR === "liste") for (const [ab, n, arm] of [[1, 6], [7, 6], [13, 6], [19, 6], [101, 6, "fenster"], [101, 6, "schublade"]]) auftraege.push({ name: `liste [${ab}-${ab + n - 1}]${arm ? ` ${arm}` : ""}`, cmd: ["node", ["agent/liste-lauf.cjs", String(ab), String(n), ...(arm ? [arm] : [])]], aus: `liste_${ab}${arm || ""}.txt`, art: "liste" });
 /* Jede Kombination bis zur Buchung und eingebaute Buchungsfehler (24.12.2026) */
 // Ganze Gespraeche: Toms Lauf vom 23.12. und 24 erfundene Personen (24.12.2026)
 if (!NUR || NUR === "zufall") {
@@ -68,6 +70,7 @@ if (!NUR || NUR === "daten") {
 if (!NUR || NUR === "kombi") for (let von = 0; von < 40; von += 4) auftraege.push({ name: `kombi [${von}-${von + 3}]`, cmd: ["node", ["agent/kombi-lauf.cjs", "alle", `${von}-${von + 3}`, "--p", "1"]], aus: `kombi_${von}.txt`, art: "kombi" });
 
 const bewerten = (a, text) => {
+  if (a.art === "liste") { const m = text.match(/(\d+) richtig, (\d+) falsch/); return { ok: !!m && +m[1] > 0 && m[2] === "0", info: (m ? m[0] : "KEIN ERGEBNIS") + text.split("\n").filter((l) => /FEHLT:/.test(l)).map((l) => " " + l.slice(0, 300)).join(";") }; }
   if (a.art === "zufall") { const m = text.match(/(\d+) von (\d+) (Gespraechen|Gruppen|Teilnahmen|Personen) (richtig|in beiden)/); return { ok: !!m && m[1] === m[2], info: (m ? m[0] : "KEIN ERGEBNIS") + text.split("\n").filter((l) => /^FALSCH/.test(l)).map((l) => " " + l.slice(0, 300)).join(";") }; }
   if (a.art === "kombi") { const m = text.match(/(\d+) von (\d+) Wegen richtig/); return { ok: !!m && m[1] === m[2], info: (m ? m[0] : "KEIN ERGEBNIS") + text.split("\n").filter((l) => /^FALSCH/.test(l)).map((l) => " " + l.slice(0, 300)).join(";") }; }
   if (a.art === "pruefen") return { ok: /Alles gruen/.test(text), info: (text.trim().split("\n").filter((l) => !/^OK /.test(l)).slice(-4).join(" | ")).slice(0, 300) };

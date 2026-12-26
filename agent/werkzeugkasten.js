@@ -1136,6 +1136,14 @@ const Werkzeugkasten = {
        kaelteste Region darueber. Jetzt steht beides da, und was was ist. */
     const basis = p.mindestGrad != null ? p.mindestGrad : (warm ? 22 : 12);
     const grenze = warm ? Math.min(basis, von) : Math.max(basis, bis);
+    /* Meer, Berge, Staedte ... sind keine Temperatur (26.12.2026, allgemeiner
+       Listentest): Auf "ans Meer" stand hier "Kalt heißt für mich bis 33 Grad". */
+    if (!warm && p.richtung !== "kalt") {
+      const wo = { strand: "Am Meer liegen bei uns", berge: "In den Bergen haben wir", ski: "Zum Skifahren haben wir", norden: "Im hohen Norden haben wir", stadt: "Für einen Städtetrip haben wir", wintersonne: "Für Wintersonne haben wir", fern: "Als Fernziele haben wir" }[p.richtung] || "Dazu passen bei uns";
+      const anfang = `${wo} ${mit.length} Regionen, im ${monat} mit ${von === bis ? von : `${von} bis ${bis}`} Grad`;
+      return alleNennen ? `${anfang}:\n${[...mit].sort((a, b) => grad(b, p.monat) - grad(a, p.monat)).map((z) => `• ${z.name} (${grad(z, p.monat)} Grad, ${this.artZahl(haeuser(z.id), p)})`).join("\n")}`
+        : `${anfang}, darunter ${namen.join(", ")}.`;
+    }
     const kopf = `${warm ? "Warm" : "Kalt"} heißt für mich ${warm ? "ab" : "bis"} ${grenze} Grad. Im ${monat} sind das ${mit.length} ${mit.length === 1 ? "Region" : "Regionen"} mit ${von} bis ${bis} Grad`;
     const schluss = ohneSchluss ? "" : " Sag Bescheid, wenn dir eine andere Grenze lieber ist.";
     if (alleNennen) {
@@ -1493,6 +1501,7 @@ const Werkzeugkasten = {
     if (lauf?.spanneFrage) return null;              // hoechstens einmal
     if (p.mindestGrad != null) return null;          // sie hat die Grenze selbst gesetzt
     if (p.zielId) return null;                       // ein festes Ziel braucht keine Spanne
+    if (!["warm", "kalt"].includes(p.richtung)) return null;   // "ans Meer" hat keine Gradgrenze (26.12.2026)
     if (typeof grad !== "function" || typeof ZIEL_NACH_ID === "undefined") return null;
     const warm = p.richtung === "warm";
     /* Dieselbe Grenze wie im Satz davor (richtungSatz). Gemeldet am
@@ -3457,13 +3466,17 @@ const Werkzeugkasten = {
      nicht in den gesuchten Monat gehoert, verschiebt entweder die ganze
      Reise oder ist ein Zahlendreher. Also fragt er, mit beiden Lesarten
      im Satz. */
-  datumWiderspruch(p, text) {
-    if (p.anreise || (p.von && p.bis)) return null;
-    const f = this.flexWahl(p);
-    if (!f) return null;
+  datumWiderspruch(p, text, { auchFest = false } = {}) {
+    /* Steht schon ein Tag ("12. Mai") und kommt "am 3. Juni", blieb der alte
+       still stehen (26.12.2026). Dann dieselbe Frage; eine Rueckreise ("bis
+       3. Juni", "zurueck am ...") ist kein neuer Anreisetag. */
+    const fest = !!(p.anreise || (p.von && p.bis));
+    if (fest && (!auchFest || !p.monat || /\bbis\b|zur(ü|ue)ck|r(ü|ue)ck(reise|flug|fahrt)|abreise|heim|geburtstag/i.test(String(text || "")))) return null;
+    const f = fest ? null : this.flexWahl(p);
+    if (!fest && !f) return null;
     const d = this.tagAusText(text);
     if (!d || !d.monat) return null;
-    const monat = Number(f.monat.split("-")[1]);
+    const monat = fest ? p.monat : Number(f.monat.split("-")[1]);
     if (d.monat === monat) return null;
     const name = (m) => (typeof MONATSNAMEN !== "undefined" ? MONATSNAMEN[m - 1] : `Monat ${m}`);
     // "lieber im Oktober, am Reformationstag": der Monat wird im selben Satz gewechselt
@@ -5123,6 +5136,11 @@ const Werkzeugkasten = {
              nennt der Kern unten den naechsten unserer Flughaefen. */
           const satzF = String((kern.lauf.gespraech || []).filter((n) => n.role === "user").slice(-1)[0]?.content || "");
           if (!neu && !kern.lauf.profil?.flugAb && !this.flughafenNurGefragt(a, satzF)) a.wohnort = { ...(a.wohnort || {}), name: a.wohnort?.name || a.flugAb, kein: true };
+          else if (!neu && kern.lauf.profil?.flugAb && this.andererFlughafen(satzF)) {
+            /* Steht schon einer fest, bleibt er; gesagt wird, was naeher laege (26.12.2026) */
+            const o = this.andererFlughafen(satzF), n = this.naechsterFlughafen(o), da = kern.lauf.profil.flugAb.split(",").map((x) => x.trim());
+            this.grenzeSagen(kern, "flugAb", `Ab ${o.name} gibt es auf Voyara leider keine Flüge. Am nächsten liegt ${n.name} (etwa ${n.km} km Luftlinie)${da.includes(n.name) ? ", das ist schon eingestellt." : `. Eingestellt bleibt erst mal ${da.join(" oder ")} - sag Bescheid, wenn ich auf ${n.name} wechseln soll.`}`);
+          }
           else if (!neu) this.grenzeSagen(kern, "flugAb", `Ab ${a.flugAb} gibt es auf Voyara leider keine Flüge. Abfliegen kannst du ab ${this.ABFLUG_NAMEN.slice(0, -1).join(", ")} oder ${this.ABFLUG_NAMEN[this.ABFLUG_NAMEN.length - 1]}.`);
           if (neu) a.flugAb = neu; else delete a.flugAb;
         }
@@ -5799,7 +5817,8 @@ const Werkzeugkasten = {
       return {
         stufe: 3,
         // Nur wer auf die Datumsfrage geantwortet hat, hoert "konnte ich nicht lesen" (26.11.2026)
-        satz: (lauf.frageBeantwortet === "nein" || lauf.nachrichtArt === "frage" || (lauf.antwortAuf && lauf.antwortAuf !== "anreise")
+        // ... und nur, wenn etwas dasteht, das nach einem Tag aussieht (26.12.2026: "ab Dortmund" ist keiner)
+        satz: (lauf.frageBeantwortet === "nein" || lauf.nachrichtArt === "frage" || !/\d|erst|zweit|dritt|viert|anfang|mitte|ende|woche|tag|(mon|diens|donners|frei|sams|sonn)tag|mittwoch|ostern|pfingst|weihnacht|silvester|ferien/i.test(String((lauf.gespraech || []).filter((n) => n.role === "user").slice(-1)[0]?.content || "")) || (lauf.antwortAuf && lauf.antwortAuf !== "anreise")
           ? `An welchem Tag im ${monat} soll es losgehen?`
           : `Einen Tag im ${monat} konnte ich aus deiner Antwort nicht lesen. Welcher soll es sein?`),
         chips: tage.length ? [...tage.slice(0, 3), "Ich bin flexibel"] : ["Ich bin flexibel"],
@@ -6738,6 +6757,7 @@ const Werkzeugkasten = {
       if (a.zielOffen !== undefined && !p.zielId) setze("zielOffen", !!a.zielOffen);
       // Reiseart ("hauptsache warm", "ans Meer"): nur mit passendem Wort der
       // Person, dann bleiben nur die Regionen dieser Art in der Suche
+      let richtungNeu = false;
       if (a.richtung && typeof Politik !== "undefined") {
         const th = (Politik.THEMEN || []).find((t) => t.id === a.richtung);
         const woerter = th ? [...(th.woerter || []), th.id] : [];
@@ -6756,7 +6776,7 @@ const Werkzeugkasten = {
           kern.lauf.richtungMonat = p.monat || null;
           if (!p.zielId) p.zielOffen = true;
           Werkzeugkasten.auswahlNachRichtung(p);
-          Werkzeugkasten.richtungAnsagen(kern, p);
+          richtungNeu = true;
         } else {
           kern.notieren("richtung_verworfen", { richtung: a.richtung });
           /* Nicht still verwerfen (07.12.2026, Umbau "Modell zuerst", Stufe 2):
@@ -6768,6 +6788,9 @@ const Werkzeugkasten = {
           }
         }
       }
+      Werkzeugkasten.zielLoesen(kern, p, a, geaendert);
+      // Erst jetzt ansagen: Bleibt ein festes Ziel, waeren die Regionen der Richtung irrefuehrend
+      if (richtungNeu && !p.zielId) Werkzeugkasten.richtungAnsagen(kern, p);
       /* "Mir reicht es, wenn es 20 Grad sind."
          ----------------------------------------------------------------
          Wunsch des Nutzers am 30.09.2026: Nachdem der Agent gesagt hat,
@@ -7084,7 +7107,9 @@ const Werkzeugkasten = {
            genannt zu haben, wird nach der Jahreszeit gefragt; deren Monate
            vergleicht der Agent dann sichtbar, und die Person waehlt. */
         const jzAntwort = !!kern.lauf.jahreszeitFrage && jahreszeitJetztGenannt;
-        if (abgegeben && !jz && !datumJetztGenannt && !monatGenannt && !p.vonPerson?.monat) {
+        if (abgegeben && !datumJetztGenannt && !monatGenannt && Werkzeugkasten.monatEntscheiden(kern, p)) {
+          // nach dem Monatsvergleich: gewaehlt, siehe monatEntscheiden
+        } else if (abgegeben && !jz && !datumJetztGenannt && !monatGenannt && !p.vonPerson?.monat) {
           kern.lauf.jahreszeitFrage = (kern.lauf.jahreszeitFrage || 0) + 1;
           kern.notieren("jahreszeit_gefragt", { mal: kern.lauf.jahreszeitFrage });
         } else if ((abgegeben || jzAntwort) && (!jahreszeitJetztGenannt || jzAntwort) && !datumJetztGenannt && !monatGenannt && !p.vonPerson?.monat) {
@@ -10532,6 +10557,7 @@ const Werkzeugkasten = {
          (`monatWahl`). */
       if (!p.vonPerson?.monat) { delete p.monat; delete p.monatAusVergleich; kern.lauf.gesuchtMit = null; kern.standAnzeigen(); }
       kern.lauf.monatWahl = ergebnisse.map((x) => x.monat);
+      kern.lauf.monatWahlIm = (kern.lauf.gespraech || []).filter((n) => n.role === "user").length;
       kern.sichern();
       return { ergebnis: { verglichen: ergebnisse,
         hinweis: "Die Zahlen stehen schon im Chat - nicht wiederholen. Sag hoechstens in einem Satz, was die Zahlen zeigen, ohne einen Monat zu empfehlen. Die Frage nach dem Monat stellt der Chat mit Knoepfen.",
@@ -12350,12 +12376,34 @@ const Werkzeugkasten = {
     return hatte;
   },
 
+  /* Monate sind verglichen, die Person gibt die Wahl ab (26.12.2026).
+     "im Juli oder August, was günstiger ist" kam nach dem Vergleich noch
+     einmal, und der Vergleich lief von vorn - viermal. Wer nach den Zahlen
+     dieselben Monate nennt oder "such du aus" sagt, hat keinen Favoriten:
+     Dann waehlt der Kern mit Grund. Im Zug des Vergleichs selbst nie. */
+  monatEntscheiden(kern, p) {
+    const l = kern.lauf, zug = (l.gespraech || []).filter((n) => n.role === "user").length;
+    if (l.monatEntschiedenIm === zug) return true;
+    if (!l.monatWahl?.length || l.monatWahlIm === zug || p.vonPerson?.monat) return false;
+    const w = this.monatWaehlen(p, l.monatWahl);
+    if (!w) return false;
+    p.monat = w.monat;
+    if (p.monate?.length) p.monatAusVergleich = true;
+    l.monatWahl = null; l.monatsvergleich = null; l.jahreszeitFrage = null; l.monatEntschiedenIm = zug;
+    l.gesuchtMit = null; l.lageFuer = null;
+    this.ableiten(kern, "monat", w.satz);
+    kern.notieren("monat_abgeleitet", { monat: w.monat, haeuser: w.anzahl, schnitt: w.schnitt, nachVergleich: true });
+    kern.standAnzeigen?.();
+    return true;
+  },
+
   monateAnsetzen(kern, p, monate, quelle = "kern") {
     // Zeitlich sortiert, nicht nach der Zahl: Dezember 2026 vor Januar 2027 (Regelprobe 09.12.2026)
     const zeitlich = (m) => Werkzeugkasten.reisejahr(m) * 100 + m;
     const liste = [...new Set(monate)].sort((a, b) => zeitlich(a) - zeitlich(b)).slice(0, 4);
     if (liste.length < 2) return false;
     if (p.vonPerson?.anreise && p.anreise) return false;
+    if ((kern.lauf.monatWahl || p.monate || []).length === liste.length && liste.every((m) => (kern.lauf.monatWahl || p.monate).includes(m)) && this.monatEntscheiden(kern, p)) return true;
     p.monate = liste;
     delete p.monatAusVergleich;
     (p.vonPerson ||= {}).monate = true;
@@ -12368,7 +12416,7 @@ const Werkzeugkasten = {
     if (typeof MONATSNAMEN !== "undefined") {
       const namen = liste.map((m) => MONATSNAMEN[m - 1]);
       const text = namen.length > 1 ? `${namen.slice(0, -1).join(", ")} und ${namen.at(-1)}` : namen[0];
-      this.ableiten(kern, "monat", `${text} merke ich mir. Ich vergleiche die Monate, sobald ich suche, und nehme den, in dem mehr für euch passt.`);
+      this.ableiten(kern, "monat", `${text} merke ich mir. Ich vergleiche die Monate, sobald ich suche, dann kannst du entscheiden.`);
     }
     kern.standAnzeigen?.();
     return true;
@@ -12967,6 +13015,34 @@ const Werkzeugkasten = {
      (21.11.2026, siehe zielDazunehmen). Nur, wenn es Dazugenommenes gibt -
      eine Auswahl, die die Person selbst zusammengestellt hat, bleibt sonst
      unberuehrt. */
+  /* Das Letzte gilt auch beim Ziel (26.12.2026, allgemeiner Listentest):
+     Nach "Wien oder Barcelona" blieb die Auswahl bei "Ziel ist egal" und
+     "doch lieber ans Meer" still stehen, oben und in der Suche. Geloest wird
+     nur, wenn das Modell es so meldet UND die letzte Nachricht vom Ziel
+     spricht und keine Region nennt. Gesagt wird es immer. */
+  zielLoesen(kern, p, a, geaendert) {
+    const fest = p.zielId ? [p.zielId] : (p.zieleAuswahl || []);
+    if (!fest.length || p.zieleDazu?.length || a.ziel || a.zieleAuswahl?.length || a.zieleAus?.length || a.nachricht_art === "frage") return;
+    const text = String((kern.lauf.gespraech || []).filter((n) => n.role === "user").slice(-1)[0]?.content || "");
+    if (this.zieleAusText(text, { locker: true }).length) return;
+    const zielfrage = kern.lauf.antwortAuf === "ziel";
+    const offen = a.zielOffen === true && this.EGAL_WORT.test(text) && (zielfrage || /\b(ziel|region|reiseziel|urlaubsort|wohin|ort)\w*/i.test(text));
+    const th = a.richtung ? (Politik.THEMEN || []).find((t) => t.id === a.richtung) : null;
+    // "nah am Strand" ist ein Wunsch ans Haus, kein anderes Ziel
+    const worte = (th?.woerter || []).filter((w) => !["strand", "am strand"].includes(w));
+    const passt = th ? this.regionenFuerRichtung(th, p) : [];
+    const richtung = th && p.richtung === th.id && worte.some((w) => text.toLowerCase().includes(w)) && !fest.every((id) => passt.includes(id))
+      && (zielfrage || /\b(doch|lieber|statt|stattdessen|umentschieden)\b/i.test(text));
+    if (!offen && !richtung) return;
+    p.zielId = null; p.zieleAuswahl = []; p.zielOffen = true;
+    if (richtung) p.zieleErlaubt = passt;
+    if (p.vonPerson) { delete p.vonPerson.zielId; delete p.vonPerson.zieleAuswahl; }
+    geaendert.push("zielId", "zieleAuswahl");
+    const wo = { warm: "in den warmen Regionen", kalt: "in den kalten Regionen", strand: "in den Regionen am Meer", berge: "in den Bergen", ski: "in den Skigebieten", norden: "im hohen Norden", stadt: "in den Städten", wintersonne: "in den Regionen mit Wintersonne", fern: "in den Fernzielen" }[p.richtung];
+    this.ableiten(kern, "ziel", `Dann suche ich nicht mehr nur in ${Politik.aufzaehlen(fest.map((id) => ZIEL_NACH_ID[id]?.name || id))}, sondern ${(p.richtung && p.zieleErlaubt?.length && wo) || "in allen Regionen"}.`);
+    kern.notieren("ziel_geloest", { vorher: fest, durch: offen ? "zielOffen" : a.richtung });
+  },
+
   /* Der Satz, wenn ein Thema nach zwei Anlaeufen festgehalten wird
      (21.11.2026, siehe fahrplan). Nur aus dem, was schon im Stand steht;
      null, wenn sich nichts Bestimmtes nennen laesst - dann wird nichts
@@ -13001,8 +13077,8 @@ const Werkzeugkasten = {
     const monat = typeof MONATSNAMEN !== "undefined" ? MONATSNAMEN[p.monat - 1] : `Monat ${p.monat}`;
     const label = (Politik.THEMEN || []).find((t) => t.id === p.richtung)?.label || p.richtung;
     const warm = p.richtung !== "kalt";
-    const satz = `${z.name} hat im ${monat} etwa ${temp} Grad und zählt damit nicht zu den Regionen, `
-      + `die ich als ${label} führe. Soll ich ${z.name} trotzdem dazunehmen, oder bleiben wir bei den `
+    const satz = `${z.name} hat im ${monat} etwa ${temp} Grad und zählt damit nicht zu den Regionen${p.richtung === "wintersonne" ? " mit Wintersonne" : ""}${p.richtung === "wintersonne" ? "" : `, die ich als ${label} führe`}. `
+      + `Soll ich ${z.name} trotzdem dazunehmen, oder bleiben wir bei den `
       + `${warm ? "warmen" : "kalten"} Regionen?`;
     const dazu = `${z.name} trotzdem`;
     const bleiben = `Bei den ${warm ? "warmen" : "kalten"} bleiben`;
