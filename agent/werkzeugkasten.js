@@ -75,7 +75,7 @@ const Werkzeugkasten = {
   FORMULAR_META: ["nachricht_art", "frage_beantwortet", "selbst_genannt", "unsicher", "belege", "ausweiten", "hausfrage", "ziele_ersetzen", "vorgaben_weg"],
   FORMULAR_FELDER: ["monat", "naechte", "wochen", "dauer_aenderung", "personenGesamt", "erwachsene", "kinder", "kinderAlter", "typ", "artEgal", "ziel", "zieleAuswahl", "zieleAus", "richtung",
     "flug", "flugAb", "flugKlasse", "anreise", "maxPreis", "budgetGesamt", "preisEgal", "verpflegung", "verpflegungEgal", "ausstattung", "wuensche", "anzahlVorschlaege", "zimmer"],
-  formularOrdnen(defs) {
+  formularOrdnen(defs, lauf = null) {
     const d = defs.find((x) => x.function?.name === "stand_merken");
     if (!d) return defs;
     const P = d.function.parameters.properties, neu = {};
@@ -90,14 +90,23 @@ const Werkzeugkasten = {
     neu.selbst_genannt = { type: "array", items: { type: "string", enum: this.FORMULAR_FELDER },
       description: "Die Namen der Felder, die du in DIESEM Aufruf mit einem Wert ausgefuellt hast und zu denen die Person in dieser Nachricht etwas Konkretes gesagt hat - auch wenn du nicht danach gefragt hattest. Ein Feld nur hier zu nennen, ohne es auszufuellen, merkt nichts. Im Zweifel weglassen." };
     d.function.parameters.properties = neu;
+    /* Liegen Haeuser vor, muss das Modell sagen, ob die Nachricht nach ihnen
+       fragt (27.12.2026, echter Test: In 6 von 20 Hausfragen liess es das
+       freiwillige Feld weg, ausgefuellt war das Haus jedes Mal richtig). Steht
+       vorn; ids, angaben und bewertungen leer heisst: keine Frage zu Haeusern. */
+    if ((lauf?.letzteVorlage || []).length || lauf?.gewaehlt) {
+      const { hausfrage, ...rest } = neu;
+      d.function.parameters.properties = { hausfrage: { ...hausfrage, description: "IMMER ausfuellen, bei jeder Nachricht. Will die Person etwas ueber die vorgeschlagenen, das geoeffnete oder ein genanntes Haus wissen (auch vergleichen), trag Haus und Thema ein. Sonst ids, angaben und bewertungen als leere Listen und vergleich = nein: bei Wuenschen fuer die Suche, beim Buchen oder Oeffnen eines Hauses, bei Fragen zur Seite allgemein oder zu Fluegen." }, ...rest };
+      d.function.parameters.required = [...new Set(["hausfrage", ...(d.function.parameters.required || [])])];
+    }
     d.function.description = "Merkt sich, was die Person ueber ihre Reise gesagt hat. Trag JEDEN Wert, den sie in dieser Nachricht nennt, in sein Feld ein "
       + "(Dauer in naechte - in Wochen genannt aber in wochen, ohne umzurechnen -, Preis pro Nacht in maxPreis, Budget fuer alles in budgetGesamt, Hotel oder Ferienwohnung in typ, Zahl der Reisenden in personenGesamt oder erwachsene/kinder, Monat in monat) - "
       + "auch bei einer Korrektur und auch, wenn du nicht danach gefragt hast. Nur diese Feldnamen gelten. Nichts eintragen, was sie nicht gesagt hat, und nichts wiederholen, was schon im Stand steht.";
     return defs;
   },
 
-  definitionen(freigabe = null) {
-    const alle = this.formularOrdnen(this.alleDefinitionen());
+  definitionen(freigabe = null, lauf = null) {
+    const alle = this.formularOrdnen(this.alleDefinitionen(), lauf);
     if (!freigabe) return alle;
     const RANG = { suchen: 1, vorbereiten: 2, buchen: 3 };
     const habe = RANG[freigabe] || 1;
@@ -12641,7 +12650,7 @@ const Werkzeugkasten = {
     const am = typeof AMENITY_LABELS !== "undefined" ? AMENITY_LABELS : {}, asp = typeof ASPEKTE !== "undefined" ? ASPEKTE : [];
     return {
       ids: { type: "array", items: { type: "string" }, description: "Die Haus-ids, um die es geht. Bei 'alle', 'die drei', 'welches davon' alle zuletzt vorgelegten, bei 'das erste' oder einem Namen genau dieses. Lehnt sie eines ab und fragt nach dem anderen, nur das andere." },
-      vergleich: { type: "string", enum: ["nein", "unterschiede", "tabelle"], description: "nein = kein Vergleich. unterschiede = sie will wissen, worin sich Haeuser unterscheiden oder welches bei einem Punkt vorn liegt. tabelle = sie will eine Uebersicht ueber alle oder ein Gesamturteil ('vergleich mal alle', 'welches ist das beste')." },
+      vergleich: { type: "string", enum: ["nein", "unterschiede", "tabelle"], description: "nein = kein Vergleich. unterschiede = sie will wissen, worin sich Haeuser unterscheiden oder welches bei einem Punkt vorn liegt. 'Worin unterscheiden sich die drei?' = unterschiede. tabelle = nur wenn sie eine Uebersicht, eine Tabelle oder ein Gesamturteil will ('vergleich mal alle', 'welches ist das beste')." },
       angaben: { type: "array", items: { type: "string", enum: [...Object.keys(this.FAKTEN), ...Object.keys(am), "nicht_dabei"] },
         description: "Feste Angaben des Hauses, nach denen sie fragt (gibt es das, was kostet es, wie weit ist es). 'Gibt es WLAN?' und 'Was kostet das WLAN?' = wifi, bewertungen leer. nicht_dabei = sie fragt nach etwas, das nicht in der Liste steht (z. B. Aufzug). Kennungen: " + Object.entries({ ...this.FAKTEN, ...am }).map(([k, l]) => `${k} = ${l}`).join(", ") },
       bewertungen: { type: "array", items: { type: "string", enum: this.themenListe() },
@@ -12655,6 +12664,7 @@ const Werkzeugkasten = {
     if (!x || typeof x !== "object" || !["ids", "vergleich", "angaben", "bewertungen"].some((k) => x[k] !== undefined)) return null;
     const am = typeof AMENITY_LABELS !== "undefined" ? AMENITY_LABELS : {}, liste = (v) => (Array.isArray(v) ? v : v ? [v] : []).map((y) => String(y).trim()).filter(Boolean);
     const da = (v, gut) => [...new Set(liste(v).map((y) => (gut(y) ? y : "nicht_dabei")))];
+    if (!liste(x.ids).length && !liste(x.angaben).length && !liste(x.bewertungen).length && !["unterschiede", "tabelle"].includes(x.vergleich)) return null;   // leer = keine Frage zu Haeusern
     return { ids: [...new Set(liste(x.ids))].filter((id) => typeof getItemById !== "function" || getItemById(id)).slice(0, 6),
       vergleich: ["unterschiede", "tabelle"].includes(x.vergleich) ? x.vergleich : "nein",
       angaben: da(x.angaben, (y) => this.FAKTEN[y] || am[y]), bewertungen: da(x.bewertungen, (y) => this.themenListe().includes(y)) };
@@ -16003,7 +16013,9 @@ const Werkzeugkasten = {
     /* Seit 26.12.2026 entscheidet das allein das Modell (hausfrage in
        stand_merken). Der Kern fuehrt es aus, je Nachricht einmal. */
     const hf = this.hausfrageJetzt(lauf);
-    if (hf && !hf.erledigt && (hf.ids.length || (lauf.letzteVorlage || []).length || lauf.gewaehlt)) {
+    // Nur ein Haus ohne Thema ("buch das zweite") ist kein Auftrag zum Nachsehen, ausser das Modell nennt es eine Frage
+    const fragtHaus = hf && (hf.vergleich !== "nein" || hf.angaben.length || hf.bewertungen.length || lauf.artVomModell === "frage");
+    if (fragtHaus && !hf.erledigt && (hf.ids.length || (lauf.letzteVorlage || []).length || lauf.gewaehlt)) {
       hf.erledigt = true;
       const anzahl = hf.ids.length || (lauf.letzteVorlage || []).length;
       if (hf.vergleich === "tabelle" && anzahl > 1) return "haeuser_vergleichen";

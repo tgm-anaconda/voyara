@@ -54,5 +54,12 @@ const kern = (l) => { const k = { lauf: l, gesagt: [], notieren() {}, logZeile()
   pruefe("nur Bewertungen", zw("x", { ids: [K], bewertungen: ["wlan"] }), "bewertungen_lesen"); pruefe("nur Angaben", zw("x", { ids: [K], angaben: ["wifi"] }), "haus_details"); pruefe("beides", zw("x", { ids: [K], angaben: ["wifi"], bewertungen: ["wlan"] }), "haus_details");
   for (const s of ["vergleich mal alle vorschläge", "welches ist das beste?", "worin unterscheiden sie sich?", "was sagen die Gäste so?", "gibt es Kritik an dem Hotel?"]) pruefe(`ohne Modell kein Zwang: "${s}"`, ["haus_details", "haeuser_vergleichen", "bewertungen_lesen"].includes(zw(s, null)), false);
   const alt = lauf("x", H, { hausfrage: { zug: 4, ...WK.hausfrageLesen({ ids: [K], angaben: ["wifi"] }) } }); pruefe("alte Entscheidung gilt nicht weiter", WK.hausfrageJetzt(alt), null);
+  // Pflichtfeld nur, wenn Haeuser vorliegen; leer heisst keine Hausfrage; ein Haus ohne Thema erzwingt nichts
+  const form = (l) => WK.definitionen("suchen", l).find((d) => d.function.name === "stand_merken").function.parameters;
+  pruefe("ohne Haeuser freiwillig", (form({ letzteVorlage: [] }).required || []).includes("hausfrage"), false); pruefe("mit Haeusern Pflicht", form({ letzteVorlage: H }).required.includes("hausfrage")); pruefe("steht vorn", Object.keys(form({ letzteVorlage: H }).properties)[0], "hausfrage");
+  pruefe("gleiche Felder", Object.keys(form({ letzteVorlage: H }).properties).sort(), Object.keys(form(null).properties).sort());
+  pruefe("leer ist keine Hausfrage", WK.hausfrageLesen({ ids: [], vergleich: "nein", angaben: [], bewertungen: [] }), null);
+  { const nurHaus = (art) => WK.zwang({}, lauf("buch das zweite", H, { nachrichtArt: art, artVomModell: art, hausfrage: { zug: 5, ...WK.hausfrageLesen({ ids: [K], vergleich: "nein", angaben: [], bewertungen: [] }) } }));
+    pruefe("buch das zweite: kein Nachsehen", nurHaus("anweisung") === "haus_details", false); pruefe("Frage nach dem Haus: nachsehen", nurHaus("frage"), "haus_details"); }
   console.log(`${gut} richtig, ${schlecht} falsch`); process.exit(schlecht ? 1 : 0);
 })();

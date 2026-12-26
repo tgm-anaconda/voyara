@@ -2763,7 +2763,7 @@ const Kern = {
         if (i === 0 && this.lauf.fortsetzenMit) {
           const w = this.lauf.fortsetzenMit;
           this.lauf.fortsetzenMit = null;
-          const da = Werkzeugkasten.definitionen(this.freigabe()).some((d) => d.function?.name === w);
+          const da = Werkzeugkasten.definitionen(this.freigabe(), this.lauf).some((d) => d.function?.name === w);
           if (da) { pflicht = w; this.notieren("anhalt_fortgesetzt", { werkzeug: w }); }
         }
         if (!pflicht) {
@@ -2778,7 +2778,7 @@ const Kern = {
           const z = Werkzeugkasten.zwang(this.lauf.profil || {}, this.lauf);
           if (z && !erzwungen.has(z)) { erzwungen.add(z); pflicht = z; this.notieren("zwang", { werkzeug: z }); }
         }
-        const antwort = await Modell.agent(this.gespraechFuerModell(), Werkzeugkasten.definitionen(this.freigabe()), this.standFuerModell(), pflicht);
+        const antwort = await Modell.agent(this.gespraechFuerModell(), Werkzeugkasten.definitionen(this.freigabe(), this.lauf), this.standFuerModell(), pflicht);
         if (!antwort) {
           // Der Browser hat schon zweimal wiederholt, der Server auch einmal.
           // Kommt hier nichts an, ist es kein Sekundenkram mehr.
@@ -2856,7 +2856,7 @@ const Kern = {
             const zweiter = await Modell.agent(
               [...this.gespraechFuerModell(), { role: "assistant", content: text },
                 { role: "system", content: hinweis }],
-              Werkzeugkasten.definitionen(this.freigabe()), this.standFuerModell());
+              Werkzeugkasten.definitionen(this.freigabe(), this.lauf), this.standFuerModell());
             if (zweiter) {
               this.kostenMerken(zweiter.verbrauch);
               /* Die Erklaerung bleibt (22.12.2026, Tom: Verpflegung im FAQ
