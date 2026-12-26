@@ -134,6 +134,8 @@ const Werkzeuge = {
   // (dort haengt der change-Handler), angefahren wird die sichtbare Zeile.
   async klickeFilterZeile(input, hinweis) {
     if (!input) return false;
+    // Live-Anzeige neben dem Ring: welcher Filter gerade dran ist (26.12.2026; Regionen nennt filterSetzen gesammelt)
+    if (typeof Kern !== "undefined" && !input.classList.contains("js-ziel")) Kern.phase?.(`${(input.type === "checkbox" ? input.checked : /: alle$/.test(hinweis || "")) ? "Entfernt" : "Setzt"} Filter: ${String(hinweis || "").replace(/: alle$/, "")}`);
     const zeile = input.closest("label") || input;
     await Zeiger.insBlickfeld(zeile);
     let ziel = Zeiger.zielpunkt(zeile);
@@ -418,7 +420,10 @@ const Werkzeuge = {
     const panel = this.finde("#filterPanel");
     if (!panel) return this.fehlt("Die Filterspalte");
 
-    const gesetzt = [];
+    // In der Reihenfolge, in der er sie anfasst - fuer den Bericht (26.12.2026)
+    const reihe = [], liste = (weg) => { const l = []; l.push = (...x) => { reihe.push(...x.map((text) => ({ weg, text }))); return Array.prototype.push.apply(l, x); }; return l; };
+    const live = (text) => { if (typeof Kern !== "undefined") Kern.phase?.(text); };
+    const gesetzt = liste(false);
     /* Was die Spalte auf diesem Reiter nicht hergibt.
        ----------------------------------------------------------------
        Bis zum 29.09.2026 uebersprang diese Funktion still, was sie nicht
@@ -427,7 +432,7 @@ const Werkzeuge = {
        gesetzt und redete ueber eine Liste, die es nicht gab. Jetzt steht
        am Ende, was nicht ging, im Text und in den Daten. */
     const nichtGesetzt = [];
-    const abgewaehlt = [];
+    const abgewaehlt = liste(true);
 
     /* Soll gegen Ist, je Gruppe.
        ----------------------------------------------------------------
@@ -504,7 +509,11 @@ const Werkzeuge = {
        Lappland neben Mallorca. */
     if (wunsch.ziele !== undefined) await this.schneller(async () => {
       const soll = new Set(wunsch.ziele || []);
-      const namen = [];
+      const namen = [], weg = [];
+      const nenne = (x) => `${x.length === 1 ? "Region" : "Regionen"} ${x.length > 6 ? `${x.slice(0, 4).join(", ")} und ${x.length - 4} weitere` : x.join(", ")}`;
+      const namenVon = (f) => [...panel.querySelectorAll(".js-ziel")].filter(f).map((x) => ZIEL_NACH_ID?.[x.value]?.name || x.value);
+      const neu = namenVon((x) => soll.has(x.value) && !x.checked && !x.disabled), zuViel = namenVon((x) => !soll.has(x.value) && x.checked);
+      if (neu.length) live(`Setzt Filter: ${nenne(neu)}`); else if (zuViel.length) live(`Entfernt Filter: ${nenne(zuViel)}`);
       /* Jede Zeile frisch holen (26.12.2026): Aendert ein Haken die
          Preisspanne, zeichnet die Seite die Spalte neu. Die vorher
          gesammelten Zeilen gab es dann nicht mehr, die Klicks gingen ins
@@ -523,9 +532,10 @@ const Werkzeuge = {
           continue;
         }
         const name = ZIEL_NACH_ID?.[el.value]?.name || el.value;
-        if (await this.klickeFilterZeile(el, name) && gewollt) namen.push(name);
+        if (await this.klickeFilterZeile(el, name)) (gewollt ? namen : weg).push(name);
       }
-      if (namen.length) gesetzt.push(namen.length > 3 ? `${namen.length} Regionen` : namen.join(", "));
+      if (weg.length) abgewaehlt.push(nenne(weg));
+      if (namen.length) gesetzt.push(nenne(namen));
     });
 
     for (const b of wunsch.verpflegung || []) {
@@ -548,6 +558,7 @@ const Werkzeuge = {
       const soll = Math.round(Number(wunsch.mindestbewertung) * 10) / 10;
       const regler = this.finde("#fRating", panel);
       if (regler) {
+        if (Math.abs(Number(regler.value) - soll) >= 0.05) live(`Setzt Filter: Bewertung ab ${soll.toFixed(1).replace(".", ",")}`);
         if (Math.abs(Number(regler.value) - soll) < 0.05) { /* steht schon */ }
         else if (await Zeiger.setzeWert(regler, String(soll), { hinweis: "Bewertung" }) && Math.abs(Number(regler.value) - soll) < 0.05) gesetzt.push(`Bewertung ab ${soll.toFixed(1).replace(".", ",")}`);
         else nichtGesetzt.push(`Bewertung ab ${soll.toFixed(1).replace(".", ",")}`);
@@ -581,11 +592,12 @@ const Werkzeuge = {
     }
     if (wunsch.maxPreis) {
       const regler = this.finde("#fPrice", panel);
+      if (regler && Number(regler.value) !== Number(wunsch.maxPreis)) live(`Setzt Filter: bis ${Number(wunsch.maxPreis).toLocaleString("de-DE")} € pro Nacht`);
       if (!regler) nichtGesetzt.push(`Preisgrenze ${wunsch.maxPreis} €`);
       else if (Number(regler.value) === Number(wunsch.maxPreis)) { /* steht schon */ }
       else if (await Zeiger.setzeWert(regler, String(wunsch.maxPreis), { hinweis: "Preisgrenze" })
         && Number(regler.value) === Number(wunsch.maxPreis)) {
-        gesetzt.push(`bis ${wunsch.maxPreis} €`);
+        gesetzt.push(`bis ${Number(wunsch.maxPreis).toLocaleString("de-DE")} € pro Nacht`);
       } else nichtGesetzt.push(`Preisgrenze ${wunsch.maxPreis} €`);
     }
 
@@ -597,9 +609,10 @@ const Werkzeuge = {
       else {
         const max = Number(regler.max);
         const wert = Math.min(max, Number(wunsch.budgetGesamt));
+        if (Number(regler.value) !== wert) live(`Setzt Filter: bis ${wert.toLocaleString("de-DE")} € gesamt`);
         if (Number(regler.value) === wert) { /* steht schon */ }
         else if (await Zeiger.setzeWert(regler, String(wert), { hinweis: "Gesamtbudget" })
-          && Number(regler.value) === wert) gesetzt.push(`bis ${wert} € gesamt`);
+          && Number(regler.value) === wert) gesetzt.push(`bis ${wert.toLocaleString("de-DE")} € gesamt`);
         else nichtGesetzt.push(`Gesamtbudget ${wunsch.budgetGesamt} €`);
       }
     }
@@ -633,7 +646,7 @@ const Werkzeuge = {
         : (nichtGesetzt.length
           ? `Nichts eingestellt: ${nichtGesetzt.join(", ")} gibt es auf dieser Liste nicht als Filter.`
           : "Es gab nichts zu filtern, die Auswahl stand schon."),
-      daten: { ...this.zustand(), nichtGesetzt, gesetzt, abgewaehlt, abdruck: this.filterAbdruck() },
+      daten: { ...this.zustand(), nichtGesetzt, gesetzt: [...gesetzt], abgewaehlt: [...abgewaehlt], reihe, abdruck: this.filterAbdruck() },
     };
   },
 
@@ -1393,6 +1406,7 @@ const Werkzeuge = {
       try { return new URL(a.getAttribute("href"), location.href).searchParams.get("id") === id; } catch { return false; }
     }) || null;
     const knopf = genau(`a.btn-primary[href*="id=${id}"]`) || genau(`a.hotel-name[href*="id=${id}"]`);
+    if (typeof Kern !== "undefined") Kern.phase?.(`Öffnet die Hausseite: ${getItemById(id)?.name || "Haus"}`);
     if (!knopf) return { ok: false, text: `${id} ist in der Liste gerade nicht sichtbar.` };
 
     const item = typeof getItemById === "function" ? getItemById(id) : null;
@@ -1511,6 +1525,7 @@ const Werkzeuge = {
     const themen = (Array.isArray(aspekt) ? aspekt : [aspekt]).map((a) => ({ aid: this.ASPEKT_ID(a), roh: a })).filter((x) => x.aid);
     if (!panel || !themen.length) return { ok: false, text: "Kein Bewertungskasten.", daten: { gelesen: [] } };
     const labelVon = (x) => (typeof ASPEKT_LABELS !== "undefined" && ASPEKT_LABELS[x.aid]) || x.roh;
+    if (typeof Kern !== "undefined") Kern.phase?.(`Liest Bewertungen zu ${themen.map(labelVon).join(", ")}: ${getItemById(id)?.name || "Haus"}`);
     if (vorrat && typeof window.bewertungenAufstocken === "function" && panel.querySelectorAll(".review-item").length < vorrat) {
       window.bewertungenAufstocken(vorrat);
       await Zeiger.warte(200);
@@ -1879,7 +1894,8 @@ const Werkzeuge = {
     if (!item) return { ok: false, text: `${id} kenne ich nicht.` };
     const schritte = [];
     const gesehen = [];
-    const phase = (x) => { if (typeof Kern !== "undefined") Kern.phase?.(x); };
+    const phase = (x) => { if (typeof Kern !== "undefined") Kern.phase?.(`${x}: ${item.name}`); };
+    const inhalt = {};   // was er sichtbar angesehen hat, fuer den Bericht (26.12.2026)
     const fakt = (re) => [...document.querySelectorAll(".fact")].find((f) => re.test(f.textContent || ""));
 
     // 0. Ein Blick auf die Bilder oben - liegt ohnehin im Bild, kostet keinen Weg
@@ -1903,6 +1919,7 @@ const Werkzeuge = {
       for (const f of fakten) {
         if (Zeiger.abbruch) break;
         await Zeiger.lies(f, { dauer: 154, faktor: 0.6, hinweis: kurzText(f) });
+        (inhalt.lage ||= []).push(kurzText(f));
       }
       if (fakten.length) {
         gesehen.push(item.type === "apartment" ? "Größe" : "Lage");
@@ -1913,7 +1930,7 @@ const Werkzeuge = {
 
     // 2. Ausstattung als ganzer Block (11.12.2026 abends, Ben: "den kann er auch als Ganzes einmal kurz scannen ... die einzelnen Aspekte ... wirkt ein bisschen komisch")
     const ausst = document.querySelector(".amenity-grid");
-    if (ausst && !Zeiger.abbruch) { phase("Prüft die Ausstattung"); await Zeiger.lies(ausst, { dauer: 315, faktor: 0.6, hinweis: "Ausstattung" }); gesehen.push("Ausstattung"); }
+    if (ausst && !Zeiger.abbruch) { phase("Prüft die Ausstattung"); await Zeiger.lies(ausst, { dauer: 315, faktor: 0.6, hinweis: "Ausstattung" }); gesehen.push("Ausstattung"); inhalt.ausstattung = [...ausst.querySelectorAll(".amenity")].map((x) => x.textContent.replace(/\s+/g, " ").trim()).filter(Boolean); }
 
     /* 3. Zimmer: nachsehen, nicht waehlen (03.10.2026). Gezaehlt wird an den
        Daten - Zimmergroesse gegen Personen je Zimmer -, gewaehlt wird hier
@@ -1933,6 +1950,10 @@ const Werkzeuge = {
         else await Zeiger.lies(z, { dauer: 98, faktor: 0.6, hinweis: "Zimmer" });
       }
       if (passend) gesehen.push("Zimmer");
+      if (!Zeiger.abbruch) {
+        const z = item.rooms[i];
+        inhalt.zimmer = `${item.rooms.length} ${item.rooms.length === 1 ? "Art" : "Arten"}, ${z ? `passend für ${proZimmer} ${proZimmer === 1 ? "Person" : "Personen"}: ${z.name}${z.size ? `, ${z.size} m²` : ""}` : `keine groß genug für ${proZimmer} Personen`}`;
+      }
       const groesser = item.rooms.filter((r) => (r.maxGuests || 0) >= proZimmer).length;
       schritte.push(groesser
         ? `${groesser} ${groesser === 1 ? "Zimmer ist" : "Zimmer sind"} groß genug für ${proZimmer} ${proZimmer === 1 ? "Person" : "Personen"}`
@@ -1946,9 +1967,11 @@ const Werkzeuge = {
       if (chip && !chip.classList.contains("active")) {
         await Zeiger.klicke(chip, { hinweis: label });
         schritte.push(`${label} eingestellt`);
+        inhalt.verpflegung = `${label} eingestellt`;
       } else if (!chip) {
         schritte.push(`${label} gibt es hier nicht`);
-      }
+        inhalt.verpflegung = `${label} gibt es hier nicht`;
+      } else inhalt.verpflegung = `${label} ist eingestellt`;
       gesehen.push("Verpflegung");
     }
 
@@ -2001,7 +2024,7 @@ const Werkzeuge = {
     if (typeof Kern !== "undefined" && Kern.lauf && stimmen.length) (Kern.lauf.gelesenZitate ||= {})[id] = stimmen;
 
     return { ok: true, text: `${item.name}: ${schritte.join(", ") || "angesehen"}.`,
-      daten: { id, name: item.name, schritte, gesehen, zimmer: null, durchgesehen: null, stimmen, bilanz, preisGesehen, preisMitFlug } };
+      daten: { id, name: item.name, schritte, gesehen, zimmer: null, durchgesehen: null, stimmen, bilanz, preisGesehen, preisMitFlug, inhalt } };
   },
 
   /* Kurz hineinschauen, ohne etwas anzufassen.
@@ -2038,22 +2061,27 @@ const Werkzeuge = {
         || (item.type === "apartment" ? [...document.querySelectorAll("#amenityPanel .amenity")].find((x) => /küche/i.test(x.textContent || "")) : null),
     };
     const NAME = { note: "Gästenote", strand: "Strand", zentrum: "Zentrum", flughafen: "Flughafen", preis: "Preis", zimmer: "Zimmer", verpflegung: "Verpflegung" };
-    const liste = fakten.filter((x) => x !== "note" || !aspekte.length).map((x) => ({ el: WO[x]?.(), was: x === "verpflegung" && item.type === "apartment" ? "Selbstversorgung (Küche)" : NAME[x] }));
+    const wertVon = { note: () => `Gästenote ${String(item.rating).replace(".", ",")}`, preis: (el) => `Gesamtpreis ${el.querySelector("strong")?.textContent.trim() || ""}`.trim(),
+      zimmer: (el) => `Zimmer ${el.querySelector("h4")?.textContent.trim() || ""}`.trim(), verpflegung: (el) => (item.type === "apartment" ? "Selbstversorgung (Küche)" : `Verpflegung ${(el.querySelector("strong")?.textContent || el.textContent).trim().split("\n")[0].trim()}`) };
+    const strecke = (el) => ([...el.querySelectorAll("strong, span")].map((x) => x.textContent.trim()).filter(Boolean).join(" ") || el.textContent.replace(/\s+/g, " ").trim());
+    const liste = fakten.filter((x) => x !== "note" || !aspekte.length).map((x) => ({ el: WO[x]?.(), wert: wertVon[x] || strecke, was: x === "verpflegung" && item.type === "apartment" ? "Selbstversorgung (Küche)" : NAME[x] }));
     for (const m of merkmale) {
       const l = (typeof AMENITY_LABELS !== "undefined" && AMENITY_LABELS[m]) || m;
       const el = [...document.querySelectorAll("#amenityPanel .amenity")].find((x) => (x.textContent || "").trim() === l)
         || document.querySelector("#amenityPanel .amenity-grid");
-      liste.push({ el, was: l });
+      liste.push({ el, was: l, wert: () => `${l} ${(item.amenities || []).includes(m) ? "ja" : "nein"}` });
     }
     for (const x of aspekte) {
       const l = (typeof ASPEKT_LABELS !== "undefined" && ASPEKT_LABELS[x]) || x;
       /* Die Teilnoten stehen seit 27.09.2026 nicht mehr auf der Seite, der Agent zaehlt sie aus den Bewertungen -
          also auf den Bewertungskasten zeigen statt "keine Angabe" (13.12.2026) */
       liste.push({ el: [...document.querySelectorAll("#reviewPanel .aspekt-zeile")].find((z) => (z.querySelector(".aspekt-name")?.textContent || "").trim() === l)
-        || document.querySelector("#reviewPanel .review-summary") || document.querySelector("#reviewPanel"), was: `${l} (aus den Bewertungen)` });
+        || document.querySelector("#reviewPanel .review-summary") || document.querySelector("#reviewPanel"), was: `${l} (aus den Bewertungen)`,
+        wert: () => { const b = typeof aspektbilanz === "function" ? (aspektbilanz(item) || []).find((y) => y.id === x) : null;
+          return b && typeof Politik !== "undefined" ? `${l} ${String(Politik.teilnote(b.anteilPositiv)).replace(".", ",")} von 10 in den Bewertungen` : `${l} in den Bewertungen nicht erwähnt`; } });
     }
-    const gesehen = [], fehlt = [];
-    for (const { el, was } of liste) {
+    const gesehen = [], fehlt = [], werte = [];
+    for (const { el, was, wert } of liste) {
       if (Zeiger.abbruch) continue;
       /* Steht die Angabe auf dieser Seite nicht (13.12.2026, Tom: "beim
          ersten Hotel tatsaechlich gar nicht die Flugzeit sich angeguckt"):
@@ -2062,14 +2090,14 @@ const Werkzeuge = {
       if (!el) {
         const ort = document.querySelector("#aboutPanel .fact-row") || document.querySelector(".detail-head");
         if (ort) await Zeiger.lies(ort, { dauer: schnell ? 450 : 650, hinweis: `keine Angabe: ${was}` });
-        if (!fehlt.includes(was)) fehlt.push(was);
+        if (!fehlt.includes(was)) { fehlt.push(was); werte.push(`${was} keine Angabe`); }
         continue;
       }
       await Zeiger.lies(el, { dauer: schnell ? 450 : 650, hinweis: was });   // Schnellblick kuerzer (12.12.2026)
-      if (!gesehen.includes(was)) gesehen.push(was);
+      if (!gesehen.includes(was)) { gesehen.push(was); werte.push(wert ? wert(el) : was); }
     }
     if (fehlt.length && typeof Kern !== "undefined") Kern.notieren?.("angabe_fehlt", { id, fehlt });
-    return { ok: true, text: `${item.name}: ${gesehen.join(", ") || "angesehen"}${fehlt.length ? ` (auf der Seite keine Angabe: ${fehlt.join(", ")})` : ""}.`, daten: { id, gesehen, fehlt } };
+    return { ok: true, text: `${item.name}: ${gesehen.join(", ") || "angesehen"}${fehlt.length ? ` (auf der Seite keine Angabe: ${fehlt.join(", ")})` : ""}.`, daten: { id, gesehen, fehlt, werte } };
   },
 
   async hausUeberfliegen(id) {
@@ -2186,6 +2214,7 @@ const Werkzeuge = {
      gemerkte Adresse (mit Zeitraum, Reisenden, Filtern), dann wird er
      geklickt. Ohne Pfeil (andere Seite) bleibt der direkte Weg. */
   async zurueckUeberPfeil(ziel) {
+    if (typeof Kern !== "undefined") Kern.phase?.("Geht zurück zur Trefferliste");
     const knopf = typeof document !== "undefined" ? this.finde("#zurueckZurListe") : null;
     if (knopf && ziel && /results\.html/.test(String(ziel))) {
       knopf.setAttribute("href", ziel);
@@ -2198,6 +2227,7 @@ const Werkzeuge = {
   },
 
   async zurueckZurListe() {
+    if (typeof Kern !== "undefined") Kern.phase?.("Geht zurück zur Trefferliste");
     // Zuerst der Zurueck-Pfeil (seit 20.11.2026), dann die Brotkrumen -
     // beide fuehren zur gemerkten Suche. Nicht der Reiter im Kopf: der
     // beginnt eine neue Suche und verliert die Filter.

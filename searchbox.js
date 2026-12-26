@@ -1,5 +1,4 @@
 // Suchmaske mit drei Reitern: Hotels, Ferienwohnungen, Flüge.
-// Der Mietwagen-Reiter ist am 02.11.2026 entfallen.
 // Jeder Reiter zeigt eigene Felder. Bei Unterkünften lässt sich der Flug
 // optional dazubuchen. Der Zustand wandert als URL-Parameter weiter.
 
@@ -111,33 +110,6 @@ const SearchBox = (() => {
         </div>
       </div>`;
 
-    if (type === "car") {
-      // Abholstationen aus dem Bestand statt einer festen Mallorca-Liste:
-      // die Maske schlug "Flughafen Palma" auch dann vor, wenn daneben
-      // Wagen fuer Lappland standen.
-      const stationen = typeof CARS !== "undefined"
-        ? [...new Set(CARS.map((c) => c.pickup))].sort()
-        : ["Flughafen Palma (PMI)"];
-      return `
-      <div class="field">
-        <label for="sbDest">Abholstation oder Reiseziel</label>
-        <input class="input" type="text" id="sbDest" list="sbDestList" placeholder="z. B. Flughafen Palma" value="${initial.q || ""}" />
-        <datalist id="sbDestList">
-          ${stationen.map((s) => `<option value="${s}"></option>`).join("")}
-        </datalist>
-      </div>
-      <div class="field"><label for="sbFrom">Abholung</label><input class="input" type="date" id="sbFrom" value="${initial.from}" /></div>
-      <div class="field"><label for="sbTo">Rückgabe</label><input class="input" type="date" id="sbTo" value="${initial.to}" /></div>
-      <div class="field">
-        <label for="sbAge">Alter der Fahrer:in</label>
-        <select class="select" id="sbAge">
-          <option value="25+" selected>25 Jahre oder älter</option>
-          <option value="21-24">21 bis 24 Jahre</option>
-          <option value="18-20">18 bis 20 Jahre</option>
-        </select>
-      </div>`;
-    }
-
     if (type === "flight") {
       return `
       <div class="field">
@@ -195,14 +167,6 @@ const SearchBox = (() => {
       { key: "unterkunft", label: "Unterkünfte" },
       { key: "hotel", label: "Hotels" },
       { key: "apartment", label: "Ferienwohnungen" },
-      /* Kein Mietwagen-Reiter mehr (02.11.2026).
-         ----------------------------------------------------------------
-         Vorgabe aus der Besprechung mit Kai: Der Mietwagen faellt aus der
-         Erhebung. Die Frage des Agenten davor ist abgeschaltet
-         (STELLSCHRAUBEN.mietwagenFrage), und ohne diesen Reiter gibt es
-         auch keinen zweiten Weg hinein. Der Bestand bleibt im Katalog
-         liegen, `results.html?type=car` funktioniert weiter - nur verlinkt
-         ihn nichts mehr. */
       /* Kein Flug-Reiter.
          ----------------------------------------------------------------
          Der Nutzer am 02.10.2026: "Zusaetzlich koennen wir diesen
@@ -359,7 +323,6 @@ ${showFlightAddon ? `
       const ziel = mountEl.querySelector("#sbDest2")?.value;
       if (ziel) query.ziel = ziel;
     }
-    if (activeType === "car") query.age = get("#sbAge");
     if (unterkunft) {
       query.flight = withFlight ? "1" : "0";
       if (withFlight) { query.ab = flightAb; query.klasse = flightKlasse; }
@@ -424,7 +387,7 @@ ${showFlightAddon ? `
         to.min = from.value;
         if (to.value <= from.value) {
           const next = new Date(from.value);
-          next.setDate(next.getDate() + (activeType === "car" ? 3 : 7));
+          next.setDate(next.getDate() + 7);
           to.value = isoDate(next);
         }
       });
@@ -450,7 +413,7 @@ ${showFlightAddon ? `
     }
     mountEl.querySelector("#sbFlightClass")?.addEventListener("change", (e) => { flightKlasse = e.target.value; merken(); });
 
-    if (activeType !== "car" && activeType !== "flight") vorschlaegeAnbinden(mountEl.querySelector("#sbDest"));
+    if (activeType !== "flight") vorschlaegeAnbinden(mountEl.querySelector("#sbDest"));
     mountEl.querySelector("#sbForm").addEventListener("submit", (e) => {
       e.preventDefault();
       mountEl.querySelectorAll(".sb-vorschlaege").forEach((b) => { b.hidden = true; });
@@ -472,7 +435,7 @@ ${showFlightAddon ? `
 
     const params = new URLSearchParams(window.location.search);
     const d = defaultDates();
-    activeType = params.get("type") || options.type || "hotel";
+    activeType = (params.get("type") === "car" ? null : params.get("type")) || options.type || "hotel";
     const flug = typeof Flug !== "undefined" ? Flug.get() : { mit: params.get("flight") === "1", ab: "", klasse: "economy" };
     withFlight = flug.mit;
     /* Ohne Flug steht in der Flugleiste nichts vorausgewaehlt (10.12.2026,

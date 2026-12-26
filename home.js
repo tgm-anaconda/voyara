@@ -198,9 +198,7 @@ function renderHotelSections() {
    ------------------------------------------------------------------
    Die Flugkachel ist am 02.10.2026 gefallen, weil ein zweiter Weg zum
    Flug ohne gekennzeichnete Partner-Airline ein Leck in der Messung
-   gewesen waere. Jetzt faellt auch die Mietwagenkachel: Der Mietwagen
-   ist aus der Erhebung genommen (Besprechung mit Kai), und damit war der
-   Abschnitt leer. Er steht deshalb auch nicht mehr in index.html. */
+   gewesen waere. Damit war der Abschnitt leer. */
 
 function renderUsps() {
   document.getElementById("uspGrid").innerHTML = USPS.map(

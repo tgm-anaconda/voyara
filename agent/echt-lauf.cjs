@@ -91,7 +91,7 @@ let usd = 0, rufe = 0, stopp = false; const PREIS = { eingabe: 0.4, zwischengesp
     });
     if (!ECHT) await ctx.addInitScript(initDrehbuch);
     const weg = () => pg.evaluate(() => { document.querySelector(".einstieg")?.remove(); document.body.classList.remove("startschirm-offen"); }).catch(() => {});
-    const ruhe = async () => { let r = 0; for (let i = 0; i < 480; i++) { await pg.waitForTimeout(250); const s = await pg.evaluate(() => typeof Kern !== "undefined" && !Kern.laeuft && !Kern.lauf?.ausstehend && document.readyState === "complete").catch(() => false); r = s ? r + 1 : 0; if (r >= 5) return true; } return false; };
+    const ruhe = async () => { let r = 0; for (let i = 0; i < 480; i++) { await pg.waitForTimeout(250); const s = await pg.evaluate(() => typeof Kern !== "undefined" && !Kern.laeuft && !Kern.lauf?.ausstehend && document.readyState === "complete" && !(Kern.rahmenZiel && Date.now() - Kern.rahmenZiel.t < 5000)).catch(() => false); r = s ? r + 1 : 0; if (r >= 5) return true; } return false; };
     await pg.goto(BASIS + "index.html?zugang=" + g.arm); await pg.evaluate(() => { sessionStorage.clear(); localStorage.clear(); localStorage.setItem("__drehbuchSkript", "[]"); }); await pg.goto(BASIS + "index.html?zugang=" + g.arm + "&t=2"); await pg.waitForTimeout(1000); await weg(); await ruhe();
     const rest = [...g.s], skript = [], gefragt = {}; let letzte = "", vorlage = false;
     for (let n = 0; n < g.max && !stopp; n++) {

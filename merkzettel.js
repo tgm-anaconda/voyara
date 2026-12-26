@@ -1,26 +1,7 @@
-// Merkzettel: zeigt alle gemerkten Eintraege (Unterkuenfte, Mietwagen, Fluege)
+// Merkzettel: zeigt alle gemerkten Eintraege (Unterkuenfte, Fluege)
 // und erlaubt Entfernen sowie direkten Sprung in die Buchung.
 
 function miniCard(entry) {
-  if (entry.type === "car") {
-    return `
-    <div class="wish-row">
-      <div class="car-visual small">${ICONS.car}</div>
-      <div class="wish-main">
-        <strong>${entry.model}</strong>
-        <span>${entry.category} · ${entry.supplier} · ${entry.pickup}</span>
-      </div>
-      <div class="wish-side">
-        <div class="price-main">${formatPrice(entry.pricePerDay)}</div>
-        <div class="price-note">pro Tag</div>
-      </div>
-      <div class="wish-actions">
-        <a class="btn btn-primary btn-sm" href="checkout.html?id=${entry.id}">Buchen</a>
-        <button type="button" class="btn btn-ghost btn-sm js-remove" data-id="${entry.id}">Entfernen</button>
-      </div>
-    </div>`;
-  }
-
   if (entry.type === "flight") {
     return `
     <div class="wish-row">

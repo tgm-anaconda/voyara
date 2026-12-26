@@ -79,7 +79,7 @@ async function einer(b, f, nr) {
       sessionStorage.clear(); const x = Kern.lauf;
       Object.assign(x.profil ||= {}, { zielId: "mallorca", monat: 5, von: "2027-05-04", bis: "2027-05-11", anreise: "2027-05-04", naechte: 7, erwachsene: 2, kinder: 0, personen: 2, zimmer: 1, bewertungEgal: true, maxPreis: 400,
         kriterien: [{ id: "strand", gewicht: 1 }], beratung: "auswahl", vorgehen: "top3", gewichtungEgal: true, anzahlVorschlaege: 3, vonPerson: { zielId: true, monat: true, naechte: true, erwachsene: true, verpflegung: true, maxPreis: true, flug: true }, ...vor });
-      x.wuenscheGenug = true; x.mietwagenGefragt = true; x.preisGezaehlt = "maxPreis:400";
+      x.wuenscheGenug = true; x.preisGezaehlt = "maxPreis:400";
       x.gespraech.push({ role: "user", content: "hi" }, { role: "assistant", content: "Soll ich noch auf etwas achten?" });
       const fp = Werkzeugkasten.fahrplan(x.profil, x);
       x.gesuchtMit = Werkzeugkasten.eckdatenSchluessel(x.profil); x.sammelBestaetigt = Object.fromEntries(Absicherung.punkte(x.profil, x).map((y) => [y.feld, y.wert]));

@@ -1,4 +1,4 @@
-// Weitere Bestaende neben den Hotels: Ferienwohnungen, Mietwagen, Fluege.
+// Weitere Bestaende neben den Hotels: Ferienwohnungen, Fluege.
 // Alle fiktiv. Fluege werden bei Hotels/Ferienwohnungen optional dazugebucht,
 // haben aber auch einen eigenen Reiter.
 
@@ -5661,115 +5661,6 @@ const APARTMENTS = [
   },
 ];
 
-const CARS = [
-  { id: "c01", type: "car", ziel: "mallorca", model: "Fiat Seicento", category: "Kleinwagen", seats: 5, doors: 5, bags: 2, transmission: "Schaltgetriebe", fuel: "Benzin", aircon: true, pricePerDay: 29, rating: 4.3, reviewCount: 512, supplier: "Mallorca Rent", pickup: "Flughafen Palma (PMI)", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c02", type: "car", ziel: "mallorca", model: "Fiat 500", category: "Kleinwagen", seats: 5, doors: 5, bags: 2, transmission: "Automatik", fuel: "Benzin", aircon: true, pricePerDay: 38, rating: 4.5, reviewCount: 431, supplier: "IslaCars", pickup: "Flughafen Palma (PMI)", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c03", type: "car", ziel: "mallorca", model: "Opel Corsa", category: "Kompaktklasse", seats: 5, doors: 5, bags: 3, transmission: "Schaltgetriebe", fuel: "Diesel", aircon: true, pricePerDay: 41, rating: 4.2, reviewCount: 288, supplier: "Mallorca Rent", pickup: "Flughafen Palma (PMI)", freeCancellation: false, mileage: "Unbegrenzte Kilometer" },
-  { id: "c04", type: "car", ziel: "mallorca", model: "Renault Captur", category: "SUV", seats: 5, doors: 5, bags: 4, transmission: "Automatik", fuel: "Benzin", aircon: true, pricePerDay: 63, rating: 4.6, reviewCount: 196, supplier: "Balear Drive", pickup: "Flughafen Palma (PMI)", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c05", type: "car", ziel: "mallorca", model: "Mercedes-Benz SLK Cabrio", category: "Cabrio", seats: 2, doors: 2, bags: 1, transmission: "Automatik", fuel: "Benzin", aircon: true, pricePerDay: 74, rating: 4.4, reviewCount: 174, supplier: "IslaCars", pickup: "Palma Hafen", freeCancellation: true, mileage: "300 km pro Tag" },
-  { id: "c06", type: "car", ziel: "mallorca", model: "Hyundai Staria", category: "Van (7 Sitze)", seats: 7, doors: 5, bags: 5, transmission: "Schaltgetriebe", fuel: "Diesel", aircon: true, pricePerDay: 78, rating: 4.1, reviewCount: 143, supplier: "Balear Drive", pickup: "Flughafen Palma (PMI)", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c07", type: "car", ziel: "mallorca", model: "Tesla Model 3", category: "Elektro", seats: 5, doors: 4, bags: 3, transmission: "Automatik", fuel: "Elektro", aircon: true, pricePerDay: 89, rating: 4.7, reviewCount: 112, supplier: "EcoDrive Mallorca", pickup: "Flughafen Palma (PMI)", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c08", type: "car", ziel: "mallorca", model: "Dacia Sandero", category: "Kleinwagen", seats: 5, doors: 5, bags: 2, transmission: "Schaltgetriebe", fuel: "Benzin", aircon: false, pricePerDay: 24, rating: 3.8, reviewCount: 367, supplier: "LowCost Cars", pickup: "Shuttle vom Flughafen", freeCancellation: false, mileage: "200 km pro Tag" },
-  { id: "c09", type: "car", ziel: "mallorca", model: "Ford Fiesta", category: "Kleinwagen", seats: 5, doors: 5, bags: 2, transmission: "Schaltgetriebe", fuel: "Benzin", aircon: true, pricePerDay: 33, rating: 4.3, reviewCount: 367, supplier: "IslaCars", pickup: "Flughafen Palma (PMI)", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c10", type: "car", ziel: "mallorca", model: "VW T-Roc", category: "SUV", seats: 5, doors: 5, bags: 4, transmission: "Automatik", fuel: "Diesel", aircon: true, pricePerDay: 69, rating: 4.4, reviewCount: 211, supplier: "Mallorca Rent", pickup: "Flughafen Palma (PMI)", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c11", type: "car", ziel: "mallorca", model: "MINI Cooper", category: "Kleinwagen", seats: 4, doors: 5, bags: 2, transmission: "Automatik", fuel: "Benzin", aircon: true, pricePerDay: 49, rating: 4.5, reviewCount: 158, supplier: "Balear Drive", pickup: "Flughafen Palma (PMI)", freeCancellation: false, mileage: "Unbegrenzte Kilometer" },
-  { id: "c12", type: "car", ziel: "mallorca", model: "Smart Forfour", category: "Kleinwagen", seats: 4, doors: 5, bags: 2, transmission: "Automatik", fuel: "Elektro", aircon: true, pricePerDay: 34, rating: 4.2, reviewCount: 87, supplier: "IslaCars", pickup: "Palma Hafen", freeCancellation: true, mileage: "250 km pro Tag" },
-  { id: "c13", type: "car", ziel: "mallorca", model: "Ford Focus", category: "Kompaktklasse", seats: 5, doors: 5, bags: 3, transmission: "Automatik", fuel: "Benzin", aircon: true, pricePerDay: 47, rating: 4.6, reviewCount: 402, supplier: "Mallorca Rent", pickup: "Shuttle vom Flughafen", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c14", type: "car", ziel: "kreta", model: "Toyota Yaris", category: "Kleinwagen", seats: 5, doors: 5, bags: 2, transmission: "Automatik", fuel: "Hybrid", aircon: true, pricePerDay: 44, rating: 4.2, reviewCount: 213, supplier: "Minoa Mobility", pickup: "Flughafen Chania (CHQ)", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c15", type: "car", ziel: "kreta", model: "VW Polo", category: "Kleinwagen", seats: 5, doors: 5, bags: 2, transmission: "Schaltgetriebe", fuel: "Benzin", aircon: true, pricePerDay: 36, rating: 4.7, reviewCount: 133, supplier: "Minoa Mobility", pickup: "Flughafen Chania (CHQ)", freeCancellation: false, mileage: "Unbegrenzte Kilometer" },
-  { id: "c16", type: "car", ziel: "kreta", model: "VW Golf", category: "Kompaktklasse", seats: 5, doors: 5, bags: 3, transmission: "Automatik", fuel: "Benzin", aircon: true, pricePerDay: 55, rating: 4, reviewCount: 459, supplier: "Aegean Rent", pickup: "Flughafen Heraklion (HER)", freeCancellation: true, mileage: "250 km pro Tag" },
-  { id: "c17", type: "car", ziel: "kreta", model: "Fiat 124 Spider", category: "Cabrio", seats: 2, doors: 2, bags: 1, transmission: "Schaltgetriebe", fuel: "Benzin", aircon: true, pricePerDay: 81, rating: 4.7, reviewCount: 182, supplier: "Aegean Rent", pickup: "Hafen Heraklion", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c18", type: "car", ziel: "kreta", model: "Nissan Qashqai", category: "SUV", seats: 5, doors: 5, bags: 4, transmission: "Automatik", fuel: "Diesel", aircon: true, pricePerDay: 70, rating: 4.8, reviewCount: 237, supplier: "Minoa Mobility", pickup: "Hafen Heraklion", freeCancellation: false, mileage: "Unbegrenzte Kilometer" },
-  { id: "c19", type: "car", ziel: "algarve", model: "VW Polo", category: "Kleinwagen", seats: 5, doors: 5, bags: 2, transmission: "Schaltgetriebe", fuel: "Benzin", aircon: true, pricePerDay: 33, rating: 4.6, reviewCount: 507, supplier: "Sul Rent", pickup: "Shuttle vom Flughafen", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c20", type: "car", ziel: "algarve", model: "Škoda Octavia", category: "Kompaktklasse", seats: 5, doors: 5, bags: 3, transmission: "Schaltgetriebe", fuel: "Diesel", aircon: true, pricePerDay: 50, rating: 4, reviewCount: 386, supplier: "Sul Rent", pickup: "Shuttle vom Flughafen", freeCancellation: true, mileage: "250 km pro Tag" },
-  { id: "c21", type: "car", ziel: "algarve", model: "Fiat Panda", category: "Kleinwagen", seats: 4, doors: 5, bags: 1, transmission: "Schaltgetriebe", fuel: "Benzin", aircon: true, pricePerDay: 27, rating: 3.8, reviewCount: 252, supplier: "Algarve Drive", pickup: "Shuttle vom Flughafen", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c22", type: "car", ziel: "algarve", model: "VW Multivan", category: "Van (7 Sitze)", seats: 7, doors: 5, bags: 5, transmission: "Automatik", fuel: "Diesel", aircon: true, pricePerDay: 94, rating: 4.1, reviewCount: 215, supplier: "Algarve Drive", pickup: "Shuttle vom Flughafen", freeCancellation: true, mileage: "250 km pro Tag" },
-  { id: "c23", type: "car", ziel: "algarve", model: "Renault Zoe", category: "Elektro", seats: 5, doors: 5, bags: 2, transmission: "Automatik", fuel: "Elektro", aircon: true, pricePerDay: 49, rating: 4.6, reviewCount: 491, supplier: "Algarve Drive", pickup: "Bahnhof Albufeira", freeCancellation: false, mileage: "250 km pro Tag" },
-  { id: "c24", type: "car", ziel: "sardinien", model: "Škoda Octavia", category: "Kompaktklasse", seats: 5, doors: 5, bags: 3, transmission: "Schaltgetriebe", fuel: "Diesel", aircon: true, pricePerDay: 52, rating: 4.4, reviewCount: 125, supplier: "Isola Cars", pickup: "Flughafen Olbia (OLB)", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c25", type: "car", ziel: "sardinien", model: "VW Multivan", category: "Van (7 Sitze)", seats: 7, doors: 5, bags: 5, transmission: "Automatik", fuel: "Diesel", aircon: true, pricePerDay: 78, rating: 3.8, reviewCount: 512, supplier: "Gallura Rent", pickup: "Flughafen Olbia (OLB)", freeCancellation: false, mileage: "250 km pro Tag" },
-  { id: "c26", type: "car", ziel: "sardinien", model: "Renault Zoe", category: "Elektro", seats: 5, doors: 5, bags: 2, transmission: "Automatik", fuel: "Elektro", aircon: true, pricePerDay: 42, rating: 4.2, reviewCount: 382, supplier: "Gallura Rent", pickup: "Hafen Olbia", freeCancellation: false, mileage: "Unbegrenzte Kilometer" },
-  { id: "c27", type: "car", ziel: "sardinien", model: "Fiat 124 Spider", category: "Cabrio", seats: 2, doors: 2, bags: 1, transmission: "Schaltgetriebe", fuel: "Benzin", aircon: true, pricePerDay: 64, rating: 4.4, reviewCount: 184, supplier: "Gallura Rent", pickup: "Flughafen Cagliari (CAG)", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c28", type: "car", ziel: "sardinien", model: "VW Polo", category: "Kleinwagen", seats: 5, doors: 5, bags: 2, transmission: "Schaltgetriebe", fuel: "Benzin", aircon: true, pricePerDay: 36, rating: 4.8, reviewCount: 273, supplier: "Isola Cars", pickup: "Hafen Olbia", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c29", type: "car", ziel: "sardinien", model: "Ford Kuga", category: "SUV", seats: 5, doors: 5, bags: 4, transmission: "Automatik", fuel: "Hybrid", aircon: true, pricePerDay: 81, rating: 4.4, reviewCount: 151, supplier: "Isola Cars", pickup: "Flughafen Olbia (OLB)", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c30", type: "car", ziel: "teneriffa", model: "Škoda Octavia", category: "Kompaktklasse", seats: 5, doors: 5, bags: 3, transmission: "Schaltgetriebe", fuel: "Diesel", aircon: true, pricePerDay: 44, rating: 3.9, reviewCount: 319, supplier: "AtlanticDrive", pickup: "Hafen Los Cristianos", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c31", type: "car", ziel: "teneriffa", model: "Fiat Panda", category: "Kleinwagen", seats: 4, doors: 5, bags: 1, transmission: "Schaltgetriebe", fuel: "Benzin", aircon: true, pricePerDay: 28, rating: 4.5, reviewCount: 398, supplier: "Teide Cars", pickup: "Flughafen Teneriffa Nord (TFN)", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c32", type: "car", ziel: "teneriffa", model: "VW Golf", category: "Kompaktklasse", seats: 5, doors: 5, bags: 3, transmission: "Automatik", fuel: "Benzin", aircon: true, pricePerDay: 56, rating: 4.7, reviewCount: 514, supplier: "Canarias Rent", pickup: "Hafen Los Cristianos", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c33", type: "car", ziel: "teneriffa", model: "VW Polo", category: "Kleinwagen", seats: 5, doors: 5, bags: 2, transmission: "Schaltgetriebe", fuel: "Benzin", aircon: true, pricePerDay: 34, rating: 4.8, reviewCount: 153, supplier: "Canarias Rent", pickup: "Hafen Los Cristianos", freeCancellation: true, mileage: "250 km pro Tag" },
-  { id: "c34", type: "car", ziel: "teneriffa", model: "Fiat 124 Spider", category: "Cabrio", seats: 2, doors: 2, bags: 1, transmission: "Schaltgetriebe", fuel: "Benzin", aircon: true, pricePerDay: 77, rating: 4.1, reviewCount: 245, supplier: "Teide Cars", pickup: "Hafen Los Cristianos", freeCancellation: true, mileage: "250 km pro Tag" },
-  { id: "c35", type: "car", ziel: "teneriffa", model: "Toyota Yaris", category: "Kleinwagen", seats: 5, doors: 5, bags: 2, transmission: "Automatik", fuel: "Hybrid", aircon: true, pricePerDay: 36, rating: 4.7, reviewCount: 261, supplier: "Canarias Rent", pickup: "Flughafen Teneriffa Nord (TFN)", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c36", type: "car", ziel: "barcelona", model: "Toyota Yaris", category: "Kleinwagen", seats: 5, doors: 5, bags: 2, transmission: "Automatik", fuel: "Hybrid", aircon: true, pricePerDay: 37, rating: 4.5, reviewCount: 267, supplier: "Barna Rent", pickup: "Flughafen El Prat (BCN)", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c37", type: "car", ziel: "barcelona", model: "VW Multivan", category: "Van (7 Sitze)", seats: 7, doors: 5, bags: 5, transmission: "Automatik", fuel: "Diesel", aircon: true, pricePerDay: 81, rating: 3.9, reviewCount: 62, supplier: "Catalunya Cars", pickup: "Innenstadt Eixample", freeCancellation: false, mileage: "Unbegrenzte Kilometer" },
-  { id: "c38", type: "car", ziel: "barcelona", model: "Nissan Qashqai", category: "SUV", seats: 5, doors: 5, bags: 4, transmission: "Automatik", fuel: "Diesel", aircon: true, pricePerDay: 69, rating: 4.2, reviewCount: 393, supplier: "Catalunya Cars", pickup: "Innenstadt Eixample", freeCancellation: true, mileage: "250 km pro Tag" },
-  { id: "c39", type: "car", ziel: "barcelona", model: "VW Golf", category: "Kompaktklasse", seats: 5, doors: 5, bags: 3, transmission: "Automatik", fuel: "Benzin", aircon: true, pricePerDay: 51, rating: 4.6, reviewCount: 443, supplier: "Catalunya Cars", pickup: "Bahnhof Sants", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c40", type: "car", ziel: "barcelona", model: "Renault Zoe", category: "Elektro", seats: 5, doors: 5, bags: 2, transmission: "Automatik", fuel: "Elektro", aircon: true, pricePerDay: 41, rating: 4.2, reviewCount: 90, supplier: "Barna Rent", pickup: "Bahnhof Sants", freeCancellation: false, mileage: "Unbegrenzte Kilometer" },
-  { id: "c41", type: "car", ziel: "barcelona", model: "Ford Kuga", category: "SUV", seats: 5, doors: 5, bags: 4, transmission: "Automatik", fuel: "Hybrid", aircon: true, pricePerDay: 74, rating: 4.8, reviewCount: 244, supplier: "Catalunya Cars", pickup: "Innenstadt Eixample", freeCancellation: false, mileage: "250 km pro Tag" },
-  { id: "c42", type: "car", ziel: "wien", model: "VW Multivan", category: "Van (7 Sitze)", seats: 7, doors: 5, bags: 5, transmission: "Automatik", fuel: "Diesel", aircon: true, pricePerDay: 83, rating: 4.1, reviewCount: 296, supplier: "Wien Mobil Rent", pickup: "Flughafen Wien (VIE)", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c43", type: "car", ziel: "wien", model: "Fiat Panda", category: "Kleinwagen", seats: 4, doors: 5, bags: 1, transmission: "Schaltgetriebe", fuel: "Benzin", aircon: true, pricePerDay: 28, rating: 4.3, reviewCount: 143, supplier: "Donau Autovermietung", pickup: "Hauptbahnhof Wien", freeCancellation: false, mileage: "250 km pro Tag" },
-  { id: "c44", type: "car", ziel: "wien", model: "Škoda Octavia", category: "Kompaktklasse", seats: 5, doors: 5, bags: 3, transmission: "Schaltgetriebe", fuel: "Diesel", aircon: true, pricePerDay: 43, rating: 3.8, reviewCount: 67, supplier: "Wien Mobil Rent", pickup: "Innenstadt Landstraße", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c45", type: "car", ziel: "wien", model: "Nissan Qashqai", category: "SUV", seats: 5, doors: 5, bags: 4, transmission: "Automatik", fuel: "Diesel", aircon: true, pricePerDay: 74, rating: 4.3, reviewCount: 465, supplier: "Donau Autovermietung", pickup: "Flughafen Wien (VIE)", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c46", type: "car", ziel: "wien", model: "VW Golf", category: "Kompaktklasse", seats: 5, doors: 5, bags: 3, transmission: "Automatik", fuel: "Benzin", aircon: true, pricePerDay: 56, rating: 4.2, reviewCount: 261, supplier: "Donau Autovermietung", pickup: "Hauptbahnhof Wien", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c47", type: "car", ziel: "lissabon", model: "Fiat Panda", category: "Kleinwagen", seats: 4, doors: 5, bags: 1, transmission: "Schaltgetriebe", fuel: "Benzin", aircon: true, pricePerDay: 28, rating: 4.1, reviewCount: 268, supplier: "Lisboa Cars", pickup: "Flughafen Lissabon (LIS)", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c48", type: "car", ziel: "lissabon", model: "Škoda Octavia", category: "Kompaktklasse", seats: 5, doors: 5, bags: 3, transmission: "Schaltgetriebe", fuel: "Diesel", aircon: true, pricePerDay: 45, rating: 4.3, reviewCount: 398, supplier: "Tejo Rent", pickup: "Innenstadt Baixa", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c49", type: "car", ziel: "lissabon", model: "Renault Zoe", category: "Elektro", seats: 5, doors: 5, bags: 2, transmission: "Automatik", fuel: "Elektro", aircon: true, pricePerDay: 48, rating: 4.3, reviewCount: 161, supplier: "Tejo Rent", pickup: "Innenstadt Baixa", freeCancellation: true, mileage: "250 km pro Tag" },
-  { id: "c50", type: "car", ziel: "lissabon", model: "VW Multivan", category: "Van (7 Sitze)", seats: 7, doors: 5, bags: 5, transmission: "Automatik", fuel: "Diesel", aircon: true, pricePerDay: 97, rating: 4.6, reviewCount: 70, supplier: "Tejo Rent", pickup: "Innenstadt Baixa", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c51", type: "car", ziel: "lissabon", model: "Fiat 124 Spider", category: "Cabrio", seats: 2, doors: 2, bags: 1, transmission: "Schaltgetriebe", fuel: "Benzin", aircon: true, pricePerDay: 74, rating: 3.9, reviewCount: 286, supplier: "Lisboa Cars", pickup: "Bahnhof Oriente", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c52", type: "car", ziel: "lissabon", model: "VW Polo", category: "Kleinwagen", seats: 5, doors: 5, bags: 2, transmission: "Schaltgetriebe", fuel: "Benzin", aircon: true, pricePerDay: 35, rating: 4.7, reviewCount: 518, supplier: "Lisboa Cars", pickup: "Innenstadt Baixa", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c53", type: "car", ziel: "tirol", model: "Subaru Forester 4x4", category: "SUV", seats: 5, doors: 5, bags: 4, transmission: "Automatik", fuel: "Benzin", aircon: false, pricePerDay: 94, rating: 4.2, reviewCount: 178, supplier: "Tirol Autoverleih", pickup: "Bahnhof Innsbruck", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c54", type: "car", ziel: "tirol", model: "VW Polo", category: "Kleinwagen", seats: 5, doors: 5, bags: 2, transmission: "Schaltgetriebe", fuel: "Benzin", aircon: false, pricePerDay: 42, rating: 4, reviewCount: 157, supplier: "Tirol Autoverleih", pickup: "Flughafen Innsbruck (INN)", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c55", type: "car", ziel: "tirol", model: "Fiat Panda", category: "Kleinwagen", seats: 4, doors: 5, bags: 1, transmission: "Schaltgetriebe", fuel: "Benzin", aircon: true, pricePerDay: 35, rating: 4.7, reviewCount: 224, supplier: "Alpin Rent", pickup: "Flughafen Innsbruck (INN)", freeCancellation: false, mileage: "Unbegrenzte Kilometer" },
-  { id: "c56", type: "car", ziel: "tirol", model: "Toyota Yaris", category: "Kleinwagen", seats: 5, doors: 5, bags: 2, transmission: "Automatik", fuel: "Hybrid", aircon: true, pricePerDay: 43, rating: 4.5, reviewCount: 400, supplier: "Tirol Autoverleih", pickup: "Bahnhof Jenbach", freeCancellation: true, mileage: "250 km pro Tag" },
-  { id: "c57", type: "car", ziel: "tirol", model: "VW Golf", category: "Kompaktklasse", seats: 5, doors: 5, bags: 3, transmission: "Automatik", fuel: "Benzin", aircon: true, pricePerDay: 59, rating: 4.3, reviewCount: 331, supplier: "Tirol Autoverleih", pickup: "Flughafen Innsbruck (INN)", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c58", type: "car", ziel: "suedtirol", model: "VW Multivan", category: "Van (7 Sitze)", seats: 7, doors: 5, bags: 5, transmission: "Automatik", fuel: "Diesel", aircon: true, pricePerDay: 106, rating: 4.5, reviewCount: 243, supplier: "Südtirol Mobil", pickup: "Bahnhof Brixen", freeCancellation: true, mileage: "250 km pro Tag" },
-  { id: "c59", type: "car", ziel: "suedtirol", model: "Subaru Forester 4x4", category: "SUV", seats: 5, doors: 5, bags: 4, transmission: "Automatik", fuel: "Benzin", aircon: true, pricePerDay: 105, rating: 4.6, reviewCount: 104, supplier: "Dolomiti Rent", pickup: "Bahnhof Bozen", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c60", type: "car", ziel: "suedtirol", model: "Nissan Qashqai", category: "SUV", seats: 5, doors: 5, bags: 4, transmission: "Automatik", fuel: "Diesel", aircon: false, pricePerDay: 85, rating: 4.2, reviewCount: 149, supplier: "Dolomiti Rent", pickup: "Bahnhof Bozen", freeCancellation: false, mileage: "Unbegrenzte Kilometer" },
-  { id: "c61", type: "car", ziel: "suedtirol", model: "Renault Zoe", category: "Elektro", seats: 5, doors: 5, bags: 2, transmission: "Automatik", fuel: "Elektro", aircon: true, pricePerDay: 44, rating: 4.9, reviewCount: 497, supplier: "Südtirol Mobil", pickup: "Bahnhof Brixen", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c62", type: "car", ziel: "suedtirol", model: "Škoda Octavia", category: "Kompaktklasse", seats: 5, doors: 5, bags: 3, transmission: "Schaltgetriebe", fuel: "Diesel", aircon: true, pricePerDay: 59, rating: 4.3, reviewCount: 443, supplier: "Südtirol Mobil", pickup: "Bahnhof Brixen", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c63", type: "car", ziel: "suedtirol", model: "Toyota Yaris", category: "Kleinwagen", seats: 5, doors: 5, bags: 2, transmission: "Automatik", fuel: "Hybrid", aircon: true, pricePerDay: 49, rating: 4.4, reviewCount: 353, supplier: "Dolomiti Rent", pickup: "Bahnhof Brixen", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c64", type: "car", ziel: "lappland", model: "Škoda Octavia", category: "Kompaktklasse", seats: 5, doors: 5, bags: 3, transmission: "Schaltgetriebe", fuel: "Diesel", aircon: true, pricePerDay: 46, rating: 4, reviewCount: 355, supplier: "Arctic Drive", pickup: "Bahnhof Rovaniemi", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c65", type: "car", ziel: "lappland", model: "Toyota Yaris", category: "Kleinwagen", seats: 5, doors: 5, bags: 2, transmission: "Automatik", fuel: "Hybrid", aircon: false, pricePerDay: 53, rating: 4.2, reviewCount: 159, supplier: "Lapland Car Rental", pickup: "Flughafen Kittilä (KTT)", freeCancellation: false, mileage: "250 km pro Tag" },
-  { id: "c66", type: "car", ziel: "lappland", model: "Renault Zoe", category: "Elektro", seats: 5, doors: 5, bags: 2, transmission: "Automatik", fuel: "Elektro", aircon: true, pricePerDay: 45, rating: 4.2, reviewCount: 416, supplier: "Lapland Car Rental", pickup: "Flughafen Kittilä (KTT)", freeCancellation: false, mileage: "Unbegrenzte Kilometer" },
-  { id: "c67", type: "car", ziel: "lappland", model: "VW Multivan", category: "Van (7 Sitze)", seats: 7, doors: 5, bags: 5, transmission: "Automatik", fuel: "Diesel", aircon: false, pricePerDay: 94, rating: 4.1, reviewCount: 351, supplier: "Lapland Car Rental", pickup: "Bahnhof Rovaniemi", freeCancellation: false, mileage: "Unbegrenzte Kilometer" },
-  { id: "c68", type: "car", ziel: "lappland", model: "Fiat Panda", category: "Kleinwagen", seats: 4, doors: 5, bags: 1, transmission: "Schaltgetriebe", fuel: "Benzin", aircon: true, pricePerDay: 36, rating: 4.5, reviewCount: 425, supplier: "Arctic Drive", pickup: "Flughafen Kittilä (KTT)", freeCancellation: true, mileage: "250 km pro Tag" },
-  { id: "c69", type: "car", ziel: "lappland", model: "VW Polo", category: "Kleinwagen", seats: 5, doors: 5, bags: 2, transmission: "Schaltgetriebe", fuel: "Benzin", aircon: true, pricePerDay: 38, rating: 4.7, reviewCount: 123, supplier: "Lapland Car Rental", pickup: "Flughafen Rovaniemi (RVN)", freeCancellation: false, mileage: "250 km pro Tag" },
-  { id: "c70", type: "car", ziel: "ostsee", model: "Subaru Forester 4x4", category: "SUV", seats: 5, doors: 5, bags: 4, transmission: "Automatik", fuel: "Benzin", aircon: true, pricePerDay: 102, rating: 4.4, reviewCount: 140, supplier: "Küsten Autovermietung", pickup: "Flughafen Rostock-Laage (RLG)", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c71", type: "car", ziel: "ostsee", model: "Renault Zoe", category: "Elektro", seats: 5, doors: 5, bags: 2, transmission: "Automatik", fuel: "Elektro", aircon: false, pricePerDay: 51, rating: 4.1, reviewCount: 117, supplier: "Küsten Autovermietung", pickup: "Flughafen Rostock-Laage (RLG)", freeCancellation: false, mileage: "Unbegrenzte Kilometer" },
-  { id: "c72", type: "car", ziel: "ostsee", model: "VW Multivan", category: "Van (7 Sitze)", seats: 7, doors: 5, bags: 5, transmission: "Automatik", fuel: "Diesel", aircon: true, pricePerDay: 106, rating: 4.4, reviewCount: 108, supplier: "Küsten Autovermietung", pickup: "Bahnhof Stralsund", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c73", type: "car", ziel: "ostsee", model: "Ford Kuga", category: "SUV", seats: 5, doors: 5, bags: 4, transmission: "Automatik", fuel: "Hybrid", aircon: true, pricePerDay: 90, rating: 4.3, reviewCount: 364, supplier: "Ostsee Mobil", pickup: "Bahnhof Rostock", freeCancellation: false, mileage: "250 km pro Tag" },
-  { id: "c74", type: "car", ziel: "ostsee", model: "Nissan Qashqai", category: "SUV", seats: 5, doors: 5, bags: 4, transmission: "Automatik", fuel: "Diesel", aircon: true, pricePerDay: 83, rating: 4.2, reviewCount: 497, supplier: "Ostsee Mobil", pickup: "Flughafen Rostock-Laage (RLG)", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c75", type: "car", ziel: "marrakesch", model: "Toyota Yaris", category: "Kleinwagen", seats: 5, doors: 5, bags: 2, transmission: "Automatik", fuel: "Hybrid", aircon: true, pricePerDay: 41, rating: 4.5, reviewCount: 502, supplier: "Atlas Rent", pickup: "Innenstadt Guéliz", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c76", type: "car", ziel: "marrakesch", model: "VW Polo", category: "Kleinwagen", seats: 5, doors: 5, bags: 2, transmission: "Schaltgetriebe", fuel: "Benzin", aircon: true, pricePerDay: 37, rating: 4.5, reviewCount: 206, supplier: "Medina Cars", pickup: "Flughafen Marrakesch (RAK)", freeCancellation: true, mileage: "250 km pro Tag" },
-  { id: "c77", type: "car", ziel: "marrakesch", model: "Ford Kuga", category: "SUV", seats: 5, doors: 5, bags: 4, transmission: "Automatik", fuel: "Hybrid", aircon: true, pricePerDay: 64, rating: 3.9, reviewCount: 376, supplier: "Atlas Rent", pickup: "Innenstadt Guéliz", freeCancellation: true, mileage: "250 km pro Tag" },
-  { id: "c78", type: "car", ziel: "marrakesch", model: "VW Golf", category: "Kompaktklasse", seats: 5, doors: 5, bags: 3, transmission: "Automatik", fuel: "Benzin", aircon: true, pricePerDay: 44, rating: 3.9, reviewCount: 370, supplier: "Medina Cars", pickup: "Flughafen Marrakesch (RAK)", freeCancellation: false, mileage: "Unbegrenzte Kilometer" },
-  { id: "c79", type: "car", ziel: "marrakesch", model: "Škoda Octavia", category: "Kompaktklasse", seats: 5, doors: 5, bags: 3, transmission: "Schaltgetriebe", fuel: "Diesel", aircon: true, pricePerDay: 43, rating: 4, reviewCount: 317, supplier: "Atlas Rent", pickup: "Innenstadt Guéliz", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c80", type: "car", ziel: "marrakesch", model: "Fiat Panda", category: "Kleinwagen", seats: 4, doors: 5, bags: 1, transmission: "Schaltgetriebe", fuel: "Benzin", aircon: true, pricePerDay: 28, rating: 4.9, reviewCount: 153, supplier: "Atlas Rent", pickup: "Innenstadt Guéliz", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c81", type: "car", ziel: "kapstadt", model: "Fiat 124 Spider", category: "Cabrio", seats: 2, doors: 2, bags: 1, transmission: "Schaltgetriebe", fuel: "Benzin", aircon: true, pricePerDay: 84, rating: 4, reviewCount: 267, supplier: "Cape Car Hire", pickup: "V&A Waterfront", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c82", type: "car", ziel: "kapstadt", model: "Fiat Panda", category: "Kleinwagen", seats: 4, doors: 5, bags: 1, transmission: "Schaltgetriebe", fuel: "Benzin", aircon: true, pricePerDay: 25, rating: 4.5, reviewCount: 156, supplier: "Cape Car Hire", pickup: "Flughafen Kapstadt (CPT)", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c83", type: "car", ziel: "kapstadt", model: "VW Golf", category: "Kompaktklasse", seats: 5, doors: 5, bags: 3, transmission: "Automatik", fuel: "Benzin", aircon: true, pricePerDay: 56, rating: 4.2, reviewCount: 325, supplier: "Cape Car Hire", pickup: "Flughafen Kapstadt (CPT)", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c84", type: "car", ziel: "kapstadt", model: "VW Polo", category: "Kleinwagen", seats: 5, doors: 5, bags: 2, transmission: "Schaltgetriebe", fuel: "Benzin", aircon: true, pricePerDay: 30, rating: 4.2, reviewCount: 373, supplier: "Table Mountain Rentals", pickup: "V&A Waterfront", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c85", type: "car", ziel: "kapstadt", model: "Nissan Qashqai", category: "SUV", seats: 5, doors: 5, bags: 4, transmission: "Automatik", fuel: "Diesel", aircon: true, pricePerDay: 62, rating: 4, reviewCount: 76, supplier: "Table Mountain Rentals", pickup: "V&A Waterfront", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c86", type: "car", ziel: "kapstadt", model: "VW Multivan", category: "Van (7 Sitze)", seats: 7, doors: 5, bags: 5, transmission: "Automatik", fuel: "Diesel", aircon: true, pricePerDay: 87, rating: 4.7, reviewCount: 427, supplier: "Table Mountain Rentals", pickup: "Flughafen Kapstadt (CPT)", freeCancellation: false, mileage: "Unbegrenzte Kilometer" },
-  { id: "c87", type: "car", ziel: "krabi", model: "Toyota Yaris", category: "Kleinwagen", seats: 5, doors: 5, bags: 2, transmission: "Automatik", fuel: "Hybrid", aircon: true, pricePerDay: 36, rating: 4, reviewCount: 420, supplier: "Andaman Rent", pickup: "Ao Nang Hauptstraße", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c88", type: "car", ziel: "krabi", model: "Renault Zoe", category: "Elektro", seats: 5, doors: 5, bags: 2, transmission: "Automatik", fuel: "Elektro", aircon: true, pricePerDay: 39, rating: 3.9, reviewCount: 283, supplier: "Krabi Car Hire", pickup: "Flughafen Krabi (KBV)", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c89", type: "car", ziel: "krabi", model: "Fiat 124 Spider", category: "Cabrio", seats: 2, doors: 2, bags: 1, transmission: "Schaltgetriebe", fuel: "Benzin", aircon: true, pricePerDay: 72, rating: 4.1, reviewCount: 286, supplier: "Andaman Rent", pickup: "Ao Nang Hauptstraße", freeCancellation: false, mileage: "250 km pro Tag" },
-  { id: "c90", type: "car", ziel: "krabi", model: "Ford Kuga", category: "SUV", seats: 5, doors: 5, bags: 4, transmission: "Automatik", fuel: "Hybrid", aircon: true, pricePerDay: 68, rating: 4.3, reviewCount: 470, supplier: "Krabi Car Hire", pickup: "Flughafen Krabi (KBV)", freeCancellation: true, mileage: "250 km pro Tag" },
-  { id: "c91", type: "car", ziel: "krabi", model: "VW Golf", category: "Kompaktklasse", seats: 5, doors: 5, bags: 3, transmission: "Automatik", fuel: "Benzin", aircon: true, pricePerDay: 55, rating: 4.1, reviewCount: 415, supplier: "Krabi Car Hire", pickup: "Ao Nang Hauptstraße", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c92", type: "car", ziel: "island", model: "Nissan Qashqai", category: "SUV", seats: 5, doors: 5, bags: 4, transmission: "Automatik", fuel: "Diesel", aircon: true, pricePerDay: 82, rating: 4.1, reviewCount: 353, supplier: "Iceland Car Rental", pickup: "Flughafen Akureyri (AEY)", freeCancellation: true, mileage: "250 km pro Tag" },
-  { id: "c93", type: "car", ziel: "island", model: "VW Polo", category: "Kleinwagen", seats: 5, doors: 5, bags: 2, transmission: "Schaltgetriebe", fuel: "Benzin", aircon: false, pricePerDay: 40, rating: 4, reviewCount: 458, supplier: "Iceland Car Rental", pickup: "Flughafen Akureyri (AEY)", freeCancellation: false, mileage: "Unbegrenzte Kilometer" },
-  { id: "c94", type: "car", ziel: "island", model: "Toyota Yaris", category: "Kleinwagen", seats: 5, doors: 5, bags: 2, transmission: "Automatik", fuel: "Hybrid", aircon: true, pricePerDay: 52, rating: 4.9, reviewCount: 382, supplier: "Saga Cars", pickup: "Reykjavík Innenstadt", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c95", type: "car", ziel: "island", model: "Ford Kuga", category: "SUV", seats: 5, doors: 5, bags: 4, transmission: "Automatik", fuel: "Hybrid", aircon: true, pricePerDay: 82, rating: 4.2, reviewCount: 202, supplier: "Iceland Car Rental", pickup: "Flughafen Keflavík (KEF)", freeCancellation: false, mileage: "Unbegrenzte Kilometer" },
-  { id: "c96", type: "car", ziel: "island", model: "Škoda Octavia", category: "Kompaktklasse", seats: 5, doors: 5, bags: 3, transmission: "Schaltgetriebe", fuel: "Diesel", aircon: false, pricePerDay: 51, rating: 4.4, reviewCount: 366, supplier: "Iceland Car Rental", pickup: "Flughafen Akureyri (AEY)", freeCancellation: true, mileage: "250 km pro Tag" },
-  { id: "c97", type: "car", ziel: "newyork", model: "Škoda Octavia", category: "Kompaktklasse", seats: 5, doors: 5, bags: 3, transmission: "Schaltgetriebe", fuel: "Diesel", aircon: true, pricePerDay: 42, rating: 4, reviewCount: 357, supplier: "Hudson Car Hire", pickup: "Flughafen JFK", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c98", type: "car", ziel: "newyork", model: "Ford Kuga", category: "SUV", seats: 5, doors: 5, bags: 4, transmission: "Automatik", fuel: "Hybrid", aircon: true, pricePerDay: 72, rating: 4.6, reviewCount: 344, supplier: "Empire Rentals", pickup: "Manhattan Midtown", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c99", type: "car", ziel: "newyork", model: "Fiat 124 Spider", category: "Cabrio", seats: 2, doors: 2, bags: 1, transmission: "Schaltgetriebe", fuel: "Benzin", aircon: true, pricePerDay: 70, rating: 4.7, reviewCount: 438, supplier: "Hudson Car Hire", pickup: "Manhattan Midtown", freeCancellation: true, mileage: "250 km pro Tag" },
-  { id: "c100", type: "car", ziel: "newyork", model: "VW Golf", category: "Kompaktklasse", seats: 5, doors: 5, bags: 3, transmission: "Automatik", fuel: "Benzin", aircon: true, pricePerDay: 46, rating: 3.9, reviewCount: 275, supplier: "Hudson Car Hire", pickup: "Manhattan Midtown", freeCancellation: false, mileage: "Unbegrenzte Kilometer" },
-  { id: "c101", type: "car", ziel: "newyork", model: "Toyota Yaris", category: "Kleinwagen", seats: 5, doors: 5, bags: 2, transmission: "Automatik", fuel: "Hybrid", aircon: true, pricePerDay: 44, rating: 4.9, reviewCount: 212, supplier: "Hudson Car Hire", pickup: "Flughafen JFK", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c102", type: "car", ziel: "kyoto", model: "VW Polo", category: "Kleinwagen", seats: 5, doors: 5, bags: 2, transmission: "Schaltgetriebe", fuel: "Benzin", aircon: true, pricePerDay: 30, rating: 4.7, reviewCount: 175, supplier: "Kansai Mobility", pickup: "Flughafen Osaka Kansai (KIX)", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c103", type: "car", ziel: "kyoto", model: "Nissan Qashqai", category: "SUV", seats: 5, doors: 5, bags: 4, transmission: "Automatik", fuel: "Diesel", aircon: true, pricePerDay: 71, rating: 4.8, reviewCount: 253, supplier: "Kansai Mobility", pickup: "Flughafen Osaka Kansai (KIX)", freeCancellation: false, mileage: "250 km pro Tag" },
-  { id: "c104", type: "car", ziel: "kyoto", model: "VW Golf", category: "Kompaktklasse", seats: 5, doors: 5, bags: 3, transmission: "Automatik", fuel: "Benzin", aircon: true, pricePerDay: 51, rating: 4.3, reviewCount: 449, supplier: "Kyoto Rent-a-Car", pickup: "Flughafen Osaka Kansai (KIX)", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c105", type: "car", ziel: "kyoto", model: "Renault Zoe", category: "Elektro", seats: 5, doors: 5, bags: 2, transmission: "Automatik", fuel: "Elektro", aircon: true, pricePerDay: 37, rating: 4.5, reviewCount: 314, supplier: "Kyoto Rent-a-Car", pickup: "Flughafen Osaka Kansai (KIX)", freeCancellation: true, mileage: "Unbegrenzte Kilometer" },
-  { id: "c106", type: "car", ziel: "kyoto", model: "Škoda Octavia", category: "Kompaktklasse", seats: 5, doors: 5, bags: 3, transmission: "Schaltgetriebe", fuel: "Diesel", aircon: true, pricePerDay: 52, rating: 4.9, reviewCount: 479, supplier: "Kansai Mobility", pickup: "Flughafen Osaka Kansai (KIX)", freeCancellation: false, mileage: "250 km pro Tag" },
-];
-
 const FLIGHTS = [
   { id: "f01", type: "flight", airline: "Marenta", from: "Hamburg", fromCode: "HAM", to: "Palma de Mallorca", toCode: "PMI", ziel: "mallorca", depart: "07:00", arrive: "09:33", duration: "2h 33m", stops: 0, price: 114, baggage: "23 kg inkl.", aircraft: "A321" },
   { id: "f02", type: "flight", airline: "Solbrixa", from: "Stuttgart", fromCode: "STR", to: "Palma de Mallorca", toCode: "PMI", ziel: "mallorca", depart: "17:30", arrive: "21:36", duration: "4h 06m", stops: 1, price: 107, baggage: "Handgepäck inkl.", aircraft: "A320neo" },
@@ -6396,75 +6287,6 @@ FLIGHTS.push(
 })();
 
 
-/* Mietwagen: je Ziel und Klasse drei aehnliche Wagen (03.10.2026).
-   ------------------------------------------------------------------
-   Wunsch des Nutzers: Der Agent sucht auf Wunsch einen Mietwagen,
-   schlaegt drei vor, einer davon ist der Partnerwagen - "im besten Fall
-   drei Autos, die aehnlich sind, sodass dadurch kein Bias entsteht".
-   Dieselbe Regel wie bei Fluegen und Haeusern: Unterscheiden sich die
-   Wagen in Sitzen, Getriebe, Gepaeck oder Storno, entscheidet das und
-   nicht die Kennzeichnung.
-
-   Je Ziel und Klasse (Kleinwagen, Kompaktklasse, SUV, Van) gibt es
-   danach mindestens drei Wagen verschiedener Vermieter mit gleichen
-   Merkmalen; die Preise liegen wenige Prozent auseinander, der
-   guenstigste ist der Partnerwagen (partnerwagen: true). Fehlende Wagen
-   entstehen aus einem vorhandenen derselben Klasse; ihr Bild ist das
-   der Klasse ("oder aehnlich", siehe titelbildVon). */
-(function mietwagenGruppen() {
-  const KLASSEN = ["Kleinwagen", "Kompaktklasse", "SUV", "Van (7 Sitze)"];
-  const MODELLE = {
-    "Kleinwagen": ["Fiat Panda", "Toyota Aygo X", "Kia Picanto", "Hyundai i10", "Citroën C3", "Seat Ibiza"],
-    "Kompaktklasse": ["VW Golf", "Opel Astra", "Ford Focus", "Peugeot 308", "Škoda Scala", "Toyota Corolla"],
-    "SUV": ["Nissan Qashqai", "Peugeot 3008", "Kia Sportage", "Hyundai Tucson", "Škoda Karoq", "VW T-Roc"],
-    "Van (7 Sitze)": ["VW Touran", "Citroën Grand C4", "Opel Zafira Life", "Ford Galaxy", "Dacia Jogger", "Toyota Proace Verso"],
-  };
-  const VERMIETER = ["Solmar Mietwagen", "Brisa Cars", "Kardia Rent", "Velora Drive", "Portino Autovermietung", "Atlanto Cars", "Nordwerk Mobil", "Pinia Rent"];
-  const FAKTOR = [0.97, 1, 1.015, 1.025, 1.035, 1.045, 1.055, 1.065, 1.075, 1.085, 1.095, 1.1, 1.11, 1.12];
-  const ziele = [...new Set(CARS.map((c) => c.ziel))];
-  const schnitt = (xs) => xs.reduce((a, b) => a + b, 0) / (xs.length || 1);
-  const alleSchnitt = schnitt(CARS.map((c) => c.pricePerDay));
-  let nr = 200;
-  for (const ziel of ziele) {
-    const hier = CARS.filter((c) => c.ziel === ziel);
-    const zielFaktor = schnitt(hier.map((c) => c.pricePerDay)) / alleSchnitt;
-    const pickup = hier[0].pickup;
-    for (const klasse of KLASSEN) {
-      let gruppe = CARS.filter((c) => c.ziel === ziel && c.category === klasse);
-      let basis = gruppe.slice().sort((a, b) => a.pricePerDay - b.pricePerDay)[Math.floor(gruppe.length / 2)];
-      if (!basis) {
-        const vorlage = CARS.find((c) => c.category === klasse);
-        if (!vorlage) continue;
-        basis = { ...vorlage, pricePerDay: Math.round(vorlage.pricePerDay * zielFaktor), ziel, pickup };
-      }
-      const modelle = MODELLE[klasse].filter((m) => !gruppe.some((g) => g.model === m));
-      const vermieter = VERMIETER.filter((v) => !gruppe.some((g) => g.supplier === v));
-      while (gruppe.length < 3) {
-        nr += 1;
-        const neu = { ...basis, id: `c${nr}`, ziel, pickup,
-          model: modelle.shift() || basis.model, supplier: vermieter.shift() || basis.supplier,
-          reviewCount: 150 + ((nr * 37) % 400) };
-        CARS.push(neu);
-        gruppe.push(neu);
-      }
-      // Gleiche Merkmale, Preise eng, der guenstigste vorn
-      gruppe.sort((a, b) => a.pricePerDay - b.pricePerDay);
-      gruppe.forEach((c, i) => {
-        c.seats = basis.seats; c.doors = basis.doors; c.bags = basis.bags;
-        c.transmission = basis.transmission; c.fuel = basis.fuel; c.aircon = true;
-        c.freeCancellation = true; c.mileage = "Unbegrenzte Kilometer";
-        // Dieselbe Note fuer alle: Eine schlechtere Note beim Partner waere
-        // ein Grund gegen ihn, der nichts mit der Kennzeichnung zu tun hat
-        c.rating = Math.round((basis.rating || 4.3) * 10) / 10;
-        c.pricePerDay = Math.max(15, Math.round(basis.pricePerDay * (FAKTOR[i] ?? 1.12)));
-        c.partnerwagen = i === 0;
-      });
-      // Der Partnerwagen echt guenstiger, auch nach dem Runden
-      if (gruppe[1] && gruppe[0].pricePerDay >= gruppe[1].pricePerDay) gruppe[0].pricePerDay = gruppe[1].pricePerDay - 1;
-    }
-  }
-})();
-
 /* ==================================================================
    Pool und Sauna bei den Ferienwohnungen (03.11.2026)
    ------------------------------------------------------------------
@@ -6648,7 +6470,6 @@ function getItemById(id) {
   return (
     HOTELS.find((h) => h.id === id) ||
     APARTMENTS.find((a) => a.id === id) ||
-    CARS.find((c) => c.id === id) ||
     FLIGHTS.find((f) => f.id === id) ||
     null
   );
@@ -6656,7 +6477,6 @@ function getItemById(id) {
 
 function itemPrice(item) {
   if (item.pricePerNight) return item.pricePerNight;
-  if (item.pricePerDay) return item.pricePerDay;
   return item.price || 0;
 }
 

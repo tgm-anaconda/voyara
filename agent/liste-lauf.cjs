@@ -78,7 +78,7 @@ const zufall = (saat) => () => { saat = (saat + 0x6D2B79F5) | 0; let t = Math.im
     pg.on("pageerror", (e) => F("Skriptfehler " + e.message.slice(0, 140)));
     await ctx.route(/\/api\/|script\.google|openai/, (r) => r.fulfill({ status: 200, body: "{}" })); await ctx.addInitScript(initDrehbuch);
     const weg = () => pg.evaluate(() => { document.querySelector(".einstieg")?.remove(); document.body.classList.remove("startschirm-offen"); }).catch(() => {});
-    const ruhe = async () => { let r = 0; for (let i = 0; i < 360; i++) { await pg.waitForTimeout(250); const s = await pg.evaluate(() => typeof Kern !== "undefined" && !Kern.laeuft && !Kern.lauf?.ausstehend && document.readyState === "complete").catch(() => false); r = s ? r + 1 : 0; if (r >= 4) return true; } return false; };
+    const ruhe = async () => { let r = 0; for (let i = 0; i < 360; i++) { await pg.waitForTimeout(250); const s = await pg.evaluate(() => typeof Kern !== "undefined" && !Kern.laeuft && !Kern.lauf?.ausstehend && document.readyState === "complete" && !(Kern.rahmenZiel && Date.now() - Kern.rahmenZiel.t < 5000)).catch(() => false); r = s ? r + 1 : 0; if (r >= 4) return true; } return false; };
     await pg.goto(BASIS + "index.html?zugang=" + arm); await pg.evaluate((s) => { sessionStorage.clear(); localStorage.clear(); localStorage.setItem("__drehbuchSkript", JSON.stringify(s)); }, skript);
     await pg.goto(BASIS + "index.html?zugang=" + arm + "&t=2"); await pg.waitForTimeout(1000); await weg(); await ruhe();
     for (const s of skript) {

@@ -262,11 +262,6 @@ function flugKennzeichnung() {
 function isStay() { return entry.type === "hotel" || entry.type === "apartment"; }
 
 function priceLines() {
-  if (entry.type === "car") {
-    const days = nights;
-    const base = entry.pricePerDay * days;
-    return { unit: `${formatPrice(entry.pricePerDay)} × ${days} Tage`, base, extraLabel: "Versicherungspaket", extra: 45, total: base + 45 };
-  }
   if (entry.type === "flight") {
     const personen = Belegung.get().personen;
     const base = entry.price * personen;
@@ -380,7 +375,6 @@ function flugAbschnitt() {
 }
 
 function subtitle() {
-  if (entry.type === "car") return `${entry.category} · ${entry.supplier} · Abholung: ${entry.pickup} · ${nights} Miettage`;
   if (entry.type === "flight") {
     const personen = Belegung.get().personen;
     return `${entry.from} → ${entry.to} · ${entry.depart}-${entry.arrive} · ${entry.stops === 0 ? "Direktflug" : entry.stops + " Stopp"} · ${personen} ${personen === 1 ? "Person" : "Personen"}`;
@@ -630,7 +624,7 @@ function renderSummary() {
   const p = priceLines();
   const media = isStay()
     ? `<div class="summary-media" data-bild="${kartenbildVon(entry.id)}"></div>`
-    : `<div class="car-visual small" style="margin-bottom:12px">${entry.type === "car" ? ICONS.car : ICONS.plane}</div>`;
+    : `<div class="car-visual small" style="margin-bottom:12px">${ICONS.plane}</div>`;
 
   document.getElementById("checkoutSummary").innerHTML = `
     ${media}

@@ -157,6 +157,9 @@ const Waechter = {
       const tage = (von - new Date(heute.getFullYear(), heute.getMonth(), heute.getDate())) / 86400000;
       if (tage < 0 || tage > 366) v.push({ regel: "datum_unplausibel", von: jetzt.von });
     }
+    /* G11 (26.12.2026): kein Rohwert im Bericht - jede Zeile aller Laeufe */
+    for (const z of (l.log || []).slice(-40)) if (z?.art === "schritt" && /undefined|\bnull\b|NaN|\[object|\b\d{4}-\d\d\b|: ?(\n|$)|: ,|, ,/.test(String(z.text)))
+      v.push({ regel: "schritt_rohwert", satz: String(z.text).slice(0, 160) });
     return v;
   },
 

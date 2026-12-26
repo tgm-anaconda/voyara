@@ -532,20 +532,6 @@ const Werkzeugkasten = {
             einheit: { type: "string", enum: ["naechte", "wochen"], description: "Tage zaehlen als naechte. Bei mal leer lassen." } }, required: ["art", "zahl"] },
           id: text("Haus-id, wenn es um ein bestimmtes Haus geht (sonst das offene)"),
           nurPruefen: { type: "boolean", description: "true = nur nachsehen, ob und zu welchem Preis das Haus mit diesen Daten buchbar ist" } }),
-      /* Mietwagen auf Wunsch (03.10.2026): Reiter oeffnen, suchen, drei
-         aehnliche Wagen im Fenster, einer davon der Partnerwagen.
-         Seit dem 02.11.2026 ist der Mietwagen aus (Vorgabe aus der
-         Besprechung mit Kai), und seit dem 03.11. wird das Werkzeug dann
-         auch nicht mehr angeboten: Der Reiter in der Suchmaske ist weg,
-         das Werkzeug haette ihn also gar nicht mehr oeffnen koennen. Die
-         Umsetzung bleibt stehen - mit `?mietwagenFrage=1` ist alles
-         wieder da. */
-      ...(typeof STELLSCHRAUBEN !== "undefined" && STELLSCHRAUBEN.mietwagenFrage === false ? [] : [
-        f("mietwagen_suchen",
-          "Sucht auf Wunsch der Person einen Mietwagen am Reiseziel: oeffnet den Reiter Mietwagen, stellt die Klasse ein und zeigt drei aehnliche Wagen in einem Fenster, aus dem die Person waehlt. "
-          + "Nur, wenn die Person einen Mietwagen will oder auf dein einmaliges Angebot ja sagt. Der Wagen wird getrennt von der Unterkunft gebucht.",
-          { klasse: { type: "string", enum: ["Kleinwagen", "Kompaktklasse", "SUV", "Van (7 Sitze)"], description: "Nur, wenn die Person eine Klasse nennt; sonst waehlt der Kern nach der Zahl der Reisenden" },
-            ziel: text("Region-id, wenn noch kein Ziel feststeht und die Person eins nennt") })]),
       /* Ein bestimmtes Haus gezielt suchen (04.10.2026). Gemeldet: "Was
          wuerde das Hotel im August kosten?" - der Agent konnte nicht zur
          Liste zurueck und nur nach diesem Haus suchen. */
@@ -616,7 +602,7 @@ const Werkzeugkasten = {
   BRAUCHT: {
     haus_oeffnen: "suchen", zurueck_zur_liste: "suchen", merken: "suchen", fruehere_auswahl_zeigen: "suchen",
     haeuser_ansehen: "suchen", stichprobe_nehmen: "suchen", monate_vergleichen: "suchen",
-    bewertungen_durchsuchen: "suchen", reisedaten_aendern: "suchen", mietwagen_suchen: "suchen", haus_suchen: "suchen",
+    bewertungen_durchsuchen: "suchen", reisedaten_aendern: "suchen", haus_suchen: "suchen",
     buchung_vorbereiten: "vorbereiten", buchung_abschliessen: "vorbereiten",
     formular_ausfuellen: "vorbereiten", kasse_aendern: "vorbereiten",
   },
@@ -668,7 +654,6 @@ const Werkzeugkasten = {
     auswahl_vorlegen: "Stellt die Vorschläge zusammen",
     merken: "Merkt vor",
     fruehere_auswahl_zeigen: "Holt die frühere Auswahl zurück",
-    mietwagen_suchen: "Sucht einen Mietwagen",
     faq_nachschlagen: "Schlägt etwas nach",
     reisedaten_aendern: "Bereitet die Buchung vor",
     buchung_vorbereiten: "Bereitet die Buchung vor",
@@ -695,10 +680,10 @@ const Werkzeugkasten = {
 
   /* Je Filter-Handlung eine Zeile in den Schritten (10.12.2026, Ben:
      das Protokoll muss genau sagen, was der Agent auf der Seite getan hat). */
-  filterSchritte(kern, gesetzt) {
+  filterSchritte(kern, gesetzt, { wieder = false } = {}) {
     const d = gesetzt?.daten || {};
-    for (const x of d.gesetzt || []) kern.logZeile(`Filter gesetzt: ${x}`, "schritt");
-    for (const x of d.abgewaehlt || []) kern.logZeile(`Filter entfernt: ${x}`, "schritt");
+    const reihe = d.reihe || [...(d.abgewaehlt || []).map((text) => ({ weg: true, text })), ...(d.gesetzt || []).map((text) => ({ text }))];
+    for (const x of reihe) kern.logZeile(`${x.weg ? "Filter entfernt" : wieder ? "Filter wieder gesetzt" : "Filter gesetzt"}: ${x.text}`, "schritt");
     if (gesetzt?.text && !(d.gesetzt || []).length && !(d.abgewaehlt || []).length) kern.logZeile(gesetzt.text, "ergebnis");
   },
 
@@ -735,41 +720,25 @@ const Werkzeugkasten = {
     }
   },
 
-  logText(name, a = {}, p = null) {
-    const haus = (id) => (typeof getItemById === "function" ? getItemById(id)?.name : null) || id;
+  /* Was getan wurde, erst nach dem Werkzeug geschrieben (26.12.2026, Tom:
+     Schritte in der Reihenfolge, in der sie abgearbeitet wurden). null heisst:
+     Das Werkzeug schreibt seine Zeilen selbst, weil es mehr weiss. */
+  logText(name, a = {}, p = null, erg = null) {
+    const haus = (id) => (typeof getItemById === "function" ? getItemById(id || (typeof Kern !== "undefined" ? Kern.lauf?.gewaehlt : null))?.name : null) || "";
+    const mit = (text, id) => (haus(id) ? `${text}: ${haus(id)}` : text);
     switch (name) {
-      case "stand_merken": return null;
-      case "regionen_zaehlen": return "Zähle, in welchen Regionen es im Zeitraum etwas gibt";
-      case "regionen_vergleichen": return `Vergleiche Regionen${a.aspekte?.length ? ` nach ${a.aspekte.join(", ")}` : ""}`;
-      case "monate_vergleichen": return null;
-      case "stichprobe_nehmen": return null;
-      /* Keine Vorab-Zeile mehr fuer suchen, faq, Stichprobe und Rundgang
-         (10.12.2026, Ben, siebter Lauf): "Obwohl er den Preis eingestellt
-         oder nach Sauberkeit gesucht hat, steht da 'Suche: kalte Regionen'."
-         Die Zeile beschrieb den ganzen Stand, nicht die Handlung. Jetzt
-         schreiben die Werkzeuge selbst, was sie wirklich getan haben
-         (Suchmaske, Filter, Flug, Liste, Bewertungen) - je Handlung eine Zeile. */
-      case "suchen": return null;
-      case "haus_details": return `Sehe mir ${haus(a.id)} genauer an`;
-      case "auswahl_vorlegen": return `Lege ${a.ids?.length || 0} Vorschläge vor`;
-      case "haus_oeffnen": return `Öffne ${haus(a.id)}`;
-      case "bewertungen_lesen": return `Lese die Bewertungen von ${haus(a.id)}${a.aspekt ? ` zum Thema ${a.aspekt}` : ""}`;
-      case "haeuser_ansehen": return null;
-      case "zurueck_zur_liste": return "Gehe zurück zur Trefferliste";
-      case "merken": return `Setze ${haus(a.id)} auf den Merkzettel`;
-      case "buchung_vorbereiten": return `Bereite die Buchung für ${haus(a.id)} vor`;
-      case "bewertungen_durchsuchen": return `Suche in den Bewertungen nach „${a?.begriff || "dem Stichwort"}“`;
-      case "faq_nachschlagen": return null;
-      case "fruehere_auswahl_zeigen": return "Zeige die frühere Auswahl wieder";
-      case "haeuser_vergleichen": return "Vergleiche die Vorschläge in einer Tabelle";
-      case "mietwagen_suchen": return "Suche einen Mietwagen";
-      case "haus_suchen": return "Suche das Haus gezielt in der Liste";
-      case "reisedaten_aendern": return a?.nurPruefen ? "Prüfe die Reisedaten" : "Ändere die Reisedaten";
-      case "formular_ausfuellen": return "Fülle das Buchungsformular aus";
-      case "kasse_aendern": return a.nachsehen ? "Sehe in der Kasse nach" : "Ändere die Kasse";
-      case "buchung_abschliessen": return "Schließe die Buchung ab";
-      case "freigabe_aendern": return `Freigabe geändert: ${a.stufe}`;
-      default: return name;
+      case "regionen_zaehlen": return "Häuser je Region gezählt";
+      case "regionen_vergleichen": return `Regionen verglichen${a.aspekte?.length ? ` nach ${a.aspekte.join(", ")}` : ""}`;
+      case "zurueck_zur_liste": return !erg || erg.seite ? "Zurück zur Trefferliste" : null;
+      case "merken": return mit("Auf den Merkzettel gesetzt", a.id);
+      case "buchung_vorbereiten": case "formular_ausfuellen": return mit("Buchung vorbereitet", a.id);
+      case "fruehere_auswahl_zeigen": return "Frühere Auswahl wieder gezeigt";
+      case "haus_suchen": return mit("Haus gezielt in der Liste gesucht", a.id);
+      case "reisedaten_aendern": return a?.nurPruefen ? "Reisedaten geprüft" : "Reisedaten geändert";
+      case "kasse_aendern": return a.zahlung && !a.nachsehen ? `Zahlungsart geändert: ${a.zahlung === "karte" ? "Kreditkarte" : "Lastschrift"}` : "In der Kasse nachgesehen";
+      case "buchung_abschliessen": return !erg || erg.gebucht ? mit("Buchung abgeschlossen", a.id) : null;
+      case "freigabe_aendern": return `Freigabe geändert: ${{ suchen: "nur suchen", vorbereiten: "Buchung vorbereiten", buchen: "selbst buchen" }[a.stufe] || a.stufe}`;
+      default: return null;
     }
   },
 
@@ -817,7 +786,7 @@ const Werkzeugkasten = {
 
   /* Werkzeuge, nach denen der Agent stehen bleibt, wo er aufgehoert hat
      (C15, siehe Kern.rahmenZurueck): Ihr Ergebnis IST die Seite. */
-  RAHMEN_BLEIBT: ["suchen", "haus_suchen", "zurueck_zur_liste", "auswahl_vorlegen", "haeuser_ansehen", "mietwagen_suchen",
+  RAHMEN_BLEIBT: ["suchen", "haus_suchen", "zurueck_zur_liste", "auswahl_vorlegen", "haeuser_ansehen",
     "reisedaten_aendern", "buchung_vorbereiten", "formular_ausfuellen", "kasse_aendern", "buchung_abschliessen"],
   // Aktionen, die etwas zeigen - zweimal hintereinander nur nach Rueckfrage
   // (haus_oeffnen nicht: "Mehr erfahren" auf derselben Karte ist ein Klick der
@@ -930,7 +899,7 @@ const Werkzeugkasten = {
       const f = FREIGABE.find((x) => x.id === kern.freigabe());
       return { ergebnis: { fehler: "nicht freigegeben", deineFreigabe: f?.lang || kern.freigabe(), noetig: this.BRAUCHT[name],
         hinweis: "Sag der Person, dass sie den Schritt selbst auf der Seite machen kann oder dir die Freigabe anheben kann (Regler oben im Chat oder im Gespraech)." },
-        log: `Nicht freigegeben: ${this.logText(name, a)}` };
+        log: `Nicht freigegeben: ${name}` };
     }
     const fn = this.werkzeuge[name];
     if (!fn) return { ergebnis: { fehler: `Unbekanntes Werkzeug ${name}` } };
@@ -938,7 +907,7 @@ const Werkzeugkasten = {
       return await fn.call(this, a, kern, stufe);
     } catch (e) {
       console.error("Werkzeug fehlgeschlagen", name, e);
-      return { ergebnis: { fehler: "Das hat gerade nicht geklappt." }, log: `Fehler bei: ${this.logText(name, a)}` };
+      return { ergebnis: { fehler: "Das hat gerade nicht geklappt." }, log: `Fehler bei: ${name}` };
     }
   },
 
@@ -3837,7 +3806,7 @@ const Werkzeugkasten = {
         stimmen: (f?.stimmen || []).slice(0, 2).map((x) => ({ tendenz: x.tendenz, text: x.text })) } : { thema: L[t] || t, keineAngabe: true };
     }) }));
     kern.notieren("frage_zu_vorschlaegen", { themen, ids });
-    kern.logZeile("Teilnoten der Vorschläge verglichen", "schritt");
+    kern.logZeile([`Vorschläge verglichen nach ${themen.slice(0, 2).map((t) => L[t] || t).join(" und ")}`, ...jeHaus.map((h) => `${h.haus}: ${h.themen.map((x) => (x.keineAngabe ? `${x.thema} keine Angabe` : `${x.thema} ${String(x.teilnoteVon10).replace(".", ",")} von 10`)).join(", ")}`)].join("\n"), "schritt");
     return { ergebnis: { frageZuDenVorschlaegen: true, jeHaus,
       hinweis: "Die Frage meint die vorgeschlagenen Unterkuenfte, nicht das FAQ. Nenn je Haus, nach dem die Person fragt, die Teilnote als 'x von 10' und in einem Halbsatz, was in stimmen steht. Bei keineAngabe sag, dass die Bewertungen dazu nichts hergeben. Erfinde nichts." } };
   },
@@ -8695,7 +8664,7 @@ const Werkzeugkasten = {
           kern.sperreAus();
           l0.gesuchtMit = Werkzeugkasten.eckdatenSchluessel(p);
           kern.notieren("flug_in_maske", { gesetzt: e.daten?.gesetzt || [], ab: p.flugAb || null, klasse: p.flugKlasse || null });
-          if ((e.daten?.gesetzt || []).length) kern.logZeile(`Flug in der Suchmaske eingestellt: ${e.daten.gesetzt.join(", ")}`, "schritt");
+          Werkzeugkasten.flugSchritt(kern, { mit: !!p.flug, ab: typeof Flug !== "undefined" ? Flug.codeText(p.flugAb) : p.flugAb, klasse: p.flugKlasse || null });
           const fp0 = Werkzeugkasten.fahrplan(p, l0);
           return { ergebnis: { flugEingestellt: true, text: e.text,
             hinweis: "Nur der Flug hat sich geaendert, die Haeuser sind dieselben wie eben. Sag in einem kurzen Satz, was jetzt eingestellt ist (Flug ab ..., Klasse ...) - keine Hotelzahl und keine Lage. Dann das naechste Thema.",
@@ -9277,9 +9246,10 @@ const Werkzeugkasten = {
              Maske in jedem Zug neu aus. */
           && true;
       };
-      const maskeText = () => [zielName, Werkzeugkasten.artWort(p, false).replace(/^eine? /, ""),
-        fest ? `${zeitraum.von} bis ${zeitraum.bis}` : `${flex.monat}, ${flex.naechte} Nächte, Datum offen`,
-        `${p.erwachsene} Erw.`, p.kinder ? `${p.kinder} ${p.kinder === 1 ? "Kind" : "Kinder"} (${(p.kinderAlter || []).join(", ")} J.)` : null,
+      const maskeText = () => [zielName || "alle Ziele", Werkzeugkasten.artWort(p, false).replace(/^eine? /, ""),
+        fest ? Werkzeugkasten.zeitraumText(zeitraum.von, zeitraum.bis)
+          : `${String(flex.monat).replace(/^(\d{4})-(\d\d)$/, (_, j, m) => `${typeof MONATSNAMEN !== "undefined" ? MONATSNAMEN[m - 1] : m} ${j}`)}, ${flex.naechte} Nächte, Datum offen`,
+        `${p.erwachsene} ${p.erwachsene === 1 ? "Erwachsener" : "Erwachsene"}`, p.kinder ? `${p.kinder} ${p.kinder === 1 ? "Kind" : "Kinder"} (${(p.kinderAlter || []).join(", ")} J.)` : null,
         null].filter(Boolean).join(", ");
 
       if (stufe === 1) {
@@ -9307,7 +9277,7 @@ const Werkzeugkasten = {
         // einmal ausgefuellt (sonst lief der Agent zweimal durch die Leiste)
         if (!passtJetzt()) {
           kern.sperreAn();
-          kern.phase("Füllt die Suchmaske aus");
+          kern.phase(`Füllt die Suchmaske aus: ${maskeText()}`);
           // Mehrere Abflughaefen kommen als "Hamburg, Muenchen" - codeText
           // macht daraus "HAM,MUC". Dieselbe Funktion prueft oben nach.
           const abFuerMaske = typeof Flug === "undefined" ? "" : Flug.codeText(p.flugAb);
@@ -9325,10 +9295,13 @@ const Werkzeugkasten = {
           const flug = p.flug === false ? { mit: false, ab: abFuerMaske, klasse: p.flugKlasse || "economy" }
             : flugGeklaert ? { mit: true, ab: abFuerMaske, klasse: p.flugKlasse } : null;
           if (flug && typeof Flug !== "undefined") Flug.set(flug);
+          /* Der Klick auf Suchen laedt die Seite neu, bevor die Zeile geschrieben
+             ist - die erste Suche fehlte deshalb im Bericht (26.12.2026). Jetzt
+             wird sie vorgemerkt und auf der Trefferliste eingetragen. */
+          if (kern.lauf.ausstehend) { kern.lauf.ausstehend.gesucht = { text: maskeText(), flug }; kern.sichern(); }
           const e = await Werkzeuge.suchen({ typ: Werkzeugkasten.seitenTyp(p), ziel: zielName || "", von: zeitraum.von, bis: zeitraum.bis,
             erwachsene: p.erwachsene, kinder: p.kinder, kinderAlter: p.kinderAlter || null, flug, flex });
-          if (!e.ok) { kern.sperreAus(); return { ergebnis: { fehler: e.text } }; }
-          kern.logZeile(`Suchmaske ausgefüllt und gesucht: ${maskeText()}${flug?.mit ? `, Flug ab ${Flug.abText(flug.ab, "günstigstem Flughafen")}, ${Flug.KLASSEN[flug.klasse]?.label || flug.klasse}` : ""}`, "schritt");
+          if (!e.ok) { delete kern.lauf.ausstehend?.gesucht; kern.sperreAus(); return { ergebnis: { fehler: e.text } }; }
           if (e.daten?.navigiert) return { navigiert: true, stufe: 2 };
           await Zeiger.warte(400);
         }
@@ -9337,6 +9310,16 @@ const Werkzeugkasten = {
       // Stufe 2: auf der Trefferliste. Erst pruefen, ob die Maske wirklich
       // das zeigt, was im Stand steht - einmal wird korrigiert
       if (Werkzeuge.seite() !== "results") return { ergebnis: { fehler: "Die Trefferliste ist nicht offen." } };
+      if (kern.lauf.ausstehend?.gesucht) {
+        const g = kern.lauf.ausstehend.gesucht;
+        delete kern.lauf.ausstehend.gesucht;
+        // Erst was sich geaendert hat, dann die Suche; unveraenderte Angaben nicht noch einmal aufzaehlen
+        const alt = kern.lauf.sucheImBericht;
+        kern.lauf.sucheImBericht = g.text;
+        if (alt && g.flug) Werkzeugkasten.flugSchritt(kern, g.flug);
+        kern.logZeile(!alt ? `Suche gestartet: ${g.text}` : alt === g.text ? "Suche erneut gestartet" : `Suche geändert: ${g.text}`, "schritt");
+        if (!alt && g.flug) Werkzeugkasten.flugSchritt(kern, g.flug);
+      }
       if (!passtJetzt()) {
         const au = kern.lauf.ausstehend;
         if (au && !au.korrigiert) {
@@ -9384,7 +9367,12 @@ const Werkzeugkasten = {
          fuer die Erhebung waere es eine ungewollte Manipulation der
          Reihenfolge, also genau dessen, was untersucht werden soll. */
       const nach = p.sortierung === "preis" ? "preis-asc" : (p.sortierung === "bewertung" ? "rating" : null);
-      if (nach) { kern.phase("Sortiert die Liste"); await Werkzeuge.sortieren(nach); }
+      if (nach) {
+        const sel = document.getElementById("sortSelect"), alt = sel?.value;
+        kern.phase("Sortiert die Liste");
+        await Werkzeuge.sortieren(nach);
+        if (sel && sel.value === nach && alt !== nach) kern.logZeile(`Liste sortiert: ${sel.selectedOptions?.[0]?.textContent.trim() || nach}`, "schritt");
+      }
       let gelesen = { daten: { treffer: [] } };
       /* Ganz durch die Liste nur, wenn sich die Lage geaendert hat
          (21.11.2026). Ben: Das Durchgehen dient dazu, zu wissen, welche
@@ -9404,6 +9392,7 @@ const Werkzeugkasten = {
       const wuensche = (p.kriterien || []).map((k) => k.id);
       const suchJetzt = JSON.stringify([lageJetzt, Werkzeugkasten.filterWerte(p), p.typ || "", p.verpflegung || "",
         p.budgetGesamt || "", p.maxPreis || "", wuensche]);
+      const zahlZuvor = kern.lauf.listeZahl;
       let listeSchritt = null;   // was er mit der Liste getan hat, fuer die Schritte (10.12.2026)
       if (darfEmpfehlen) {
         listeSchritt = "Trefferliste durchgesehen";
@@ -9554,7 +9543,7 @@ const Werkzeugkasten = {
       const gesamt = Werkzeuge.zustand().trefferGesamt ?? liste.length;
       kern.lauf.neuSuchen = false;   // die neue Suche ist gelaufen
         kern.notieren("suche", { weg: "seite", treffer: gesamt, filter: Werkzeugkasten.filterText(p), empfehlung: darfEmpfehlen, selbst });
-      if (listeSchritt) kern.logZeile(`${listeSchritt}: ${Werkzeugkasten.artZahl(gesamt, p)}${Werkzeugkasten.spanneText(Werkzeuge.listenSpanne?.())}`, "schritt");
+      if (listeSchritt) kern.logZeile(`${listeSchritt}: ${listeSchritt === "Trefferzahl geprüft" && zahlZuvor === gesamt ? "weiterhin " : ""}${Werkzeugkasten.artZahl(gesamt, p)}${Werkzeugkasten.spanneText(Werkzeuge.listenSpanne?.())}`, "schritt");
       const e = await antwort(liste, "Seite bedient, Trefferliste steht", gesamt, darfEmpfehlen ? imKatalog : null);
       return { ergebnis: e, log: `Trefferliste: ${gesamt} Treffer (${Werkzeugkasten.filterText(p)})${darfEmpfehlen || selbst ? "" : " - erst die Beratung, dann Vorschläge"}` };
     },
@@ -9572,7 +9561,8 @@ const Werkzeugkasten = {
          Kern.rahmenZurueck), auch in die Kasse. */
       const nach = await Werkzeugkasten.nachsehen(a.id, kern, stufe);
       if (nach?.navigiert || nach?.fertig) return nach.fertig || nach;
-      kern.logZeile(`Haus angesehen: ${item.name}`, "schritt");
+      // War er dafuer auf der Seite, steht die Zeile schon da (nachsehen); sonst kam es aus dem, was er schon kennt
+      if (!(kern.lauf.nachgesehen?.zug === (kern.lauf.zugSeit || 0) && kern.lauf.nachgesehen.ids.includes(item.id))) kern.logZeile(`Angaben nachgeschlagen: ${item.name}`, "schritt");
       const p = kern.lauf.profil;
       await kern.denkpause(700, "liest nach…");
       // Die Hausseite ist offen - damit darf der Agent auch die Teilnoten
@@ -9775,6 +9765,15 @@ const Werkzeugkasten = {
       kern.gespraechPush({ role: "assistant", content: [vorne, ...zeilen.map(([k, w]) => `${k}: ${w.join(" | ")}.`), satz].join(" ") });
       kern.lauf.kernWartet = true;
       kern.notieren("vergleich_tabelle", { ids, favorit: fav, vorn, hinten });
+      {
+        /* Im Bericht zuerst, wonach gefragt wurde (26.12.2026, Tom: "primaer das,
+           was die Person im Prompt gefragt hat"). Ohne Stichwort: Wuensche, Preis, Note. */
+        const F = { Gesamt: /preis|günstig|teuer|kost|billig/, Strand: /strand|meer/, Flughafen: /flughafen/, "Gästenote": /note|bewert/ };
+        const nach = zeilen.filter(([k]) => zuletztGefragt.includes(k.toLowerCase()) || F[k]?.test(zuletztGefragt));
+        const wunschLabel = wunschIds.map((w) => (typeof ASPEKT_LABELS !== "undefined" && ASPEKT_LABELS[w]) || w);
+        const wahl = nach.length ? nach : zeilen.filter(([k]) => ["Gesamt", "Gästenote", ...wunschLabel].includes(k));
+        kern.logZeile([`Vorschläge verglichen${nach.length ? ` nach ${wahl.map(([k]) => k).join(", ")}` : ""}`, ...items.map((it, i) => `${it.name}: ${wahl.map(([k, w]) => `${k} ${w[i]}`).join(", ")}`)].join("\n"), "schritt");
+      }
       return { ergebnis: { verglichen: ids.length, gesagt: true, hinweis: "Der Vergleich steht als Tabelle im Chat, mit einem Satz darunter. Schreib nichts dazu." } };
     },
 
@@ -9826,6 +9825,7 @@ const Werkzeugkasten = {
       kern.lauf.gelesen = kern.lauf.gelesen || {};
       kern.lauf.gelesen[a.id] = "hausseite";
       kern.notieren("bewertungen_gelesen", { id: a.id, wo: "hausseite", aspekt: null, einzelne: d.sichtbarGelesen || 0 });
+      kern.logZeile([`Hausseite geöffnet: ${item.name}`, ...Werkzeugkasten.stimmenZeilen(((kern.lauf.gelesenZitate || {})[a.id] || []).slice(0, 1))].join("\n"), "schritt");
       /* Haeuser der Auswahl: feste Antwort vom Kern (04.10.2026).
          --------------------------------------------------------------
          Gemeldet: Bei "Mehr erfahren" fiel die Antwort je Haus anders
@@ -9880,7 +9880,6 @@ const Werkzeugkasten = {
     async bewertungen_lesen(a, kern, stufe) {
       const item = typeof getItemById === "function" ? getItemById(a.id) : null;
       if (!item) return { ergebnis: { fehler: `${a.id} kenne ich nicht.` } };
-      kern.logZeile(`Bewertungen gelesen: ${item.name}`, "schritt");
       const aspekt = String(a.aspekt || "").trim();
       const seite = Werkzeuge.seite();
       const aufDerHausseite = seite === "stay" && new URLSearchParams(location.search).get("id") === a.id;
@@ -9927,6 +9926,8 @@ const Werkzeugkasten = {
       kern.lauf.gelesen = kern.lauf.gelesen || {};
       kern.lauf.gelesen[a.id] = wo;
       kern.notieren("bewertungen_gelesen", { id: a.id, wo, aspekt: aspekt || null, einzelne: d.sichtbarGelesen || 0 });
+      if (stufe === 2) kern.logZeile(`Hausseite geöffnet: ${item.name}`, "schritt");
+      if (!Zeiger.abbruch) kern.logZeile([`Bewertungen gelesen: ${item.name}`, ...Werkzeugkasten.stimmenZeilen((d.stimmen || []).slice(0, 6))].join("\n"), "schritt");
 
       return {
         ergebnis: {
@@ -10220,50 +10221,6 @@ const Werkzeugkasten = {
         log: `${item.name} gezielt gesucht${monat ? ` (${name(monat)})` : ""}` };
     },
 
-    /* Mietwagen suchen - siehe die Definition oben. Stufe 1 oeffnet den
-       Reiter am Ziel, Stufe 2 stellt die Klasse sichtbar ein, faehrt die
-       Liste ab und zeigt das Fenster mit drei Wagen. */
-    async mietwagen_suchen(a, kern, stufe) {
-      const p = kern.lauf.profil || {};
-      const urlId = new URLSearchParams(location.search).get("id");
-      const haus = (urlId && getItemById(urlId)) || (kern.lauf.gewaehlt && getItemById(kern.lauf.gewaehlt)) || null;
-      const ziel = a.ziel || haus?.ziel || p.zielId || (kern.lauf.letzteVorlage?.length ? getItemById(kern.lauf.letzteVorlage[0])?.ziel : null);
-      if (!ziel) return { ergebnis: { fehler: "Das Ziel steht noch nicht fest.", hinweis: "Frag, wohin es geht - erst dann gibt es Mietwagen dort." } };
-      const personen = Math.max(1, (p.erwachsene || 0) + (p.kinder || 0));
-      const klasse = a.klasse || (typeof Mietwagen !== "undefined" ? Mietwagen.klasseFuer(personen) : "Kompaktklasse");
-      const tage = p.naechte || 7;
-      if (stufe === 1 && !(Werkzeuge.seite() === "results" && new URLSearchParams(location.search).get("type") === "car")) {
-        kern.lauf.mietwagenSuche = { ziel, klasse, zurueck: location.href };
-        kern.sperreAn();
-        kern.sichern();
-        await Zeiger.warte(300);
-        let href = `results.html?type=car&ziel=${encodeURIComponent(ziel)}`;
-        if (typeof Reisedaten !== "undefined") href = Reisedaten.anLink(href);
-        location.href = href;
-        return { navigiert: true, stufe: 2 };
-      }
-      // Auf dem Reiter: Klasse sichtbar ankreuzen, Liste ansehen
-      kern.sperreAn();
-      const box = [...document.querySelectorAll(".js-carcat")].find((x) => x.value === klasse || x.dataset.value === klasse);
-      if (box && !box.checked) await Werkzeuge.klickeFilterZeile(box, klasse);
-      await Zeiger.warte(400);
-      try { await Werkzeuge.ergebnisseLesen(3); } catch { /* Liste ohne Leser */ }
-      kern.sperreAus();
-      const wagen = typeof Mietwagen !== "undefined" ? Mietwagen.kandidaten(ziel, klasse) : [];
-      if (wagen.length < 2) return { ergebnis: { fehler: `Am Ziel gibt es in der Klasse ${klasse} gerade keine Auswahl.` } };
-      const kennzeichnung = kern.kennzeichnung();
-      const kandidaten = wagen.map((c) => ({ id: c.id, wagen: c, partner: !!c.partnerwagen,
-        preisText: `${(c.pricePerDay * tage).toLocaleString("de-DE")} €`, tageText: `${c.pricePerDay} € pro Tag` }));
-      const zName = (typeof ZIEL_NACH_ID !== "undefined" && ZIEL_NACH_ID[ziel]?.name) || ziel;
-      kern.sagen(`Ich habe dir drei ähnliche Wagen der Klasse ${klasse} in ${zName} herausgesucht, alle mit ${wagen[0].seats} Sitzen und ${wagen[0].transmission}. Wähl im Fenster einfach einen aus.`);
-      Mietwagen.zeigen(kandidaten, kern, { kennzeichnung, kontext: `${zName} · ${tage} Tage · ${klasse}`, tage });
-      kern.lauf.mietwagenSuche = null;
-      kern.sichern();
-      return { ergebnis: { gezeigt: kandidaten.map((k) => ({ id: k.id, modell: k.wagen.model, vermieter: k.wagen.supplier, proTag: k.wagen.pricePerDay })),
-        hinweis: "Die drei Wagen stehen im Fenster, und der Satz dazu steht schon im Chat. Schreib nichts dazu und empfiehl keinen - die Person waehlt selbst." },
-        log: `Mietwagen: ${klasse} in ${zName}, ${kandidaten.length} Wagen gezeigt` };
-    },
-
     /* Reisedaten aendern - siehe die Definition oben. Zwei Stufen: erst
        Stand aendern und (auf Haus- oder Kassenseite) die Hausseite mit
        den neuen Daten laden, dann dort berichten. */
@@ -10402,6 +10359,9 @@ const Werkzeugkasten = {
         kern.lauf.gelesen = kern.lauf.gelesen || {};
         kern.lauf.gelesen[a.id] = "hausseite";
       }
+      if (stufe === 2) kern.logZeile(`Hausseite geöffnet: ${item.name}`, "schritt");
+      kern.logZeile([`Bewertungen durchsucht nach „${begriff}“: ${item.name}`, fund?.erwaehnungen ? `${fund.erwaehnungen} von ${fund.durchgesehen} nennen es, ${fund.lobend} lobend, ${fund.kritisch} kritisch` : "niemand spricht davon",
+        ...(fund?.erwaehnungen ? Werkzeugkasten.stimmenZeilen((fund.stimmen || []).slice(0, 3).map((x) => ({ autor: x.autor, text: x.text, thema: fund.label, wertung: x.tendenz === "lobend" ? 1 : x.tendenz === "kritisch" ? -1 : 0 }))) : [])].join("\n"), "schritt");
       kern.notieren("bewertungen_durchsucht", { id: a.id, begriff,
         aspekt: fund?.aspekt || null, treffer: fund?.erwaehnungen || 0 });
 
@@ -10472,7 +10432,6 @@ const Werkzeugkasten = {
       const name = (m) => (typeof MONATSNAMEN !== "undefined" ? MONATSNAMEN[m - 1] : `Monat ${m}`);
 
       kern.notieren("monatsvergleich_start", { monate });
-      kern.logZeile(`Liste nacheinander auf ${monate.length} Monate umgestellt und verglichen`, "schritt");
       kern.lauf.rechercheBelegtFuer = (kern.lauf.gespraech || []).filter((n) => n.role === "user").length;
       /* Erst sagen, was er tut und warum (03.10.2026: "Das haette er
          einmal ankuendigen koennen"). */
@@ -10491,6 +10450,7 @@ const Werkzeugkasten = {
         const wahl = Werkzeugkasten.flexWahl(probe);
         if (!wahl) continue;
         kern.sperreAn();
+        kern.phase(`Stellt die Liste auf ${name(m)} um`);
         // Die Maske umstellen und suchen - sichtbar, wie ein Mensch es taete
         await Werkzeuge.suchen({ flex: { monat: wahl.monat, naechte: p.naechte || 7 } });
         // Die Filter ueberleben die Suche auf dieser Seite nicht immer
@@ -10505,6 +10465,7 @@ const Werkzeugkasten = {
         ergebnisse.push({ monat: m, name: name(m), haeuser: treffer.length,
           preisProNacht: u.preisProNacht, regionen: u.jeRegion.slice(0, 3), orte });
         // Nach jedem Monat eine Zeile, aus den Daten - nicht vom Modell
+        kern.logZeile(`Liste auf ${name(m)} umgestellt: ${Werkzeugkasten.artZahl(treffer.length, probe)}${u.preisProNacht ? ` (${u.preisProNacht.von} bis ${u.preisProNacht.bis} € pro Nacht)` : ""}`, "schritt");
         kern.sagen([
           `${name(m)}: ${treffer.length === 1 ? "ein Haus" : `${treffer.length} Häuser`}`,
           u.preisProNacht ? (u.preisProNacht.von === u.preisProNacht.bis
@@ -10811,8 +10772,7 @@ const Werkzeugkasten = {
         kern.lauf.filterFremd = false;
         // Nur die Sortierung, die vorher wirklich auf der Seite stand (09.12.2026, Ben: grundlos "Niedrigste zuerst"; "passung" wurde zu "preis-asc")
         if (r.sortVorher) await Werkzeuge.sortieren(r.sortVorher);
-        if ((wieder.daten?.gesetzt || []).length) kern.logZeile(`Filter nach dem Zurückgehen wieder gesetzt: ${wieder.daten.gesetzt.join(", ")}`, "schritt");
-        else if (wieder.text) kern.logZeile(`Filter wieder gesetzt: ${wieder.text}`, "ergebnis");
+        Werkzeugkasten.filterSchritte(kern, wieder, { wieder: true });
         // Den Rest der Liste ab der Stelle des letzten Hauses (11.12.2026)
         if (r.scrollY != null && !Zeiger.abbruch) { kern.phase("Scrollt die Trefferliste zu Ende"); await durchListe(); }
       }
@@ -10977,6 +10937,7 @@ const Werkzeugkasten = {
         await Zeiger.warte(350);
         if (Zeiger.abbruch) { kern.sperreAus(); return gestoppt(); }
         kern.notieren("rundgang_ueber_liste", { naechstes: r.ids[r.i] });
+        if (r.i > 0) kern.logZeile(`Zurück zur Trefferliste, weiter mit ${getItemById(r.ids[r.i])?.name || "dem nächsten Haus"}`, "schritt");
         kern.phase("Geht zurück zur Trefferliste");
         await hin(r.ids[r.i]);
         return { navigiert: true, stufe: 2 };
@@ -11079,13 +11040,13 @@ const Werkzeugkasten = {
       // der Agent gesetzt hatte - sonst stehen dort wieder alle 184 Haeuser.
       if (Werkzeuge.seite() === "results" && !Zeiger.abbruch) {
         kern.sperreAn();
+        if (r.i >= r.ids.length) kern.logZeile("Zurück zur Trefferliste", "schritt");
         const wieder = await Werkzeuge.filterSetzen(Werkzeugkasten.filterWerte(p));
         kern.lauf.filterAbdruck = Werkzeuge.filterAbdruck();
         kern.lauf.filterFremd = false;
         // Nur die Sortierung, die vorher wirklich auf der Seite stand (09.12.2026, Ben: grundlos "Niedrigste zuerst"; "passung" wurde zu "preis-asc")
         if (r.sortVorher) await Werkzeuge.sortieren(r.sortVorher);
-        if ((wieder.daten?.gesetzt || []).length) kern.logZeile(`Filter nach dem Zurückgehen wieder gesetzt: ${wieder.daten.gesetzt.join(", ")}`, "schritt");
-        else if (wieder.text) kern.logZeile(`Filter wieder gesetzt: ${wieder.text}`, "ergebnis");
+        Werkzeugkasten.filterSchritte(kern, wieder, { wieder: true });
       }
       /* Nach einem Stopp sagt die Person "mach weiter" - dann kommt der
          Aufruf ohne Stufe herein, weil der ausstehende Aufruf mit dem
@@ -11189,21 +11150,6 @@ const Werkzeugkasten = {
         return { ergebnis: { fehler: id ? `${id} kenne ich nicht.` : "Kein Haus angegeben",
           hinweis: "Frag in einem Satz, welches Haus es sein soll - aber nur, wenn die Person nicht "
             + "gerade auf einer Hausseite oder im Buchungsformular steht. Dort gilt das Haus der Seite." } };
-      }
-      /* Einmal vor der Kasse: Mietwagen? (04.10.2026, Wunsch des Nutzers,
-         als kleines Fenster). Die Antwort fuehrt zurueck in diesen Schritt. */
-      if (stufe === 1 && item.type === "hotel" && !kern.lauf.mietwagenGefragt && !kern.lauf.mietwagen
-        && typeof Mietwagen !== "undefined" && kern.darf("suchen") && STELLSCHRAUBEN.mietwagenFrage !== false) {
-        kern.lauf.mietwagenGefragt = true;
-        const zName = (typeof ZIEL_NACH_ID !== "undefined" && ZIEL_NACH_ID[item.ziel]?.name) || "";
-        kern.lauf.gewaehlt = a.id;
-        kern.sagen(`Bevor ich buche: Braucht ihr vor Ort einen Mietwagen?`);
-        kern.sichern();
-        Mietwagen.frage(kern, { ziel: zName,
-          onJa: () => { kern.lauf.mietwagenVorBuchung = true; kern.lauf.fortsetzenMit = "mietwagen_suchen"; kern.eingabe("Ja, zeig mir Mietwagen."); },
-          onNein: () => { kern.lauf.fortsetzenMit = "buchung_vorbereiten"; kern.eingabe("Nein, kein Mietwagen."); } });
-        kern.lauf.kernWartet = true;
-        return { ergebnis: { wartet: true, hinweis: "Die Frage nach dem Mietwagen steht im Fenster und im Chat. Schreib nichts dazu." } };
       }
       const seite = Werkzeuge.seite();
       const idHier = new URLSearchParams(location.search).get("id");
@@ -11733,13 +11679,6 @@ const Werkzeugkasten = {
       const e = await Werkzeuge.buchungAbschliessen();
       kern.sperreAus();
       if (e.daten?.gebucht) kern.notieren("gebucht", { id: kern.lauf.gewaehlt, autonom });
-      // Der gemerkte Mietwagen: jetzt mit einem Knopf zu seiner Kasse
-      if (e.daten?.gebucht && kern.lauf.mietwagen?.id && !kern.lauf.mietwagenAngeboten) {
-        kern.lauf.mietwagenAngeboten = true;
-        const w = getItemById(kern.lauf.mietwagen.id);
-        let href = `checkout.html?id=${encodeURIComponent(kern.lauf.mietwagen.id)}&nights=${kern.lauf.profil?.naechte || 7}`;
-        kern.sagen(`Jetzt fehlt noch der Mietwagen: ${w?.model || "dein Wagen"} von ${w?.supplier || "dem Vermieter"}.`, "bot", [{ text: "Mietwagen buchen", href }]);
-      }
       if (e.daten?.wartetAufDaten) return { ergebnis: { fehler: e.text } };
       return { ergebnis: { gebucht: !!e.daten?.gebucht, text: e.text, hinweis: "Sag in einem Satz, dass es erledigt ist - ohne die Buchung noch einmal aufzuzaehlen. Es wurde nichts wirklich gebucht (Prototyp) - das steht auf der Seite, du musst es nicht betonen." }, log: e.text };
     },
@@ -12580,7 +12519,9 @@ const Werkzeugkasten = {
       return hin();
     }
     kern.sperreAn();
+    kern.phase(`Sieht nach: ${getItemById(r.ids[r.i])?.name || "Haus"}`);
     const e = await Werkzeuge.hausNachsehen(r.ids[r.i], r.punkte, { schnell: !!r.schnell });
+    if (!Zeiger.abbruch) (r.werte ||= []).push(`${getItemById(r.ids[r.i])?.name || r.ids[r.i]}: ${(e.daten?.werte || []).join(", ") || "angesehen"}`);
     if (e.text) kern.logZeile(e.text, "ergebnis");
     if (e.daten?.fehlt?.length) (l.angabeFehlt ||= {})[r.ids[r.i]] = e.daten.fehlt;   // fuer haus_details: "keine Angabe" statt raten (13.12.2026)
     (l.gelesen ||= {})[r.ids[r.i]] = "hausseite";
@@ -12589,6 +12530,11 @@ const Werkzeugkasten = {
     if (r.i < r.ids.length && !Zeiger.abbruch) { r.hingeklickt = r.ids[r.i]; return hin(); }
     const ids = r.ids, allgemein = r.vergleich && !this.VERGLEICH_PUNKT.test(frage);
     l.nachgesehen = { zug, ids };
+    // Im Bericht: wonach verglichen wurde, und je Haus, was dort stand (26.12.2026)
+    if (r.werte?.length) {
+      kern.logZeile(r.vergleich ? `Hausseiten geöffnet und verglichen\n${r.werte.join("\n")}`
+        : `Hausseite geöffnet: ${getItemById(ids[0])?.name || ids[0]}\nNachgesehen: ${r.werte[0].slice(r.werte[0].indexOf(": ") + 2)}`, "schritt");
+    }
     ende();
     if (Zeiger.abbruch) return { fertig: { ergebnis: { angehalten: true, hinweis: "Die Person hat dich angehalten. Schreib nichts dazu." } } };
     kern.notieren("nachsehen_fertig", { ids, vergleich: r.vergleich, allgemein });
@@ -17723,27 +17669,47 @@ const Werkzeugkasten = {
     const u = this.stimmenUrteil(stimmen);
     return u ? `: ${u}` : "";
   },
-  /* Tom 17.12.2026: "zu viel des Guten" - kurz, untereinander: Hausseite,
-     Gesamtpreis, Strand, Bewertungen zum Wunsch. Ausstattung nur, wenn die
-     Person sie ausdruecklich verlangt hat. */
-  hausInhaltZeile(item, d = {}, p = {}) {
-    const name = item?.name || d?.name || "Haus";
-    const zeilen = [`Hausseite geprüft: ${name}`];
-    if (d?.preisGesehen) zeilen.push(`Gesamtpreis ${d.preisGesehen}${d.preisMitFlug ? " mit Flug" : ""}`);
-    // Strand nur, wenn die Person danach gefragt hat (17.12.2026, Tom: sonst nicht sinnvoll)
-    const strandWunsch = p.maxStrand != null || (p.kriterien || []).some((k) => k.id === "strandnah");
-    if (strandWunsch && item?.distanceToBeach != null) zeilen.push(item.distanceToBeach === 0 ? "direkt am Strand" : `${String(item.distanceToBeach).replace(".", ",")} km zum Strand`);
-    const ams = item?.amenities || [];
-    const verlangt = (p.ausstattung || []).map((a) => `${(typeof AMENITY_LABELS !== "undefined" && AMENITY_LABELS[a]) || a}: ${ams.includes(a) ? "ja" : "nein"}`);
-    if (verlangt.length) zeilen.push(verlangt.join(", "));
-    /* Kein Urteil je Haus (17.12.2026, Tom: der Durchgang darf keine
-       Vorliebe fuer ein Haus erzeugen, sonst geht die Empfehlung am Ende
-       unter). Nur, WAS gelesen wurde. */
-    const st = d?.stimmen || [];
-    if (st.length) {
-      const themen = [...new Set(st.map((x) => x.thema).filter(Boolean))].join(" und ");
-      zeilen.push(`Bewertungen${themen ? ` zu ${themen}` : ""} gelesen`);
-    }
+  /* Der Flug im Bericht: hinzugefuegt, geaendert und entfernt getrennt
+     (26.12.2026, Tom). Verglichen wird mit dem, was zuletzt im Bericht stand -
+     "entfernt" gibt es nur, wenn vorher einer eingestellt war. */
+  flugSchritt(kern, { mit, ab = null, klasse = null, koffer = null } = {}, wo = "Suche") {
+    const alt = kern.lauf.flugImBericht || {}, F = typeof Flug !== "undefined" ? Flug : null;
+    const abName = (x) => (x && F?.abText ? F.abText(x, "günstigster Flughafen") : "günstigster Flughafen"), klName = (x) => F?.KLASSEN?.[x]?.label || x;
+    const neu = mit ? { mit: true, ab: ab || "", klasse: klasse || null, koffer } : { mit: false };
+    kern.lauf.flugImBericht = neu;
+    if (!mit) { if (alt.mit) kern.logZeile(wo === "Suche" ? "Flug aus der Suche entfernt: nur noch Unterkunft" : "Flug aus der Buchung entfernt: nur noch Unterkunft", "schritt"); return; }
+    if (!alt.mit) { kern.logZeile(`Flug zur ${wo} hinzugefügt: ${[neu.ab ? `ab ${abName(neu.ab)}` : "ab günstigstem Flughafen", neu.klasse && klName(neu.klasse)].filter(Boolean).join(", ")}`, "schritt"); return; }
+    if (koffer != null && alt.koffer != null && !!alt.koffer !== !!koffer) kern.logZeile(`Gepäck geändert: ${koffer ? "mit Koffer" : "nur Handgepäck"}`, "schritt");
+    if (alt.ab !== neu.ab) kern.logZeile(`Abflughafen geändert: ${abName(neu.ab)} (vorher ${abName(alt.ab)})`, "schritt");
+    if (neu.klasse && alt.klasse !== neu.klasse) kern.logZeile(alt.klasse ? `Flugklasse geändert: ${klName(neu.klasse)} (vorher ${klName(alt.klasse)})` : `Flugklasse eingestellt: ${klName(neu.klasse)}`, "schritt");
+  },
+  // "12. bis 19. Mai 2027" statt "2027-05-12 bis 2027-05-19"
+  zeitraumText(von, bis) {
+    const t = (x) => { const [j, m, d] = String(x).split("-").map(Number); return { j, m, d }; }, a = t(von), b = t(bis), M = (m) => (typeof MONATSNAMEN !== "undefined" ? MONATSNAMEN[m - 1] : `${m}.`);
+    if (!a.d || !b.d) return `${von} bis ${bis}`;
+    return `${a.d}.${a.m !== b.m || a.j !== b.j ? ` ${M(a.m)}` : ""}${a.j !== b.j ? ` ${a.j}` : ""} bis ${b.d}. ${M(b.m)} ${b.j}`;
+  },
+  // Je gelesenem Satz eine Zeile: Thema, Lob oder Kritik, wer, was (26.12.2026)
+  stimmenZeilen(stimmen) {
+    const kurz = (x) => { const t = this.zitatOhneVorspann(String(x || "").replace(/\s+/g, " ").trim()); return t.length > 110 ? `${t.slice(0, 108).replace(/\s+\S*$/, "")} ...` : t; };
+    // Nach Thema sortiert, je Thema erst das Lob
+    const themen = [...new Set((stimmen || []).map((x) => x?.thema))];
+    return (stimmen || []).filter((x) => x?.text).sort((x, y) => themen.indexOf(x.thema) - themen.indexOf(y.thema) || (y.wertung || 0) - (x.wertung || 0)).map((x) => `${[x.thema, x.wertung ? (x.wertung > 0 ? "Lob" : "Kritik") : null].filter(Boolean).join(", ") || "Bewertung"}: ${x.autor ? `${x.autor}, ` : ""}„${kurz(x.text)}“`);
+  },
+  /* Der Hausbesuch im Bericht (26.12.2026, Tom: "fuer die Informationsgleichheit
+     finde ich es aktuell noch nicht wirklich gegeben"). Es steht genau das da,
+     was der Agent auf der Seite sichtbar angesehen hat (Werkzeuge.hausPruefen,
+     inhalt) - bei jedem Haus dieselben Punkte und weiter kein Urteil
+     (17.12.2026: der Durchgang darf keine Vorliebe erzeugen). */
+  hausInhaltZeile(item, d = {}) {
+    const x = d?.inhalt || {}, zeilen = [`Hausseite geöffnet: ${item?.name || d?.name || "Haus"}`];
+    const am = x.ausstattung || [];
+    if (x.lage?.length) zeilen.push(`${item?.type === "apartment" ? "Größe und Lage" : "Lage und Check-in"}: ${x.lage.join(", ")}`);
+    if (am.length) zeilen.push(`Ausstattung: ${am.slice(0, 8).join(", ")}${am.length > 8 ? ` und ${am.length - 8} weitere` : ""}`);
+    if (x.zimmer) zeilen.push(`Zimmer: ${x.zimmer}`);
+    if (x.verpflegung) zeilen.push(`Verpflegung: ${x.verpflegung}`);
+    if (d?.preisGesehen) zeilen.push(`Gesamtpreis: ${d.preisGesehen}${d.preisMitFlug ? " mit Flug" : ""}`);
+    zeilen.push(...this.stimmenZeilen(d?.stimmen));
     return zeilen.join("\n");
   },
 
@@ -18262,8 +18228,8 @@ const Werkzeugkasten = {
      dasselbe: was nicht geht, warum, und was dafuer geht. */
   GRENZEN: [
     { wenn: () => true,
-      gilt: "Mietwagen zusammen mit der Unterkunft in einem Vorgang buchen",
-      satz: "Den Mietwagen buchst du getrennt von der Unterkunft. Ich kann dir aber gern drei passende Wagen am Ziel heraussuchen." },
+      gilt: "Mietwagen suchen oder buchen",
+      satz: "Mietwagen gibt es auf Voyara nicht, hier buchst du Unterkünfte und Flüge." },
     { wenn: () => true,
       gilt: "Zeitraum ueber mehrere Monate suchen",
       satz: "Die Suche kennt entweder feste Daten oder einen Monat. Eine Spanne ueber mehrere Monate kann ich nicht eingeben - ich kann die Monate aber nacheinander durchgehen und vergleichen." },

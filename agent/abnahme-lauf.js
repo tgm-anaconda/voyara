@@ -56,6 +56,8 @@ async (page) => {
       "A1 Schritte sagen genau, was er tut": [
         !alleZeilen(e).some((z) => /^Suche: /.test(z)) || "noch 'Suche: ...'-Zeilen",
         alleZeilen(e).some((z) => /^Filter gesetzt: /.test(z)) || "keine Filter-Zeile",
+        alleZeilen(e).some((z) => /^Suche gestartet: /.test(z)) || "erste Suche fehlt",
+        !alleZeilen(e).some((z) => /undefined|null|NaN|\d{4}-\d\d/.test(z)) || "Rohwert in einer Zeile",
         alleZeilen(e).some((z) => /^(Trefferliste durchgesehen|Geänderte Trefferliste durchgesehen|Trefferzahl geprüft): /.test(z)) || "keine Listen-Zeile",
         e.bloecke.every((b) => new Set(b).size === b.length) || "doppelte Zeile in einem Block",
       ],
@@ -80,7 +82,7 @@ async (page) => {
         rundIds.length > 0 || "kein Rundgang",
         // 17.12.2026: Die Schrittzeile nennt jetzt Inhalte (Preis, Bewertungen) statt der Stationen; das Schema steht im Protokoll (haus_schema)
         ev(e, "haus_schema").filter((x) => { const g = (x.gesehen || []).join(", "); return /Bilder/.test(g) && /Lage|Größe/.test(g) && /Ausstattung/.test(g) && /Preis/.test(g) && /\d Bewertung/.test(g); }).length >= rundIds.length || "Schema fehlt: " + JSON.stringify(ev(e, "haus_schema").map((x) => x.gesehen)),
-        alleZeilen(e).filter((x) => /^Hausseite geprüft: /.test(x)).length >= rundIds.length || "keine Inhaltszeile je Haus",
+        alleZeilen(e).filter((x) => /^Hausseite geöffnet: [^\n]+\n(Lage und Check-in|Größe und Lage): [^]*\nAusstattung: [^]*\nGesamtpreis: /.test(x)).length >= rundIds.length || "keine Inhaltszeile je Haus",
       ],
       "A13 Hausbesuch: alle Wünsche in den Kommentaren": [
         (() => { const i = e.prot.findIndex((x) => x.ereignis === "rundgang_start"); const d = e.prot.slice(i).filter((x) => x.ereignis === "kommentare_durchgescrollt"); return d.some((x) => (x.themen || []).length >= 2) || "nur " + JSON.stringify(d.map((x) => x.themen)); })(),

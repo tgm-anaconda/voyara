@@ -24,7 +24,7 @@ const fs = require("fs"), path = require("path"), vm = require("vm"), { pathToFi
 const { chromium, person, antwort, SEITE_VORBEREITEN } = require("./zufall-lauf.cjs");
 const opt = (n, d) => { const i = process.argv.indexOf(n); return i > 0 ? +process.argv[i + 1] : d; };
 const frei = process.argv.slice(2).filter((x, i, a) => !x.startsWith("--") && !(a[i - 1] || "").startsWith("--"));
-const AB = +(frei[0] || 1), ANZAHL = +(frei[1] || 6), P = opt("--p", 3), F = 6, B = "http://localhost:8777/";
+const AB = +(frei[0] || 1), ANZAHL = +(frei[1] || 6), P = opt("--p", 3), F = +(process.env.TAKT || 6), B = "http://localhost:8777/";
 
 /* Nachgebaute Tabelle: feste Rastergroesse, 50.000 Zeichen je Zelle, "=..."
    wird zur Formel - wie in Google Sheets. */
@@ -69,7 +69,7 @@ async function teilnahme(b, nr, handler) {
   if (process.env.LABEL === "ohne") await c.route(/agent\/kern\.js/, async (x) => { const a = await x.fetch(), t = await a.text(), neu = t.replace(/^  kennzeichnung: "etikett",/m, '  kennzeichnung: "zufall",'); if (neu === t) falsch.push("Schalter kennzeichnung nicht gefunden"); await x.fulfill({ response: a, body: neu }); });
   await c.addInitScript(SEITE_VORBEREITEN, { F, start: Date.now(), versatz: 0 });
   const p = await c.newPage(); p.setDefaultTimeout(15000); p.on("pageerror", (e) => skript.push(e.message.slice(0, 160)));
-  const ruhe = async () => { let k = 0; for (let i = 0; i < 1500; i++) { await p.waitForTimeout(50); const s = await p.evaluate(() => typeof Kern !== "undefined" && !Kern.laeuft && !Kern.lauf?.ausstehend && document.readyState === "complete" && !(Kern.rahmenZiel && Date.now() - Kern.rahmenZiel.t < 30000)).catch(() => false); k = s ? k + 1 : 0; if (k >= 7) return; } throw new Error("haengt laenger als eine Minute"); };
+  const ruhe = async () => { let k = 0; for (let i = 0; i < 9000 / F; i++) { await p.waitForTimeout(50); const s = await p.evaluate(() => typeof Kern !== "undefined" && !Kern.laeuft && !Kern.lauf?.ausstehend && document.readyState === "complete" && !(Kern.rahmenZiel && Date.now() - Kern.rahmenZiel.t < 30000)).catch(() => false); k = s ? k + 1 : 0; if (k >= 7) return; } throw new Error("haengt laenger als eine Minute"); };
   const lage = () => p.evaluate(() => ({ url: location.pathname, chips: Kern.lauf.chips || [], vorlage: (Kern.lauf.letzteVorlage || []).map((x) => (typeof x === "string" ? x : x?.id)), e: (Kern.lauf.protokoll || []).map((x) => x.ereignis), bot: (Kern.lauf.verlauf || []).filter((x) => x.rolle === "bot").slice(-1)[0]?.text || "" }));
   const jetzt = () => p.evaluate(() => Date.now());
   const w = { nachrichten: 0, vor: [], nach: [], sekunden: 0, provision: 0, auf: 0, neu: 0, stoerung: 0, fertig: false };   // das Buch

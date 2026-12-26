@@ -1616,7 +1616,7 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     pruefe("Bewertungen lesen erzeugt eine Schrittzeile",
       /Bewertungen gelesen: \$\{item\.name\}/.test(wq) ? "ja" : "nein", "ja");
     pruefe("Haus ansehen erzeugt eine Schrittzeile",
-      /Haus angesehen: \$\{item\.name\}/.test(wq) ? "ja" : "nein", "ja");
+      /Angaben nachgeschlagen: \$\{item\.name\}/.test(wq) ? "ja" : "nein", "ja");
     pruefe("FAQ nachschlagen erzeugt eine Schrittzeile",
       /Im FAQ nachgeschlagen/.test(wq) ? "ja" : "nein", "ja");
   }

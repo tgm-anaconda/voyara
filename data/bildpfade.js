@@ -906,19 +906,6 @@ const BILDER = {
   "a97": ["img/wohnungen/a97-townhouse-higashiyama/1.jpg", "img/wohnungen/a97-townhouse-higashiyama/2.jpg", "img/wohnungen/a97-townhouse-higashiyama/3.jpg", "img/wohnungen/a97-townhouse-higashiyama/4.jpg", "img/wohnungen/a97-townhouse-higashiyama/5.jpg"],
   "a98": ["img/wohnungen/a98-villa-elounda/1.jpg", "img/wohnungen/a98-villa-elounda/2.jpg", "img/wohnungen/a98-villa-elounda/3.jpg", "img/wohnungen/a98-villa-elounda/4.jpg", "img/wohnungen/a98-villa-elounda/5.jpg"],
   "a99": ["img/wohnungen/a99-steinhaus-archanes/1.jpg", "img/wohnungen/a99-steinhaus-archanes/2.jpg", "img/wohnungen/a99-steinhaus-archanes/3.jpg", "img/wohnungen/a99-steinhaus-archanes/4.jpg", "img/wohnungen/a99-steinhaus-archanes/5.jpg"],
-  "c01": ["img/mietwagen/c01-fiat-seicento/1.jpg"],
-  "c02": ["img/mietwagen/c02-fiat-500/1.jpg"],
-  "c03": ["img/mietwagen/c03-opel-corsa/1.jpg"],
-  "c04": ["img/mietwagen/c04-renault-captur/1.jpg"],
-  "c05": ["img/mietwagen/c05-mercedes-benz-slk-cabrio/1.jpg"],
-  "c06": ["img/mietwagen/c06-hyundai-staria/1.jpg"],
-  "c07": ["img/mietwagen/c07-tesla-model-3/1.jpg"],
-  "c08": ["img/mietwagen/c08-dacia-sandero/1.jpg"],
-  "c09": ["img/mietwagen/c09-ford-fiesta/1.jpg"],
-  "c10": ["img/mietwagen/c10-vw-t-roc/1.jpg"],
-  "c11": ["img/mietwagen/c11-mini-cooper/1.jpg"],
-  "c12": ["img/mietwagen/c12-smart-forfour/1.jpg"],
-  "c13": ["img/mietwagen/c13-ford-focus/1.jpg"]
 };
 
 const BILDER_EINZELN = {
@@ -958,13 +945,6 @@ const BILDER_EINZELN = {
   "agent/marke": "img/agent/marke.jpg"
 };
 
-// Mietwagen-Kennung: "c" plus Ziffern. Bewusst ohne regulaeren Ausdruck -
-// diese Datei wird aus einem Template-Literal erzeugt, in dem Backslashes
-// verschwinden (aus d wurde d).
-function istMietwagenId(id) {
-  return typeof id === "string" && id[0] === "c" && id.length > 1 && !Number.isNaN(Number(id.slice(1)));
-}
-
 // Bildpfade eines Objekts. Erstes Bild ist das Titelbild.
 function bilderVon(id) {
   return BILDER[id] || [];
@@ -973,17 +953,6 @@ function bilderVon(id) {
 function titelbildVon(id) {
   const eigenes = (BILDER[id] || [])[0];
   if (eigenes) return eigenes;
-  // Mietwagen: Fuer die Fahrzeuge der zweiten Welle gibt es keine eigenen
-  // Fotos. Statt einer grauen Flaeche neben bebilderten Karten zeigt die
-  // Seite ein Fahrzeug derselben Klasse - so halten es Vermieter auch, dort
-  // steht dann "oder aehnlich" daneben.
-  if (typeof CARS !== "undefined" && istMietwagenId(id)) {
-    const wagen = CARS.find((c) => c.id === id);
-    if (wagen) {
-      const gleicheKlasse = CARS.find((c) => c.category === wagen.category && (BILDER[c.id] || []).length);
-      if (gleicheKlasse) return BILDER[gleicheKlasse.id][0];
-    }
-  }
   return "";
 }
 
@@ -996,13 +965,6 @@ function kartenbildVon(id) {
   if (!t) return "";
   const punkt = t.lastIndexOf(".");
   return punkt > 0 ? t.slice(0, punkt) + "-karte.jpg" : t;
-}
-
-// Wird das Titelbild eines Mietwagens nur geliehen? Dann muss das an der
-// Karte stehen - ein Foto, das ein anderes Modell zeigt, ohne Hinweis waere
-// eine falsche Angabe.
-function bildIstStellvertreter(id) {
-  return istMietwagenId(id) && !(BILDER[id] || []).length && !!titelbildVon(id);
 }
 
 function regionsbild(slug) {

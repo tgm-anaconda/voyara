@@ -262,7 +262,7 @@ async (page) => {
     pg.on("pageerror", (e) => fehler.push(e.message.slice(0, 120)));
     await ctx.addInitScript(initDrehbuch);
     const weg = () => pg.evaluate(() => { document.querySelector(".einstieg")?.remove(); document.body.classList.remove("startschirm-offen"); }).catch(() => {});
-    const ruhe = async () => { let r = 0; for (let i = 0; i < 720; i++) { await pg.waitForTimeout(250); let s = false; try { s = await pg.evaluate(() => typeof Kern !== "undefined" && !Kern.laeuft && !Kern.lauf?.ausstehend && document.readyState === "complete"); } catch { s = false; } r = s ? r + 1 : 0; if (r >= 6) return true; } return false; };
+    const ruhe = async () => { let r = 0; for (let i = 0; i < 720; i++) { await pg.waitForTimeout(250); let s = false; try { s = await pg.evaluate(() => typeof Kern !== "undefined" && !Kern.laeuft && !Kern.lauf?.ausstehend && document.readyState === "complete" && !(Kern.rahmenZiel && Date.now() - Kern.rahmenZiel.t < 5000)); } catch { s = false; } r = s ? r + 1 : 0; if (r >= 6) return true; } return false; };
     const skript = sz.s.map((x) => ({ ...x }));
     const speichern = () => pg.evaluate((s) => { localStorage.setItem("__drehbuchSkript", JSON.stringify(s.list)); localStorage.setItem("__drehbuchZweit", s.zweit ? "1" : ""); }, { list: skript, zweit: !!sz.mitZweit });
     let haengt = false;

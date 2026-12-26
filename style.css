@@ -159,7 +159,8 @@ img, svg { max-width: 100%; }
 .agent-ungelesen { display: none; }
 .agent-vorschau, .agent-griff { display: none; }
 .agent-kopftext { min-width: 0; }
-.agent-status { font-size: .73rem; color: var(--chat-muted); }
+/* Einzeilig: Der ausfuehrliche Live-Text brach sonst um und schob die Verstanden-Liste (26.12.2026) */
+.agent-status { font-size: .73rem; color: var(--chat-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .agent-head .icon-btn { margin-left: auto; color: var(--chat-muted); }
 .agent-head .icon-btn:hover { color: #fff; background: rgba(255,255,255,.1); }
 
@@ -390,7 +391,8 @@ img, svg { max-width: 100%; }
 }
 .schritte-liste li span:last-child { color: rgba(255,255,255,.68); }
 /* Inhaltszeilen untereinander (17.12.2026): erste Zeile = Handlung, darunter kurz das Ergebnis */
-.schritte-liste li span:last-child { white-space: pre-line; }
+.schritte-punkt { display: block; position: relative; padding-left: 13px; margin-top: 2px; font-size: .76rem; color: rgba(255,255,255,.56); }
+.schritte-punkt::before { content: "•"; position: absolute; left: 1px; color: rgba(255,255,255,.34); }
 
 /* Schaltflaeche unter einer Nachricht, die eine Nachfrage ausloest */
 .msg-aktion {

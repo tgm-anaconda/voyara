@@ -106,7 +106,7 @@ for (const [a, label] of [["schublade", "etikett"], ["fenster", "etikett"], ["sc
   if (L) {
     pruefe("Info zweimal, dann Empfehlung", spiel({ prot: [...eine, info(110), info(130)], ev: [zuI(114, 4000), zuI(133, 3000)], bucht: buch }), { partnerInfoGeoeffnet: 2, partnerInfoBisKlickS: 12, partnerInfoLesedauerS: 7, partnerInfoVorKlick: 1, nachInfoGebucht: 1, nachInfoGeprueft: 0, nachInfoAnderesHaus: 0 });
     pruefe("Info nach dem ersten Klick, geprueft, anderes Haus", spiel({ prot: [...eine, e(105 * S, "vorschlag_geklickt", { id: "a2" }), info(300)], ev: [zuI(304, 4000), auf(400 * S, "a2")], bucht: [800 * S, "a2"] }), { partnerInfoVorKlick: 0, nachInfoGebucht: 0, nachInfoGeprueft: 1, nachInfoAnderesHaus: 1 });
-    pruefe("Info: Mietwagen, Flug und Agent zaehlen nicht", spiel({ prot: [...eine, info(110, { wo: "flug" }), info(111, { wo: "mietwagen" }), info(112, { agent: true })], bucht: buch }), { partnerInfoGeoeffnet: 0 });
+    pruefe("Info: Fremdes, Flug und Agent zaehlen nicht", spiel({ prot: [...eine, info(110, { wo: "flug" }), info(111, { wo: "fremd" }), info(112, { agent: true })], bucht: buch }), { partnerInfoGeoeffnet: 0 });
   }
   // Flug
   const vw = e(300 * S, "flug_vorausgewaehlt", { id: "f1" }), selbst = e(400 * S, "flug_gewaehlt_selbst", { id: "f2" }), agt = e(400 * S, "flug_gewaehlt", { id: "f2" });

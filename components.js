@@ -40,7 +40,6 @@ const ICONS = {
   user: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
   bed: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18v-7h20v7M2 11V6M22 18v2M2 18v2"/><circle cx="7.5" cy="9" r="2"/></svg>',
   home: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V21H3Z"/><path d="M9.5 21v-6h5v6"/></svg>',
-  car: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h14M3 17v-4l2-5h14l2 5v4"/><circle cx="7.5" cy="17.5" r="1.8"/><circle cx="16.5" cy="17.5" r="1.8"/></svg>',
   plane: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.8 19.8 16 14l4-4a2.1 2.1 0 0 0-3-3l-4 4-5.8-1.8a1 1 0 0 0-1 .3l-1 1a.7.7 0 0 0 .2 1.1l4.6 2.3-2.3 2.3-2-.3a.8.8 0 0 0-.7.2l-.6.6a.6.6 0 0 0 .1 1l2.3 1.2 1.2 2.3a.6.6 0 0 0 1 .1l.6-.6a.8.8 0 0 0 .2-.7l-.3-2 2.3-2.3 2.3 4.6a.7.7 0 0 0 1.1.2l1-1a1 1 0 0 0 .3-1Z"/></svg>',
   sparkle: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.1 5.9L20 11l-5.9 2.1L12 19l-2.1-5.9L4 11l5.9-2.1Z"/></svg>',
   pin: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>',
@@ -92,8 +91,6 @@ const NAV_ITEMS = [
   { key: "unterkunft", label: "Unterkünfte", icon: ICONS.bed, href: "results.html?type=unterkunft" },
   { key: "hotel", label: "Hotels", icon: ICONS.bed, href: "results.html?type=hotel" },
   { key: "apartment", label: "Ferienwohnungen", icon: ICONS.home, href: "results.html?type=apartment" },
-  /* Kein Mietwagen-Reiter mehr (02.11.2026), aus demselben Grund wie der
-     Flug-Reiter: Er fuehrt in einen Bestand, der nicht erhoben wird. */
   /* Kein eigener Flug-Reiter mehr.
      ------------------------------------------------------------------
      Der Nutzer am 02.10.2026: "Zusaetzlich koennen wir die Flugkarte,
@@ -105,7 +102,7 @@ const NAV_ITEMS = [
 ];
 
 const TYPE_LABELS = {
-  unterkunft: "Unterkünfte", hotel: "Hotels", apartment: "Ferienwohnungen", car: "Mietwagen", flight: "Flüge",
+  unterkunft: "Unterkünfte", hotel: "Hotels", apartment: "Ferienwohnungen", flight: "Flüge",
 };
 
 // Hotels und Ferienwohnungen zusammen - die Unterscheidung, die es auf
@@ -1389,7 +1386,10 @@ const AgentPanel = {
         ? new Date(z.t).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })
         : "";
       const text = document.createElement("span");
-      text.textContent = z.text;
+      // Erste Zeile die Handlung, darunter eingerueckt, was er dort gesehen hat (26.12.2026)
+      const [kopfzeile, ...punkte] = String(z.text).split("\n");
+      text.textContent = kopfzeile;
+      for (const x of punkte) { const s = document.createElement("small"); s.className = "schritte-punkt"; s.textContent = x; text.appendChild(s); }
       li.append(uhr, text);
       liste.appendChild(li);
     }

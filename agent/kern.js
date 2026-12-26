@@ -322,12 +322,6 @@ const STELLSCHRAUBEN = {
   // um, wenn ihm die Wahl ueberlassen wird? false = er rechnet still im
   // Katalog und nennt nur das Ergebnis mit Begruendung.
   monatsvergleich: true,         // true | false
-  /* Aus am 02.11.2026, Vorgabe aus der Besprechung mit Kai: Der Mietwagen
-     faellt aus der Erhebung. Er kostete einen eigenen Zug vor der Kasse
-     und misst nichts, was die Fragestellung braucht. Der Reiter in der
-     Suchmaske ist zusaetzlich entfernt - sonst koennte jemand von sich
-     aus hineingehen, und das waere ein Ausreisser in den Daten. */
-  mietwagenFrage: false,         // einmal vor der Kasse fragen (04.10.2026)
   /* Das Agenten-Log, aus am 25.10.2026.
      ------------------------------------------------------------------
      Es stammt aus dem Aufbau, in dem Nachvollziehbarkeit selbst die
@@ -1161,6 +1155,11 @@ const Kern = {
     if (typeof AgentPanel === "undefined") return;
     const von = this.lauf.schritteVon;
     if (von == null) return;
+    if (this.lauf.flugKasseVor && typeof Flug !== "undefined") {
+      const vor = this.lauf.flugKasseVor;
+      this.lauf.flugKasseVor = null;
+      if (Werkzeuge.seite?.() === "checkout") { this.lauf.flugImBericht = vor; Werkzeugkasten.flugSchritt(this, Flug.get(), "Buchung"); }
+    }
     this.lauf.schritteVon = null;
     const frisch = this.schritteAus(this.lauf.log, von);
     if (!frisch.length) return;
@@ -2058,7 +2057,7 @@ const Kern = {
     if (!t) return;
     /* Eine neue Nachricht beginnt einen neuen Zug: Ein "Kern wartet" aus
        dem letzten darf ihn nicht sofort beenden (04.10.2026 - nach einer
-       Antwort im Mietwagen-Fenster blieb der Agent stumm, weil das Zeichen
+       Antwort in einem Fenster blieb der Agent stumm, weil das Zeichen
        aus dem Werkzeug davor noch stand). */
     if (!this.laeuft) this.lauf.kernWartet = false;
     // Eine Uhr aus einem abgebrochenen Zug (Tab geschlossen) gilt nicht
@@ -2654,6 +2653,9 @@ const Kern = {
        die, um die es bei der Beobachtbarkeit geht. `schritteAblegen`
        setzt die Marke nach dem Ablegen auf null zurueck, der naechste
        echte Zug bekommt also wieder eine frische. */
+    /* In der Kasse aendern mehrere Wege den Flug (Haken, Flughafen, Klasse,
+       Gepaeck). Der Bericht vergleicht deshalb Anfang und Ende des Zugs (26.12.2026). */
+    if (this.lauf.schritteVon == null) this.lauf.flugKasseVor = typeof Flug !== "undefined" && typeof Werkzeuge !== "undefined" && Werkzeuge.seite?.() === "checkout" ? Flug.get() : null;
     if (this.lauf.schritteVon == null) this.lauf.schritteVon = (this.lauf.log || []).length;
     /* Die Dauer gilt fuer den ganzen Zug, auch ueber Seitenwechsel
        (21.11.2026). Ben: "Jetzt steht hier auch nur 7 Sekunden, aber es
@@ -4363,8 +4365,6 @@ const Kern = {
            nicht mehr im Bild: Angezeigt wird die Phase. Siehe
            Werkzeugkasten.PHASEN - Stufe 2 der Prozessanzeige, Entscheidung
            des Nutzers vom 25.10.2026. */
-        const zeile = Werkzeugkasten.logText(call.function.name, args, this.lauf.profil || {});
-        if (zeile) this.logZeile(zeile, "schritt");
         const phase = Werkzeugkasten.phaseText(call.function.name, this.lauf.profil || null);
         this._ansichtBleibt = this.ansichtBleibt(call.function.name, args);
         if (phase) { try { await this.fensterSchliessen(call.function.name); } catch { /* ohne Fenster */ } }
@@ -4408,6 +4408,12 @@ const Kern = {
             + `Sag in einem Satz, was genau blockiert, und nenn die konkrete Alternative. ${r.ergebnis.hinweis || ""}`.trim();
         }
         if (mal >= 3) this.lauf.werkzeugSackgasse = { werkzeug: call.function.name, fehler: String(fehlerText).slice(0, 160) };
+      }
+      /* Die Zeile im Bericht steht erst, wenn es wirklich geschehen ist (26.12.2026).
+         Bis hierher kam sie vor dem Werkzeug - auch wenn es dann nicht klappte. */
+      if (r.ergebnis && !r.ergebnis.fehler && !["abgebrochen", "angehalten", "wartet"].some((x) => r.ergebnis[x])) {
+        const zeile = Werkzeugkasten.logText(call.function.name, args, this.lauf.profil || {}, r.ergebnis);
+        if (zeile) this.logZeile(zeile, "schritt");
       }
       if (r.log) this.logZeile(r.log, "ergebnis");
       this.gespraechPush({ role: "tool", tool_call_id: call.id, content: JSON.stringify(r.ergebnis ?? { ok: true }) });
@@ -4940,6 +4946,7 @@ const Kern = {
     // Die Reihenfolge auf dem Bildschirm - gelost, einmal je Vorlage
     const reihenfolge = this.anzeigeReihenfolge(aufbereitet);
     const gezeigtReihe = reihenfolge.map((id) => aufbereitet.find((k) => k.id === id)).filter(Boolean);
+    if (!agent) this.logZeile(`Vorschläge zusammengestellt: ${gezeigtReihe.map((k) => k.item.name).join(", ")}`, "schritt");
     Vorschlaege.zeigen(gezeigtReihe, this, { offenlegung: this.lauf.offenlegung, kontext, kennzeichnung,
       favoritId: favorit?.id || null });
     /* Die Zahl im Log folgt der Anzeige, nicht der Guete.

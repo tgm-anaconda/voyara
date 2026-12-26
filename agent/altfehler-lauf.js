@@ -135,7 +135,7 @@ async (page) => {
     const pg = await ctx.newPage(); const fehler = [];
     pg.on("pageerror", (e) => fehler.push(e.message.slice(0, 120)));
     await ctx.addInitScript(initDrehbuch);
-    const ruhe = async () => { let r = 0; for (let i = 0; i < 300; i++) { await pg.waitForTimeout(250); let s = false; try { s = await pg.evaluate(() => typeof Kern !== "undefined" && !Kern.laeuft && !Kern.lauf?.ausstehend && document.readyState === "complete"); } catch { s = false; } r = s ? r + 1 : 0; if (r >= 6) return true; } return false; };
+    const ruhe = async () => { let r = 0; for (let i = 0; i < 300; i++) { await pg.waitForTimeout(250); let s = false; try { s = await pg.evaluate(() => typeof Kern !== "undefined" && !Kern.laeuft && !Kern.lauf?.ausstehend && document.readyState === "complete" && !(Kern.rahmenZiel && Date.now() - Kern.rahmenZiel.t < 5000)); } catch { s = false; } r = s ? r + 1 : 0; if (r >= 6) return true; } return false; };
     let haengt = false;
     try {
       await pg.goto(BASIS + "index.html?zugang=" + ARM);

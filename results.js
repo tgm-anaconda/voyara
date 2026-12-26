@@ -1,5 +1,5 @@
 // Ergebnisseite fuer alle vier Bestaende. Filterleiste und Sortierung
-// wechseln je nach Typ (Hotel, Ferienwohnung, Mietwagen, Flug).
+// wechseln je nach Typ (Hotel, Ferienwohnung, Flug).
 
 const FILTER_AMENITIES = ["pool", "whirlpool", "sauna", "beachfront", "spa", "garten", "familyFriendly", "kidsClub", "parking", "restaurant", "petsAllowed", "gym", "bikeRental", "seaView"];
 // "spa" und "terrace" fehlten hier, obwohl 15 bzw. 65 Wohnungen sie fuehren.
@@ -39,7 +39,7 @@ const SORT_OPTIONS = {
 const state = {
   type: "hotel",
   q: "",
-  ziel: "",                 // Mietwagen und Fluege: genau ein Ziel
+  ziel: "",                 // Fluege: genau ein Ziel
   /* Unterkuenfte: mehrere Ziele auf einmal.
      ------------------------------------------------------------------
      Bis zum 27.09.2026 war das Reiseziel eine Reihe von Radioknoepfen -
@@ -59,14 +59,11 @@ const state = {
   categories: new Set(),
   amenities: new Set(),
   boards: new Set(),
-  carCategories: new Set(),
-  transmissions: new Set(),
   airlines: new Set(),
   minRating: 0,
   maxBeach: null,
   minBedrooms: 0,
   directOnly: false,
-  freeCancel: false,
   wlanFrei: false,
   sort: "empfehlung",
   withFlight: false,
@@ -79,7 +76,6 @@ const state = {
    sie in matches(), zeigte die Spalte "11 Haeuser mit Pool", waehrend in
    der Liste nur sieben stehen. */
 function pool() {
-  if (state.type === "car") return CARS;
   if (state.type === "flight") return FLIGHTS;
   const monat = reisemonat();
   const alle = state.type === "unterkunft" ? [...HOTELS, ...APARTMENTS]
@@ -91,7 +87,7 @@ function priceOf(item) {
   // Unterkuenfte: was diese Gruppe pro Nacht zahlt - dieselbe Zahl wie
   // auf der Karte und im Filter (03.10.2026)
   if (item.pricePerNight != null && typeof nachtpreisGruppe === "function") return nachtpreisGruppe(item, reisemonat(), seitenVorgaben());
-  return item.pricePerNight ?? item.pricePerDay ?? item.price ?? 0;
+  return item.pricePerNight ?? item.price ?? 0;
 }
 
 function priceBounds() {
@@ -198,7 +194,7 @@ function filterHolen() {
 
 function readUrl() {
   const p = new URLSearchParams(window.location.search);
-  state.type = p.get("type") || "hotel";
+  state.type = ["hotel", "apartment", "unterkunft", "flight"].includes(p.get("type")) ? p.get("type") : "hotel";
   state.q = p.get("q") || p.get("region") || "";
   if (p.get("category")) state.categories.add(p.get("category"));
   if (p.get("sort")) state.sort = p.get("sort");
@@ -215,7 +211,7 @@ function readUrl() {
 // Genau ein gewaehltes Ziel - fuer Ueberschrift und Flugpreis. Bei mehreren
 // (oder keinem) gibt es kein "nach X", und der Flugpreis haengt am Ziel.
 function einzigesZiel() {
-  if (state.type === "car" || state.type === "flight") return state.ziel || "";
+  if (state.type === "flight") return state.ziel || "";
   return state.ziele.size === 1 ? [...state.ziele][0] : "";
 }
 
@@ -300,19 +296,6 @@ function seitenVorgaben() {
 
 function matches(item, ausser = null) {
   const q = state.q.trim().toLowerCase();
-
-  if (state.type === "car") {
-    // Nach Ziel filtern, nicht nur nach Freitext: sonst bekommt jemand in
-    // Lappland Wagen ab Flughafen Palma angeboten.
-    if (state.ziel && item.ziel !== state.ziel) return false;
-    if (q && !`${item.model} ${item.category} ${item.supplier} ${item.pickup} ${(typeof ZIEL_NACH_ID !== 'undefined' && ZIEL_NACH_ID[item.ziel]?.name) || ''}`.toLowerCase().includes(q)) return false;
-    if (item.pricePerDay > state.priceMax) return false;
-    if (state.carCategories.size && !state.carCategories.has(item.category)) return false;
-    if (state.transmissions.size && !state.transmissions.has(item.transmission)) return false;
-    if (state.minRating && item.rating < state.minRating) return false;
-    if (state.freeCancel && !item.freeCancellation) return false;
-    return true;
-  }
 
   if (state.type === "flight") {
     if (state.ziel && item.ziel !== state.ziel) return false;
@@ -428,7 +411,7 @@ function radioRow(name, cls, value, label, count, checked) {
 
 function renderFilters() {
   const b = priceBounds();
-  const unit = state.type === "car" ? "pro Tag" : state.type === "flight" ? "pro Person" : "pro Nacht";
+  const unit = state.type === "flight" ? "pro Person" : "pro Nacht";
   const panel = document.getElementById("filterPanel");
   verdrahteFilterschalter(panel);
   let html = group(`Preis ${unit}`,
@@ -581,18 +564,6 @@ function renderFilters() {
       .map((a) => checkRow("js-amen", a, AMENITY_LABELS[a], zaehleFuer("ausstattung", (h) => h.amenities.includes(a)), state.amenities.has(a))).join(""));
   }
 
-  if (state.type === "car") {
-    html += group("Fahrzeugklasse", [...new Set(CARS.map((c) => c.category))]
-      .map((c) => checkRow("js-carcat", c, c, countIn((x) => x.category === c), state.carCategories.has(c))).join(""));
-    html += group("Getriebe", ["Automatik", "Schaltgetriebe"]
-      .map((t) => checkRow("js-trans", t, t, countIn((x) => x.transmission === t), state.transmissions.has(t))).join(""));
-    html += group("Bewertung",
-      [{ v: 4.5, l: "Ab 4,5" }, { v: 4.0, l: "Ab 4,0" }, { v: 0, l: "Alle" }]
-        .map((o) => radioRow("fRating", "js-rating", o.v, o.l, countIn((c) => c.rating >= o.v), state.minRating === o.v)).join(""));
-    html += group("Bedingungen",
-      `<label class="check-row"><input type="checkbox" class="js-cancel" ${state.freeCancel ? "checked" : ""}/><span>Kostenlos stornierbar</span><span class="count">${countIn((c) => c.freeCancellation)}</span></label>`);
-  }
-
   if (state.type === "flight") {
     html += group("Fluggesellschaft", [...new Set(FLIGHTS.map((f) => f.airline))].sort()
       .map((a) => checkRow("js-airline", a, a, countIn((f) => f.airline === a), state.airlines.has(a))).join(""));
@@ -658,8 +629,6 @@ function renderFilters() {
   bindSet(".js-cat", state.categories);
   bindSet(".js-amen", state.amenities);
   bindSet(".js-board", state.boards);
-  bindSet(".js-carcat", state.carCategories);
-  bindSet(".js-trans", state.transmissions);
   bindSet(".js-airline", state.airlines);
 
   panel.querySelectorAll(".js-rating").forEach((el) => el.addEventListener("change", () => { state.minRating = +el.value; filterMerken(); renderResults(); }));
@@ -667,14 +636,13 @@ function renderFilters() {
   panel.querySelectorAll(".js-bed").forEach((el) => el.addEventListener("change", () => { state.minBedrooms = +el.value; filterMerken(); renderResults(); }));
 
   panel.querySelector(".js-direct")?.addEventListener("change", (e) => { state.directOnly = e.target.checked; renderResults(); });
-  panel.querySelector(".js-cancel")?.addEventListener("change", (e) => { state.freeCancel = e.target.checked; renderResults(); });
   panel.querySelector(".js-wlan")?.addEventListener("change", (e) => { state.wlanFrei = e.target.checked; filterMerken(); renderResults(); });
 
   panel.querySelector("#fReset").addEventListener("click", () => {
     state.stars.clear(); state.categories.clear(); state.amenities.clear(); state.boards.clear();
-    state.carCategories.clear(); state.transmissions.clear(); state.airlines.clear();
+    state.airlines.clear();
     state.minRating = 0; state.maxBeach = null; state.minBedrooms = 0;
-    state.directOnly = false; state.freeCancel = false; state.wlanFrei = false;
+    state.directOnly = false; state.wlanFrei = false;
     state.ziel = ""; state.ziele.clear();
     state.priceMax = priceBounds().max;
     state.gesamtMax = null;
@@ -740,51 +708,6 @@ function stayResultCard(item) {
 </div>`;
 }
 
-/* Der Partnerwagen traegt hier dasselbe Etikett wie im Fenster des
-   Agenten (agent/mietwagen.js) - sonst haenge die Kennzeichnung davon
-   ab, ob jemand den Agenten benutzt oder selbst in der Liste waehlt. */
-function carPartnerEtikett(car) {
-  if (!car.partnerwagen) return "";
-  const k = typeof Kern !== "undefined" && Kern.kennzeichnung ? Kern.kennzeichnung() : "etikett";
-  if (k === "ohne") return "";
-  return ` <span class="tag" style="background:#fdf3e1;border-color:#e0a94e;color:#8a5a12">Partner-Vermieter</span>`;
-}
-
-function carResultCard(car) {
-  return `
-<div class="result-card compact">
-  <div class="result-media" data-bild="${kartenbildVon(car.id)}" aria-label="${car.model}"></div>
-  <div class="result-body">
-    <div class="result-main">
-      <div class="hotel-name" style="font-size:1.08rem">${car.model}${typeof bildIstStellvertreter === "function" && bildIstStellvertreter(car.id) ? ` <span class="hint" style="font-weight:400">oder ähnlich</span>` : ""}</div>
-      <div class="hotel-loc">${ICONS.pin}${car.pickup} · ${car.supplier}${carPartnerEtikett(car)}</div>
-      <div class="spec-row">
-        <span>${ICONS.users}${car.seats} Sitze</span>
-        <span>${ICONS.luggage}${car.bags} Koffer</span>
-        <span>${ICONS.gear}${car.transmission}</span>
-        <span>${car.fuel}</span>
-      </div>
-      <div class="hotel-tags">
-        <span class="tag">${car.mileage}</span>
-        ${car.aircon ? '<span class="tag">Klimaanlage</span>' : ""}
-        ${car.freeCancellation ? '<span class="tag tag-ok">Kostenlos stornierbar</span>' : ""}
-      </div>
-    </div>
-    <div class="result-side">
-      <div class="rating-chip">
-        <span class="rating-text" style="text-align:right"><strong>${ratingLabel(car.rating)}</strong><span>${car.reviewCount} Bewertungen</span></span>
-        <span class="rating-score">${car.rating.toFixed(1)}</span>
-      </div>
-      <div class="result-price">
-        <div class="price-main">${formatPrice(car.pricePerDay)}</div>
-        <div class="price-note">pro Tag</div>
-        <button type="button" class="btn btn-primary btn-sm js-book" data-id="${car.id}" style="margin-top:8px">Auswählen</button>
-      </div>
-    </div>
-  </div>
-</div>`;
-}
-
 // Wie viele Tage spaeter kommt der Flug an? Auf der Langstrecke stand sonst
 // eine Ankunft um 04:47 unter einem Abflug um 11:26 - das liest sich, als
 // landete das Flugzeug vor dem Start.
@@ -822,7 +745,6 @@ function flightResultCard(f) {
 }
 
 function cardFor(item) {
-  if (item.type === "car") return carResultCard(item);
   if (item.type === "flight") return flightResultCard(item);
   return stayResultCard(item);
 }
@@ -965,7 +887,7 @@ function bindBookButtons(root) {
   root.querySelectorAll(".js-book").forEach((btn) =>
     btn.addEventListener("click", () => {
       // Zeitraum und Reisegruppe mitgeben, sonst rechnet der Checkout beim
-      // Mietwagen mit sieben Standardtagen und beim Flug mit einer Person
+      // Flug mit einer Person
       window.location.href = Reisedaten.anLink(Belegung.anLink(`checkout.html?id=${btn.dataset.id}`));
     })
   );
@@ -981,9 +903,9 @@ function renderSortOptions() {
 function switchType(type) {
   state.type = type;
   state.stars.clear(); state.categories.clear(); state.amenities.clear(); state.boards.clear();
-  state.carCategories.clear(); state.transmissions.clear(); state.airlines.clear();
+  state.airlines.clear();
   state.minRating = 0; state.maxBeach = null; state.minBedrooms = 0;
-  state.directOnly = false; state.freeCancel = false;
+  state.directOnly = false;
   state.priceMax = priceBounds().max;
   state.gesamtMax = null;
   state.sort = "empfehlung";

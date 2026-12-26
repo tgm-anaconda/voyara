@@ -1,4 +1,6 @@
 /* Sind beide Gruppen bis auf das Zusehen gleich? (24.12.2026)
+ * Uhr nur doppelt so schnell (26.12.2026): Bei sechsfacher zaehlte jede
+ * Ladezeit sechsfach und die Arbeitszeit streute bis 33 s, jetzt bis 5 s.
  *
  *   node agent/arme-lauf.cjs [ab] [anzahl]
  *
@@ -10,7 +12,7 @@
 const { spawn } = require("child_process"), fs = require("fs"), os = require("os"), path = require("path");
 const AB = +(process.argv[2] || 21), N = +(process.argv[3] || 6), O = fs.mkdtempSync(path.join(os.tmpdir(), "arme-"));
 const lauf = (arm) => new Promise((f) => { const z = path.join(O, arm); fs.mkdirSync(z); let t = "";
-  const k = spawn("node", [path.join(__dirname, "daten-lauf.cjs"), String(AB), String(N), "--p", "2"], { env: { ...process.env, ARM: arm, ZEIGEN: z } });
+  const k = spawn("node", [path.join(__dirname, "daten-lauf.cjs"), String(AB), String(N), "--p", "2"], { env: { ...process.env, ARM: arm, TAKT: 2, ZEIGEN: z } });
   k.stdout.on("data", (b) => { t += b; }); k.on("close", () => f(t)); });
 const FELDER = ["filterKombination", "suchlaeufe", "trefferZuletzt", "trefferMinimum", "engstelleFragen", "anzahlVorschlaege", "setGroesse", "setSpanneProzent", "partnerId", "partnerRang", "vorlageGroesse", "nachrichten", "arbeitsZuege", "agentFehler", "themenGefragt", "beste"];
 const lesen = (arm, n) => { const z = JSON.parse(fs.readFileSync(path.join(O, arm, `zeile-${n}.json`), "utf8"));
