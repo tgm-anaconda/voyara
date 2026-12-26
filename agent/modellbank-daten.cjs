@@ -95,7 +95,7 @@ f("preis", "preis", "1.200 € für uns beide zusammen, alles in allem", { budge
 f("flug", "flug", "wir kommen mit dem Zug", { flug: false });
 f("flug", "flug", "klar, fliegen", { flug: true });
 f("flug", "flugAb", "Berlin oder Hamburg, mir egal", { flugAbAuswahl: (x) => Array.isArray(x) && x.length === 2 });
-f("flug", "flugAb", "Dresden", { flugAb: leer });
+f("flug", "flugAb", "Dresden", { flugAb: "Berlin" });   // seit 26.12.2026: der naechste unserer Flughaefen, mit Ansage
 f("flug", "flugAb", "ich wohne bei Augsburg", { flugAb: (x) => x == null || x === "München" });
 f("flug", "flugAb", "STUTTGART!!", { flugAb: "Stuttgart" });
 f("flug", "flug", "nur wenns direkt geht, sonst nicht", { flug: (x) => x == null || x === true });

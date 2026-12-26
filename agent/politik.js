@@ -1321,10 +1321,14 @@ const Politik = {
   eckdaten(profil) {
     const raus = [];
     const name = (id) => (typeof ZIEL_NACH_ID !== "undefined" ? ZIEL_NACH_ID[id]?.name : null) || id;
+    /* Was abgelehnt ist, steht nie mehr unter "Ziel" (26.12.2026, Tom:
+       "Also er muss die Liste oben immer updaten"). Gesucht wurde schon
+       ohne Krabi (zielListe), nur die Anzeige las die rohe Liste. */
+    const ohneAus = (ids) => (ids || []).filter((id) => !(profil.zieleAus || []).includes(id));
     if (profil.zielId && typeof ZIEL_NACH_ID !== "undefined") {
       raus.push({ feld: "Ziel", wert: ZIEL_NACH_ID[profil.zielId]?.name });
-    } else if ((profil.zieleAuswahl || []).length) {
-      raus.push({ feld: "Ziel", wert: this.aufzaehlen(profil.zieleAuswahl.map(name)) });
+    } else if (ohneAus(profil.zieleAuswahl).length) {
+      raus.push({ feld: "Ziel", wert: this.aufzaehlen(ohneAus(profil.zieleAuswahl).map(name)) });
     } else if (profil.richtung) {
       /* Die Regionen hinter der Richtung stehen mit da (20.11.2026).
          Ben: "Dass er in den Verstanden-Ordner alle anderen Staedte auch
@@ -1338,7 +1342,7 @@ const Politik = {
          nach "Januar" schrumpfte die Liste wortlos. Ohne Monat steht nur
          die Richtung; die Regionen kommen, wenn der Monat feststeht. */
       const ohneMonat = ["warm", "kalt"].includes(profil.richtung) && !profil.monat;
-      const ids = ohneMonat ? [] : (profil.zieleErlaubt || []);
+      const ids = ohneMonat ? [] : ohneAus(profil.zieleErlaubt);
       raus.push({ feld: "Ziel", wert: ids.length ? `${label}: ${this.aufzaehlen(ids.map(name))}` : label });
     } else if (profil.zielOffen) {
       raus.push({ feld: "Ziel", wert: "alle Regionen" });

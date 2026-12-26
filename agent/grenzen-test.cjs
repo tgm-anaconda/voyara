@@ -47,7 +47,7 @@ const zug = async (thema, satz, modell, lage = {}) => {
   const k = { lauf: l, notieren(e, d) { if (process.env.D && satz.includes(process.env.D)) console.log("   ", e, JSON.stringify(d || {}).slice(0, 160)); }, standAnzeigen() {}, sagen() {}, sichern() {}, gespraechPush() {}, logZeile() {}, kuerzen() {}, darf: () => true, standKurz: () => "", freigabe: () => "suchen" };
   await WK.werkzeuge.stand_merken.call(WK, { nachricht_art: "antwort", frage_beantwortet: "ja", ...modell }, k);
   const bf = WK.bestaetigungRueckfrage(p, l);
-  return { p, l, gesagt: (l.annahmeOffen || []).map((x) => x.text).join(" ") + " " + (bf?.satz || "") };
+  return { p, l, gesagt: [...(l.abgeleitet || []).map((x) => x.satz), ...(l.annahmeOffen || []).map((x) => x.text)].join(" ") + " " + (bf?.satz || "") };
 };
 const G = { monat: 5, naechte: 7, vonPerson: { monat: true, naechte: true } };
 (async () => {
@@ -71,7 +71,7 @@ const G = { monat: 5, naechte: 7, vonPerson: { monat: true, naechte: true } };
     ["Bewertung 4,2", "wuensche", "ab 4,2", { mindestbewertung: 4.2 }, {}, "mindestbewertung", 4.2, null],
     ["Bewertung 4,25", "wuensche", "ab 4,25", { mindestbewertung: 4.25 }, {}, "mindestbewertung", 4.3, null],
     ["Flughafen Hamburg", "flugAb", "ab Hamburg", { flugAb: "Hamburg" }, { ...G, flug: true }, "flugAb", "Hamburg", null],
-    ["Flughafen Bremen", "flugAb", "ab Bremen", { flugAb: "Bremen" }, { ...G, flug: true }, "flugAb", null, /Ab Bremen gibt es auf Voyara leider keine Flüge/],
+    ["Flughafen Bremen", "flugAb", "ab Bremen", { flugAb: "Bremen" }, { ...G, flug: true }, "flugAb", "Hannover", /Ab Bremen gibt es auf Voyara leider keine Flüge/],   // seit 26.12.2026 mit dem naechsten Flughafen
     ["Ziel Kreta", "ziel", "nach Kreta", { ziel: "kreta" }, G, "zielId", "kreta", null],
     ["Ziel Bali", "ziel", "nach Bali", { ziel: "bali" }, G, "zielId", null, /Bali gibt es auf Voyara leider nicht/],
   ]) {

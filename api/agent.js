@@ -259,6 +259,13 @@ const NACHLESEN = {
     json: '{"ort": "Name" oder null, "lat": Zahl oder null, "lon": Zahl oder null}',
     regeln: ["Koordinaten in Dezimalgrad (Breite, Laenge), so genau du sie kennst.", "Nenne keinen Flughafen.", "Kennst du den Ort nicht sicher oder ist er mehrdeutig, setz lat und lon auf null."],
     unklar: "" },
+  /* Wirklich egal? (26.12.2026, Tom: "gerne von Dortmund" wurde als "egal"
+     eingetragen). Zweite Lesung nur, wenn die erste "egal" meldet und kein
+     Wort der Wahlabgabe dasteht. */
+  egal: { frage: "Ist der Person die Antwort auf die Frage egal, oder nennt sie etwas Bestimmtes, das sie moechte?",
+    json: '{"egal": "ja" oder "nein" oder "unklar", "genannt": "das Genannte in hoechstens vier Woertern" oder null}',
+    regeln: ["ja: sie hat keine Vorgabe, gibt die Wahl ab oder will sich nicht festlegen.", "nein: sie nennt einen bestimmten Ort, Wert oder Wunsch, auch wenn er in der Frage nicht vorkommt.", "unklar: nicht zu entscheiden oder sie stellt eine Gegenfrage."],
+    unklar: "" },
   preis: { frage: "Welche Preisgrenze nennt die Person, und wofuer gilt sie?", json: '{"betrag": Zahl oder null, "fuer": "nacht" oder "gesamt" oder "person" oder "unklar"}',
     regeln: ["Insgesamt, alles in allem, fuer die ganze Reise bedeutet gesamt.", "Nennt sie eine Spanne, gilt der obere Betrag.", "Angaben wie 20 mehr rechne vom bisherigen Stand aus.", "Sagt sie nichts zum Bezug, setz fuer auf unklar."], unklar: "" },
 };

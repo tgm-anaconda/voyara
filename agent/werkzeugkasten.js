@@ -1073,7 +1073,8 @@ const Werkzeugkasten = {
      Suchergebnis (nachgemessen ueber 288 Faelle: 198 Listen werden
      kuerzer, kein Treffer bewegt sich). */
   regionenMitHaeusern(p, ids = null) {
-    const liste = ids || p?.zieleErlaubt || [];
+    // Abgelehnte Regionen werden nie genannt (26.12.2026) - dieselbe Regel wie zielListe
+    const liste = (ids || p?.zieleErlaubt || []).filter((id) => !(p?.zieleAus || []).includes(id));
     if (!p?.monat || typeof ZIEL_NACH_ID === "undefined") return [...liste];
     const katalog = this.katalog(p);
     const inSaison = (id) => typeof saisonPassung !== "function" || !ZIEL_NACH_ID[id]
@@ -1219,6 +1220,16 @@ const Werkzeugkasten = {
     zimmer: (w) => `${w} Zimmern`,
   },
 
+  // Eine aufgehobene Vorgabe hat keinen neuen Wert (26.12.2026: "Mit undefined statt Halbpension")
+  AUFGEHOBEN: {
+    budgetGesamt: (w) => `Ohne die Grenze von ${Number(w).toLocaleString("de-DE")} €`,
+    maxPreis: (w) => `Ohne die Grenze von ${w} € pro Nacht`,
+    verpflegung: (w) => `Ohne Festlegung auf ${typeof BOARD_LABELS !== "undefined" ? BOARD_LABELS[w] : w}`,
+    mindestbewertung: () => "Ohne die Vorgabe zur Note",
+    mindestSterne: () => "Ohne die Vorgabe zu den Sternen",
+    maxStrand: () => "Ohne die Vorgabe zum Strand",
+  },
+
   /* Was eine neu gesetzte, einschneidende Vorgabe kostet.
      ------------------------------------------------------------------
      Gerechnet, nicht geschaetzt: einmal der Stand davor, einmal der
@@ -1271,13 +1282,15 @@ const Werkzeugkasten = {
       jetztZahl = this.katalogTreffer(p, this.filterAusStand(p)).length;
     } catch { return null; }
     const wort = this.AENDERUNG_FELDER[feld];
-    const neu = wort(p[feld]);
-    const alt = wort(vorher[feld]);
+    const weg = p[feld] == null || p[feld] === "";
+    if (weg && !this.AUFGEHOBEN[feld]) return null;
+    const anfang = weg ? this.AUFGEHOBEN[feld](vorher[feld]) : (feld === "kinder" && !p[feld]) ? "Ohne Kinder"
+      : (feld === "kinder" && !vorher[feld]) ? `Mit ${p[feld] === 1 ? "einem Kind" : wort(p[feld])}` : `Mit ${wort(p[feld])} statt ${wort(vorher[feld])}`;
     const art = this.artWort(p, true);
     if (vorZahl !== jetztZahl) {
       const unterschied = Math.abs(jetztZahl - vorZahl);
       const richtung = jetztZahl > vorZahl ? (unterschied === 1 ? "kommt" : "kommen") : (unterschied === 1 ? "fällt" : "fallen");
-      return `Mit ${neu} statt ${alt} ${richtung} ${this.artZahl(unterschied, p)} `
+      return `${anfang} ${richtung} ${this.artZahl(unterschied, p)} `
         + `${jetztZahl > vorZahl ? "dazu" : "weg"}, jetzt sind es ${jetztZahl} statt ${vorZahl}.`;
     }
     /* Gleich viele Haeuser heisst nicht, dass nichts passiert ist.
@@ -1300,7 +1313,7 @@ const Werkzeugkasten = {
     const unterschiedProzent = Math.abs(jetztPreis - vorPreis) / vorPreis;
     if (unterschiedProzent < 0.03) return null;
     const euro = (x) => `${Math.round(x).toLocaleString("de-DE")} €`;
-    return `Mit ${neu} statt ${alt} bleibt die Auswahl bei ${jetztZahl} ${art.replace(/(Unterkünfte|Häuser)$/, "$1n")}, `
+    return `${anfang} bleibt die Auswahl bei ${jetztZahl} ${art.replace(/(Unterkünfte|Häuser)$/, "$1n")}, `
       + `aber die günstigste Reise kostet jetzt ${euro(jetztPreis)} statt ${euro(vorPreis)}.`;
   },
 
@@ -1572,7 +1585,8 @@ const Werkzeugkasten = {
         return liste.length > 1 ? `${liste.slice(0, -1).join(", ")} und ${liste[liste.length - 1]}` : liste[0];
       }
       const rest = liste.length - 3;
-      return `${liste.slice(0, 3).join(", ")} und ${rest === 1 ? "eine weitere" : `${rest} weitere`}`;
+      // Eine einzelne beim Namen nennen statt "und eine weitere" (26.12.2026)
+      return rest === 1 ? `${liste.slice(0, 3).join(", ")} und ${liste[3]}` : `${liste.slice(0, 3).join(", ")} und ${rest} weitere`;
     };
     /* Mit Gradzahlen und ehrlich, wenn die Grenze nirgends erreicht wird
        (04.12.2026, Ben: "maximal 10 Grad" im August, und der Agent sagte
@@ -3846,6 +3860,9 @@ const Werkzeugkasten = {
       if (!this.NAEHE_WORT.test(x)) return true;
       const namen = typeof this.flughaefenIm === "function" ? this.flughaefenIm(x) : [];
       if (!namen.length) return true;
+      // Der Kern hat die Frage in diesem Zug selbst beantwortet: nur die Rueckfrage dazu bleibt
+      const ng = lauf?.naheGesagt;
+      if (ng && ng.zug === lauf.zugSeit) return /\?\s*$/.test(x) && namen.every((n) => ng.namen.includes(n));
       return !!gerechnet && namen.every((n) => n === gerechnet || n === lauf?.flughafenGerechnet?.zweiter?.name);
     });
     return { text: bleiben.join(" ").trim(), gestrichen: saetze.length - bleiben.length };
@@ -3997,6 +4014,114 @@ const Werkzeugkasten = {
      Flughafen. Luftlinie reicht: es geht um die Reihenfolge. */
   FLUGHAFEN_LAGE: { "Berlin": [52.366, 13.503], "Düsseldorf": [51.289, 6.767], "Frankfurt": [50.033, 8.570], "Hamburg": [53.630, 9.988],
     "Hannover": [52.461, 9.685], "Köln": [50.866, 7.143], "München": [48.354, 11.786], "Stuttgart": [48.690, 9.222], "Zürich": [47.458, 8.548] },
+  /* Flughaefen im deutschsprachigen Raum und nahebei, die es auf Voyara
+     NICHT gibt (26.12.2026). Nur Name und Lage - den naechsten unserer
+     Flughaefen rechnet naechsterFlughafen. Fehlt einer, fragt der Kern die
+     Lage wie bisher beim Modell nach. */
+  ANDERE_FLUGHAEFEN: { "Dortmund": [51.518, 7.612], "Bremen": [53.048, 8.787], "Leipzig": [51.424, 12.236], "Dresden": [51.133, 13.767], "Nürnberg": [49.499, 11.078],
+    "Münster": [52.135, 7.685], "Osnabrück": [52.135, 7.685], "Paderborn": [51.614, 8.616], "Karlsruhe": [48.779, 8.081], "Baden-Baden": [48.779, 8.081], "Memmingen": [47.989, 10.240],
+    "Friedrichshafen": [47.671, 9.511], "Saarbrücken": [49.215, 7.110], "Weeze": [51.602, 6.142], "Hahn": [49.950, 7.264], "Kassel": [51.417, 9.385], "Erfurt": [50.980, 10.958],
+    "Rostock": [53.918, 12.278], "Lübeck": [53.805, 10.719], "Bonn": [50.735, 7.100], "Mannheim": [49.473, 8.514], "Basel": [47.590, 7.529], "Salzburg": [47.793, 13.004], "Innsbruck": [47.260, 11.344],
+    "Wien": [48.110, 16.570], "Genf": [46.238, 6.109], "Amsterdam": [52.309, 4.764], "Luxemburg": [49.627, 6.212], "Brüssel": [50.901, 4.484], "Prag": [50.101, 14.260] },
+  // Will sie nur wissen, ob es den Flughafen gibt? Das Modell nennt das oft "antwort" (Modellbank 65)
+  flughafenNurGefragt(a, text) {
+    return a.nachricht_art === "frage" || /\?[^a-zäöüß0-9]*$/i.test(String(text || "").trim()) || this.istSachfrage(String(text || ""));
+  },
+  /* "Welcher ist am naechsten von Dortmund?" bekommt eine Antwort (26.12.2026)
+     ------------------------------------------------------------------
+     Toms zweiter Lauf: Das Modell antwortete, der Kern strich die Saetze
+     (G11, Naehe sagt nur der Kern) - und sagte selbst nichts. Uebrig blieb
+     "Soll ich Duesseldorf nehmen?". Jetzt rechnet der Kern auch bei einer
+     Frage und nennt Ort, Entfernung und den zweiten. Eine Frage legt dabei
+     keinen Flughafen fest. */
+  naheFrage(kern, a, text) {
+    const t = String(text || ""), auf = kern.lauf.antwortAuf || kern.lauf.gefragtVorher;
+    if (a.flug === false || kern.lauf.profil?.flug === false || !(this.flughafenNurGefragt(a, t) || /^(und |aber |ach |äh+m? )?(was|welche\w*|wie|wo|liegt) /i.test(t.trim()))) return false;
+    if (/hotel|unterkunft|wohnung|strand|transfer|zentrum|innenstadt|altstadt/i.test(t)) return false;
+    const unsere = this.flughaefenIm(t);
+    const naechster = /n(ä|ae)chst|n(ä|ae)her|am nahesten/i.test(t), weite = /entfern|\bkm\b|kilometer|\bweit\b/i.test(t);
+    if (!naechster && !(weite && unsere.length)) return false;
+    return !!(unsere.length || /flughafen|flugh(ä|ae)fen|airport|abflug/i.test(t) || this.andererFlughafen(t) || auf === "flugAb");
+  },
+  async naheAuskunft(kern, a, text) {
+    const t = String(text || ""), lauf = kern.lauf, unsere = this.flughaefenIm(t);
+    let ort = this.andererFlughafen(t);
+    const nenntOrt = /\b(von|bei|zu|nach|an|f(ü|ue)r|aus|in)\s+(?!mir\b|uns\b|hier\b|dort\b|da\b|der\b|dem\b|den\b|euch\b|welche)([a-zäöüß-]{3,})/i.exec(t);
+    if (!ort && nenntOrt && !unsere.some((n) => this.glatt(n) === this.glatt(nenntOrt[3])) && typeof Modell !== "undefined" && Modell.nachlesen) {
+      let g = null;
+      try { g = await Promise.race([Modell.nachlesen({ thema: "ort", frage: "Von welchem Flughafen soll es losgehen?", antwort: t, davor: [], stand: "" }), new Promise((f) => setTimeout(() => f(null), 6000))]); } catch { g = null; }
+      if (g?.ort && this.naechsterFlughafen(g)) ort = { name: String(g.ort).slice(0, 40), lat: +g.lat, lon: +g.lon };
+      else ort = { name: String(g?.ort || "").slice(0, 40) || null };
+    }
+    if (!ort) ort = lauf.ortGenannt || null;
+    const nah = ort && this.naechsterFlughafen(ort);
+    delete a.wohnort; delete a.flugAb; delete a.flugAbEgal;
+    if (!ort) { 
+      // Ohne Ort: fragen, wo sie wohnt - oder offen sagen, was fehlt. Nie stumm.
+      if (!lauf.profil?.flugAb) { lauf.flugNaheOffen = true; return; }
+      lauf.naheGesagt = { zug: lauf.zugSeit, namen: [] };
+      return this.ableiten(kern, "flugAb", "Welcher Flughafen dir am nächsten liegt, kann ich sagen, sobald du mir deinen Ort nennst.");
+    }
+    if (!nah) {
+      lauf.naheGesagt = { zug: lauf.zugSeit, namen: [] };
+      return this.ableiten(kern, "flugAb", `Welcher unserer Flughäfen ${ort.name ? `${ort.name} ` : "dort "}am nächsten liegt, kann ich dir leider nicht sicher sagen.`);
+    }
+    lauf.ortGenannt = { name: ort.name, lat: ort.lat, lon: ort.lon };
+    const weitere = [...new Set([nah.zweiter?.name, ...unsere].filter((n) => n && n !== nah.name))];
+    const p = lauf.profil || {};
+    kern.notieren("naehe_beantwortet", { ort: ort.name, naechster: nah.name, km: nah.km, weitere });
+    lauf.naheGesagt = { zug: lauf.zugSeit, namen: [nah.name, ...weitere] };
+    this.ableiten(kern, "flugAb", `Von ${ort.name} aus liegt ${nah.name} am nächsten (etwa ${nah.km} km Luftlinie${weitere.map((n) => `, ${n} etwa ${this.flughafenKm(ort, n)} km`).join("")}).`
+      + (p.flug && p.flugAb === nah.name ? " Von dort suche ich auch die Flüge." : p.flug && p.flugAb && !/,/.test(p.flugAb) ? ` Eingestellt ist gerade ${p.flugAb}.` : ""));
+  },
+  flughafenKm(ort, name) {
+    const alle = this.FLUGHAFEN_LAGE, l = alle[name];
+    if (!l) return null;
+    const r = (x) => (x * Math.PI) / 180;
+    const h = Math.sin(r(l[0] - ort.lat) / 2) ** 2 + Math.cos(r(ort.lat)) * Math.cos(r(l[0])) * Math.sin(r(l[1] - ort.lon) / 2) ** 2;
+    return Math.round(2 * 6371 * Math.asin(Math.sqrt(h)));
+  },
+  andererFlughafen(text) {
+    const t = this.glatt(String(text || ""));
+    const da = Object.keys(this.ANDERE_FLUGHAEFEN).filter((n) => new RegExp(`(^|[^a-z])${this.glatt(n)}([^a-z]|$)`).test(t));
+    return da.length === 1 ? { name: da[0], lat: this.ANDERE_FLUGHAEFEN[da[0]][0], lon: this.ANDERE_FLUGHAEFEN[da[0]][1] } : null;
+  },
+  // Woran man hoert, dass jemand die Wahl abgibt oder sich nicht festlegt
+  EGAL_WORT: /egal|g(ü|ue)nstig|billig|flexib|offen|beliebig|hauptsache|wurs(ch)?t|schnuppe|gleich|(keine?n?|ohne) (ahnung|pr(ä|ae)ferenz|vorgabe|wunsch|grenze|limit)|nicht (so )?wichtig|wei(ß|ss) (ich )?(noch )?nicht|unsicher|(ü|ue)berrasch|(such|entscheid|w(ä|ae)hl|mach|nimm)\w* (du|mal|einfach)|du aus|wie du|was du|dir (ü|ue)berlassen|alles (gut|ok|m(ö|oe)glich)|beides|beide|alle\b|nichts besonderes|irgend|passt|don'?t (care|mind)|any\b|whatever/i,
+
+  /* "Egal" nur, wenn es wirklich egal ist (26.12.2026)
+     ------------------------------------------------------------------
+     Auf eine offene Frage nahm der Kern jedes "...Egal" des Modells an.
+     Nennt jemand etwas, das es hier nicht gibt ("von Dortmund", "vegan",
+     "Campingplatz"), wurde daraus still "keine Vorgabe". Steht kein Wort
+     der Wahlabgabe da, liest das Modell den Satz ein zweites Mal - nur zu
+     dieser einen Frage. Es entscheidet, nicht der Kern; ohne klare Antwort
+     bleibt alles wie bisher. Je Thema hoechstens einmal, nie eine Schleife. */
+  EGAL_FELDER: { verpflegungEgal: "verpflegung", artEgal: "art", flugAbEgal: "flugAb" },
+  egalPruefen(a, kern) {
+    const p = kern.lauf.profil || {};
+    kern.lauf.nichtEgal = null;
+    const text = String((kern.lauf.gespraech || []).filter((n) => n.role === "user").slice(-1)[0]?.content || "");
+    if (a.nachricht_art === "frage" || kern.lauf.chipFest || !text.trim() || this.inhaltsleer(text) || this.EGAL_WORT.test(text)) return null;
+    const f = Object.keys(this.EGAL_FELDER).find((x) => a[x] === true && !p[x] && (kern.lauf.antwortAuf || kern.lauf.gefragtVorher) === this.EGAL_FELDER[x]
+      && !this.ausChip(kern, x) && !kern.lauf.egalGeprueft?.[x]);
+    if (!f || (f === "flugAbEgal" && (this.andererFlughafen(text) || this.flughaefenIm(text).length)) || typeof Modell === "undefined" || !Modell.nachlesen) return null;
+    (kern.lauf.egalGeprueft ||= {})[f] = true;
+    return this.egalNachlesen(a, kern, f, text);
+  },
+  async egalNachlesen(a, kern, f, text) {
+    const frage = String((kern.lauf.gespraech || []).filter((n) => n.role === "assistant" && n.content).slice(-1)[0]?.content || "");
+    let g = null;
+    try { g = await Promise.race([Modell.nachlesen({ thema: "egal", frage, antwort: text, davor: [], stand: "" }), new Promise((r) => setTimeout(() => r(null), 6000))]); } catch { g = null; }
+    kern.notieren("egal_nachgelesen", { feld: f, ergebnis: g?.egal || null, genannt: g?.genannt || null });
+    // Vom Modell zweimal als egal gelesen: das gilt, auch ohne das Wort "egal"
+    if (g?.egal === "ja") kern.lauf.egalBestaetigt = { feld: f, zug: kern.lauf.zugSeit };
+    if (g?.egal !== "nein" || !g.genannt) return;
+    delete a[f];
+    const genannt = String(g.genannt).slice(0, 40);
+    if (f === "flugAbEgal") { if (!a.wohnort) a.wohnort = { name: genannt }; } else kern.lauf.nichtEgal = { feld: f, genannt };
+  },
+
   naechsterFlughafen(ort) {
     const lat = Number(ort?.lat), lon = Number(ort?.lon);
     if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < 35 || lat > 72 || lon < -25 || lon > 45) return null;
@@ -4977,7 +5102,9 @@ const Werkzeugkasten = {
       const imText = typeof Werkzeugkasten.zieleAusText === "function" && Werkzeugkasten.zieleAusText(String([...(kern.lauf.gespraech || [])].reverse().find((n) => n.role === "user")?.content || ""), { locker: true }).length;
       if (!gebiet && !imText) {
         const namen = (typeof ZIELE !== "undefined" ? ZIELE : []).map((z) => z.name);
-        this.grenzeSagen(kern, "ziel", `${a.ziel.charAt(0).toUpperCase() + a.ziel.slice(1)} gibt es auf Voyara leider nicht. Unterkünfte gibt es in diesen ${namen.length} Regionen: ${namen.slice(0, -1).join(", ")} und ${namen[namen.length - 1]}.`);
+        // So geschrieben wie von der Person ("Türkei", nicht "Tuerkei", 26.12.2026)
+        const wieGesagt = String((kern.lauf.gespraech || []).filter((n) => n.role === "user").slice(-1)[0]?.content || "").split(/[^\p{L}-]+/u).find((w) => this.glatt(w) === this.glatt(a.ziel)) || a.ziel;
+        this.grenzeSagen(kern, "ziel", `${wieGesagt.charAt(0).toUpperCase() + wieGesagt.slice(1)} gibt es auf Voyara leider nicht. Unterkünfte gibt es in diesen ${namen.length} Regionen: ${namen.slice(0, -1).join(", ")} und ${namen[namen.length - 1]}.`);
         kern.notieren("ziel_nicht_im_katalog", { wert: a.ziel });
         delete a.ziel;
       }
@@ -4992,7 +5119,11 @@ const Werkzeugkasten = {
         if (neu !== a.flugAb) {
           melde("flugAb", a.flugAb, neu);
           // Ein Flughafen, den es nicht gibt ("ab Bremen"): sagen statt still verwerfen (29.11.2026)
-          if (!neu) this.grenzeSagen(kern, "flugAb", `Ab ${a.flugAb} gibt es auf Voyara leider keine Flüge. Abfliegen kannst du ab ${this.ABFLUG_NAMEN.slice(0, -1).join(", ")} oder ${this.ABFLUG_NAMEN[this.ABFLUG_NAMEN.length - 1]}.`);
+          /* Seit 26.12.2026 mit Vorschlag: Antwortet sie damit auf die Frage,
+             nennt der Kern unten den naechsten unserer Flughaefen. */
+          const satzF = String((kern.lauf.gespraech || []).filter((n) => n.role === "user").slice(-1)[0]?.content || "");
+          if (!neu && !kern.lauf.profil?.flugAb && !this.flughafenNurGefragt(a, satzF)) a.wohnort = { ...(a.wohnort || {}), name: a.wohnort?.name || a.flugAb, kein: true };
+          else if (!neu) this.grenzeSagen(kern, "flugAb", `Ab ${a.flugAb} gibt es auf Voyara leider keine Flüge. Abfliegen kannst du ab ${this.ABFLUG_NAMEN.slice(0, -1).join(", ")} oder ${this.ABFLUG_NAMEN[this.ABFLUG_NAMEN.length - 1]}.`);
           if (neu) a.flugAb = neu; else delete a.flugAb;
         }
       }
@@ -5668,7 +5799,7 @@ const Werkzeugkasten = {
       return {
         stufe: 3,
         // Nur wer auf die Datumsfrage geantwortet hat, hoert "konnte ich nicht lesen" (26.11.2026)
-        satz: (lauf.frageBeantwortet === "nein" || lauf.nachrichtArt === "frage"
+        satz: (lauf.frageBeantwortet === "nein" || lauf.nachrichtArt === "frage" || (lauf.antwortAuf && lauf.antwortAuf !== "anreise")
           ? `An welchem Tag im ${monat} soll es losgehen?`
           : `Einen Tag im ${monat} konnte ich aus deiner Antwort nicht lesen. Welcher soll es sein?`),
         chips: tage.length ? [...tage.slice(0, 3), "Ich bin flexibel"] : ["Ich bin flexibel"],
@@ -5956,6 +6087,8 @@ const Werkzeugkasten = {
       Werkzeugkasten.verneinungPruefen(a, kern);
       Werkzeugkasten.korrekturPruefen(a, kern);
       Werkzeugkasten.gruppeOhneZahl(a, kern);
+      const egalOffen = Werkzeugkasten.egalPruefen(a, kern);
+      if (egalOffen) await egalOffen;   // nur warten, wenn wirklich nachgelesen wird
       Werkzeugkasten.grundlagePruefen(a, kern);
       /* Regel 1c (26.11.2026): Steht die Frage "im Januar oder im
          Dezember?" an, setzt das Modell weder Monat noch Tag. Gemessen: Auf
@@ -6549,6 +6682,17 @@ const Werkzeugkasten = {
           geaendert.push("zieleAuswahl");
           kern.notieren("ziele_ergaenzt_aus_text", { ziele: fehlt });
         }
+        /* Erst "Kreta", dann "doch lieber Teneriffa und Mallorca" (26.12.2026):
+           Das feste Ziel blieb stehen und gewann, oben und in der Suche. Nennt
+           die Nachricht die neuen Regionen, gilt sie; mit "auch"/"dazu" kommt
+           das bisherige Ziel mit in die Auswahl. */
+        if (p.zielId && a.ziel === undefined && imText.length && imText.some((id) => id !== p.zielId)) {
+          const dazu = /\b(auch|dazu|zusätzlich|ausserdem|außerdem|plus|neben)\b/i.test(letzteZA) && !/\b(lieber|statt|stattdessen|nur)\b/i.test(letzteZA);
+          p.zieleAuswahl = [...new Set([...(dazu ? [p.zielId] : []), ...imText])];
+          kern.notieren("ziel_durch_auswahl_ersetzt", { ziel: p.zielId, auswahl: p.zieleAuswahl.slice(), dazu });
+          p.zielId = null; p.zielOffen = false;
+          geaendert.push("zielId", "zieleAuswahl");
+        }
         if (p.zielId && p.zieleAuswahl.length >= 2 && p.zieleAuswahl.includes(p.zielId) && a.ziel !== undefined) {
           kern.notieren("ziel_zugunsten_auswahl", { ziel: p.zielId, auswahl: p.zieleAuswahl.slice() });
           p.zielId = null; p.zielOffen = false;
@@ -6574,7 +6718,8 @@ const Werkzeugkasten = {
       const verworfen = [];
       for (const f of ["zielOffen", "artEgal", "preisEgal", "ausstattungEgal", "bewertungEgal", "strandEgal", "verpflegungEgal"]) {
         const EGAL_THEMA = { zielOffen: ["ziel"], artEgal: ["art"], preisEgal: ["preis"], ausstattungEgal: ["ausstattung", "gewichtung"], verpflegungEgal: ["verpflegung"], bewertungEgal: ["bewertung"], strandEgal: [] };
-        if (a[f] === true && !offenGesagt && !steht(f, ...EGAL_THEMA[f]) && !Werkzeugkasten.ausChip(kern, f) && !(f === "artEgal" && Werkzeugkasten.belegGilt(kern, "artEgal", true, a.belege))) { delete a[f]; verworfen.push(f); }
+        if (kern.lauf.egalBestaetigt?.feld === f && kern.lauf.egalBestaetigt.zug === kern.lauf.zugSeit) continue;
+        if (a[f] === true && !offenGesagt && !steht(f, ...EGAL_THEMA[f]) && !Werkzeugkasten.ausChip(kern, f) && !(f === "artEgal" && (Werkzeugkasten.belegGilt(kern, "artEgal", true, a.belege) || gesagt(/(ferienwohnung|fewo|apartment|appartement|hotel)\w*.*\b(auch|ok|okay)\b|\bauch\b.*(ferienwohnung|fewo|apartment|appartement|hotel)/i, 1)))) { delete a[f]; verworfen.push(f); }
       }
       // Antworten auf die Frage "schauen oder klaeren" und "selbst oder drei"
       // zaehlen nur, wenn die letzte Nachricht so etwas sagt - auf "Hotel"
@@ -7414,6 +7559,15 @@ const Werkzeugkasten = {
          dazu. Seit es den gemeinsamen Reiter gibt, bleibt typ leer und
          beides steht nebeneinander. */
       if (a.artEgal !== undefined && !p.artGenannt) { setze("artEgal", !!a.artEgal); if (p.artEgal) delete p.typ; }
+      /* "Hotel", spaeter "Ferienwohnung ist auch ok" (26.12.2026): Das
+         Letzte gilt, bisher blieb es still bei Hotels. Nur wenn die Art
+         gefragt war oder die Nachricht sie nennt, sonst bleibt die Wahl. */
+      else if (a.artEgal === true && !a.typ && p.typ && (klarBeantwortet("art") || (kern.lauf.antwortAuf === "art" && a.frage_beantwortet === "ja")
+        || gesagt(/ferienwohnung|\bfewo|apartment|appartement|\bhotels?\b|unterkunftsart|art der unterkunft/i, 1))) {
+        delete p.typ; if (p.vonPerson) delete p.vonPerson.typ;
+        p.artEgal = true; p.artGenannt = true; geaendert.push("typ", "artEgal");
+        kern.notieren("wert_geloest", { feld: "typ", durch: "artEgal" });
+      }
       setze("zimmer", a.zimmer);
       // Geld gilt so, wie die Person es gesagt hat.
       // ------------------------------------------------------------------
@@ -7594,6 +7748,22 @@ const Werkzeugkasten = {
         }
       }
       for (const f of ["preisEgal", "bewertungEgal", "strandEgal", "verpflegungEgal", "ausstattungEgal"]) if (a[f] !== undefined) setze(f, !!a[f]);
+      /* Dieselbe Regel wie beim Preis fuer alle Themen (26.12.2026): Das
+         Letzte gilt. "Bewertung ist egal" nach "ab 4,5" liess die 4,5 stehen,
+         "Strand egal" die 500 m - oben und im Filter. Umgekehrt hebt ein
+         neuer Wert das "egal" auf. */
+      {
+        const satzE = String((kern.lauf.gespraech || []).filter((n) => n.role === "user").slice(-1)[0]?.content || "");
+        const sterne = /stern/i.test(satzE), note = !sterne || /bewert|note|rezension/i.test(satzE);
+        const PAARE = { verpflegungEgal: [["verpflegung", "verpflegung"]], strandEgal: [["maxStrand", "maxStrandMeter"]],
+          bewertungEgal: [...(note ? [["mindestbewertung", "mindestbewertung"]] : []), ...(sterne ? [["mindestSterne", "mindestSterne"], ["sterneGenau", "mindestSterne"]] : [])] };
+        for (const [f, werte] of Object.entries(PAARE)) for (const [feld, ausModell] of werte) {
+          if (a[f] === true && a[ausModell] == null && p[feld] != null) {
+            delete p[feld]; if (p.vonPerson) delete p.vonPerson[feld];
+            geaendert.push(feld); kern.notieren("wert_geloest", { feld, durch: f });
+          } else if (a[f] !== true && a[ausModell] != null && p[f]) p[f] = false;
+        }
+      }
       /* "Geld ist egal" muss die Grenze wirklich wegnehmen.
          ----------------------------------------------------------------
          Am 30.09.2026 im Testlauf: Die Person sagte "ok geld ist egal",
@@ -7845,32 +8015,46 @@ const Werkzeugkasten = {
       /* G11 (09.12.2026): Nennt das Modell einen Ort mit Lage, rechnet der
          Kern den naechsten Flughafen aus - Bens Lauf: "der naechste von
          Hoffenheim" wurde Frankfurt (87 km), Stuttgart liegt naeher (71 km). */
-      {
+      // Nur eine Frage nach dem naechsten Flughafen (26.12.2026): antworten, nichts festlegen
+      const nurNahe = Werkzeugkasten.naheFrage(kern, a, naheText);
+      if (nurNahe) await Werkzeugkasten.naheAuskunft(kern, a, naheText);
+      else {
+        const aufFlugAb = (kern.lauf.antwortAuf || kern.lauf.gefragtVorher) === "flugAb";
         /* Ort ohne Lage (09.12.2026): Der Kern fragt die Koordinaten eigens
            nach (zweite, schlichte Lesung) - nie den Flughafen. */
         /* Auch ohne wohnort vom Modell (Regelprobe 09.12.2026): "der naechste
            von Loerrach aus" - das Modell riet Stuttgart statt den Ort zu
            melden. Nennt der Satz einen Ort und keinen unserer Flughaefen,
            liest der Kern die Lage eigens nach. */
-        const ortImSatz = !a.wohnort && !Werkzeugkasten.flughaefenIm(naheText).length && kern.lauf.gefragtVorher === "flugAb"
+        const ortImSatz = !a.wohnort && !Werkzeugkasten.flughaefenIm(naheText).length && aufFlugAb
           && (/\b(wohn\w*|komm\w* aus|leb\w* in)\b/i.test(naheText) || /\bvon\s+[a-zäöüß-]{3,}\s+aus\b/i.test(naheText)
             || /n(ä|ae)chste\w* (flughafen )?(von|bei|zu|f(ü|ue)r) (?!mir\b|uns\b)[a-zäöüß]{3,}/i.test(naheText));
         if (ortImSatz) a.wohnort = { name: "" };
+        /* Ein Flughafen, den es bei uns nicht gibt (26.12.2026, Tom: "gerne von
+           Dortmund"). Das Modell trug flugAbEgal ein, der Kern nahm den
+           guenstigsten - Stuttgart, ohne Grund. Wer einen Ort nennt, dem ist
+           es nicht egal: Die Lage kommt aus der Tabelle, der naechste unserer
+           Flughaefen wird gerechnet und angesagt. */
+        const fremd = !p.flugAb && a.flug !== false && !Werkzeugkasten.flughafenNurGefragt(a, naheText) && !Werkzeugkasten.flughaefenIm(naheText).length && !Werkzeugkasten.EGAL_WORT.test(naheText)
+          && (a.flugAbEgal || a.flugAb || a.wohnort || aufFlugAb) ? Werkzeugkasten.andererFlughafen(naheText) : null;
+        if (fremd) a.wohnort = { ...fremd, kein: !/\b(wohn\w*|komm\w* aus|leb\w* in|n(ä|ae)he)\b/i.test(naheText) };
+        const kein = !!a.wohnort?.kein;
         if (a.wohnort && typeof a.wohnort === "object" && (a.wohnort.name || ortImSatz) && !Werkzeugkasten.naechsterFlughafen(a.wohnort)
           && typeof Modell !== "undefined" && Modell.nachlesen) {
           const frageDavor = String((kern.lauf.gespraech || []).filter((n) => n.role === "assistant" && n.content).slice(-1)[0]?.content || "");
           let g = null;
           try { g = await Promise.race([Modell.nachlesen({ thema: "ort", frage: frageDavor, antwort: naheText, davor: [], stand: "" }), new Promise((f) => setTimeout(() => f(null), 6000))]); } catch { g = null; }
-          if (g && Number.isFinite(+g.lat) && Number.isFinite(+g.lon)) a.wohnort = { name: a.wohnort.name || String(g.ort || "").slice(0, 40), lat: +g.lat, lon: +g.lon };
-          else if (ortImSatz && g?.ort) a.wohnort = { name: String(g.ort).slice(0, 40) };
+          if (g && Number.isFinite(+g.lat) && Number.isFinite(+g.lon)) a.wohnort = { name: a.wohnort.name || String(g.ort || "").slice(0, 40), lat: +g.lat, lon: +g.lon, kein };
+          else if (ortImSatz && g?.ort) a.wohnort = { name: String(g.ort).slice(0, 40), kein };
           kern.notieren("ort_nachgelesen", { ort: a.wohnort.name, lat: g?.lat ?? null, lon: g?.lon ?? null });
         }
         const nah = Werkzeugkasten.naechsterFlughafen(a.wohnort);
         if (nah && !Werkzeugkasten.flughaefenIm(naheText).length) {
           a.flugAb = nah.name; delete a.flugAbEgal;
+          if (a.wohnort.name) kern.lauf.ortGenannt = { name: a.wohnort.name, lat: +a.wohnort.lat, lon: +a.wohnort.lon };
           kern.lauf.flugNaheOffen = false;
           kern.notieren("flughafen_gerechnet", { ort: a.wohnort.name || null, flugAb: nah.name, km: nah.km, modell: a.flugAbModell || null });
-          kern.lauf.flughafenGerechnet = { ort: a.wohnort.name || null, name: nah.name, km: nah.km, zweiter: nah.zweiter };
+          kern.lauf.flughafenGerechnet = { ort: a.wohnort.name || null, name: nah.name, km: nah.km, zweiter: nah.zweiter, kein: kein && nah.km >= 20 };
         } else if (a.wohnort?.name && !nah && !Werkzeugkasten.flughaefenIm(naheText).length) {
           /* Lage unbekannt: kein geratener Flughafen (Ben: "Dass er falsche
              Sachen einem sagt, ist sehr schlecht"). Ein vom Modell mitgegebener
@@ -7878,6 +8062,7 @@ const Werkzeugkasten = {
           if (a.flugAb) kern.notieren("flughafen_geraten_verworfen", { ort: a.wohnort.name, flugAb: a.flugAb });
           delete a.flugAb; delete a.flugAbEgal;
           kern.lauf.flughafenUnbekannt = String(a.wohnort.name).slice(0, 40);
+          kern.lauf.flughafenKein = kein;
           kern.lauf.flugNaheOffen = false;
         }
         delete a.wohnort;
@@ -7890,7 +8075,11 @@ const Werkzeugkasten = {
           || /n(ä|ae)chste\w* (flughafen )?(von|bei|zu|f(ü|ue)r) (?!mir\b|uns\b)\w/i.test(naheText));
       }
       if (a.flugAb || a.flugAbEgal || a.flug === false) { kern.lauf.flugNaheOffen = false; kern.lauf.flugKorrektur = false; kern.lauf.flughafenUnbekannt = null; }
-      if (a.flugAbEgal) { p.flugAbEgal = true; delete a.flugAb; }
+      if (a.flugAbEgal) {
+        // "Flughafen ist doch egal" nach "ab Muenchen" (26.12.2026): der alte Flughafen gilt nicht weiter
+        if (!p.flugAbEgal && p.flugAb) { delete p.flugAb; p.flugAbAuswahl = []; if (p.vonPerson) delete p.vonPerson.flugAb; geaendert.push("flugAb"); }
+        p.flugAbEgal = true; delete a.flugAb;
+      }
       if (Array.isArray(a.flugAbAuswahl) && a.flugAbAuswahl.length && typeof Flug !== "undefined") {
         // Nur Flughaefen, die es gibt - ein Tippfehler darf die Auswahl
         // nicht auf null schrumpfen lassen
@@ -7944,7 +8133,7 @@ const Werkzeugkasten = {
           kern.notieren("flughafen_abgeleitet", { ort: ort || null, flugAb: a.flugAb });
           const g = kern.lauf.flughafenGerechnet;
           if (g && g.name === a.flugAb) {
-            Werkzeugkasten.ableiten(kern, "flugAb", `${g.ort ? `Von ${g.ort} aus ist ${g.name} der nächste unserer Flughäfen` : `${g.name} ist der nächste unserer Flughäfen`} (etwa ${g.km} km Luftlinie${g.zweiter ? `, ${g.zweiter.name} etwa ${g.zweiter.km} km` : ""}), von dort suche ich die Flüge. Wenn du lieber woanders startest, sag einfach Bescheid.`);
+            Werkzeugkasten.ableiten(kern, "flugAb", `${g.kein && g.ort ? `Ab ${g.ort} gibt es auf Voyara leider keine Flüge. Am nächsten liegt ${g.name}` : g.ort ? `Von ${g.ort} aus ist ${g.name} der nächste unserer Flughäfen` : `${g.name} ist der nächste unserer Flughäfen`} (etwa ${g.km} km Luftlinie${g.zweiter ? `, ${g.zweiter.name} etwa ${g.zweiter.km} km` : ""}), von dort suche ich die Flüge. Wenn du lieber woanders startest, sag einfach Bescheid.`);
           } else {
             Werkzeugkasten.ableiten(kern, "flugAb", `${ort ? `Von ${ort} aus ist ${a.flugAb} der nächste Flughafen` : `Der nächste Flughafen für dich ist ${a.flugAb}`}, von dort suche ich die Flüge. Wenn du lieber woanders startest, sag einfach Bescheid.`);
           }
@@ -8346,7 +8535,9 @@ const Werkzeugkasten = {
       return { ergebnis: { gemerkt: geaendert.length ? geaendert : "nichts Neues", stand: kern.standKurz(),
         ...(zweiterMonat && typeof MONATSNAMEN !== "undefined" ? { nurEinMonat: `Die Person hat zwei Monate genannt. Die Seite sucht immer nur in einem. Sag in einem Halbsatz, dass du mit ${MONATSNAMEN[p.monat - 1]} anfaengst und ${MONATSNAMEN[zweiterMonat - 1]} danach ansehen kannst - verschweige es NICHT.` } : {}),
         ...(wunschOffen ? { wunschOhneFeld: `Dafuer gibt es auf dieser Seite kein Merkmal und in den Bewertungen keinen eigenen Bereich: ${wunschOffen.join(", ")}. Sag in einem kurzen Satz offen, dass du danach nicht gezielt suchen kannst, und nenn zwei oder drei Bereiche, auf die du in den Bewertungen stattdessen achten kannst (zum Beispiel Lage, Ruhe, Service) - nicht uebergehen, nichts erfinden.` } : {}),
-        ...(frage ? { zuerst: `Die Person hat gefragt: "${frage}". Beantworte das zuerst - geht es um das Angebot der Seite (Haeuser, Regionen, Preise), ruf suchen oder regionen_zaehlen und antworte mit Zahlen; geht es um Klima oder Reisetipps, aus deinem Wissen. Dann erst das Thema.${Werkzeugkasten.frageBezug(kern.lauf)}` } : {}),
+        ...(kern.lauf.nichtEgal ? { nichtImAngebot: `Die Person hat "${kern.lauf.nichtEgal.genannt}" genannt. Das ist hier keine der Moeglichkeiten und steht NICHT im Stand. Sag das in einem kurzen Satz offen und stell dann die Frage mit den Moeglichkeiten, die es gibt.` } : {}),
+        ...(frage && kern.lauf.naheGesagt && kern.lauf.naheGesagt.zug === kern.lauf.zugSeit ? { zuerst: "Die Frage nach dem naechsten Flughafen hat der Chat gerade selbst mit Entfernung beantwortet. Nicht wiederholen und keine Entfernung nennen - nur die naechste Frage stellen." }
+          : frage ? { zuerst: `Die Person hat gefragt: "${frage}". Beantworte das zuerst - geht es um das Angebot der Seite (Haeuser, Regionen, Preise), ruf suchen oder regionen_zaehlen und antworte mit Zahlen; geht es um Klima oder Reisetipps, aus deinem Wissen. Dann erst das Thema.${Werkzeugkasten.frageBezug(kern.lauf)}` } : {}),
         ...Werkzeugkasten.fahrplanFuerModell(fp, p, kern.lauf) } };
     },
 
@@ -8505,11 +8696,15 @@ const Werkzeugkasten = {
       // entschieden wird nur, wenn die Person gar keinen genannt hat.
       if (p.flug && p.flugAbEgal && !p.flugAb && (p.flugAbAuswahl || []).length < 2) {
         const ziele = Werkzeugkasten.zielListe(p);   // gemeinsame Regionsregel (21.11.2026)
-        const w = Werkzeugkasten.guenstigsterFlughafen(ziele, p.flugAbAuswahl || null);
+        const w = Werkzeugkasten.guenstigsterFlughafen(ziele, p.flugAbAuswahl || null, p.flugKlasse);
         if (w) {
           p.flugAb = w.ab;
           p.vonPerson = p.vonPerson || {};
-          kern.lauf.flughafenGewaehlt = w;
+          /* Den Grund sagt der Kern selbst (26.12.2026, Tom: "kam nie eine
+             Begruendung, warum Stuttgart jetzt ausgewaehlt war"). Vorher
+             bekam das Modell nur den Auftrag, den Flughafen zu nennen. */
+          const klasseW = (typeof Flug !== "undefined" && Flug.KLASSEN?.[p.flugKlasse]?.label) || null;
+          Werkzeugkasten.ableiten(kern, "flugAb", `Der günstigste Flug startet in ${w.ab} (${w.preis} € pro Person und Strecke${klasseW ? ` in ${klasseW}` : ""}${w.zweiter && w.aufpreis > 0 ? `, ab ${w.zweiter} ${w.aufpreis} € mehr` : ""}), deshalb suche ich von dort. Wenn du lieber woanders startest, sag einfach Bescheid.`);
           kern.standAnzeigen();
           kern.notieren("flughafen_gewaehlt", { ab: w.ab, preis: w.preis, zweiter: w.zweiter, aufpreis: w.aufpreis });
           if (typeof Flug !== "undefined") Flug.set({ mit: true, ab: Flug.code(w.ab), klasse: p.flugKlasse || "economy" });
@@ -8547,11 +8742,6 @@ const Werkzeugkasten = {
       // Was das Modell zurueckbekommt
       const antwort = async (liste, weg, gesamt, katalog = null) => {
         const katalogZahl = katalog ? katalog.length : null;
-        const fh = kern.lauf.flughafenGewaehlt;
-        const flughafenSatz = fh
-          ? `Sag in einem Satz, dass du ab ${fh.ab} rechnest${p.flugAbAuswahl?.length ? " - von den beiden, die sie genannt hat" : ""}: ${fh.airline}, ${fh.direkt ? "direkt" : "mit einem Stopp"}, ab ${fh.preis} € pro Strecke${fh.zweiter && fh.aufpreis > 0 ? `, ab ${fh.zweiter} waeren es ${fh.aufpreis} € mehr` : ""}. Und dass sie den Flughafen aendern kann. `
-          : "";
-        if (fh) kern.lauf.flughafenGewaehlt = null;
         // Die Lage aus dem ganzen Katalog, nicht aus der Stichprobe der gelesenen Karten (06.12.2026)
         const umfang = Werkzeugkasten.umfang(katalog || liste, p);
         // Bei einer Richtung (warm, Meer) zaehlt der eingegrenzte Katalog, nicht
@@ -8680,7 +8870,7 @@ const Werkzeugkasten = {
               // sonst Bewertungen an ("Kinderclubs sind eher selten"),
               // obwohl niemand nach Kinderclubs gefragt hatte - das liest
               // sich, als haette der Agent eine eigene Meinung dazu.
-              hinweis: `${flughafenSatz}Die Lage steht schon im Chat: nicht wiederholen, keine Zahlen noch einmal, und die Zahlen auch nicht bewerten oder einordnen. ${p.zielId ? "Das Ziel steht fest - kein Satz ueber Regionen." : "Hoechstens ein Satz aus deinem Wissen zu Klima oder Charakter der Regionen."} Dann das naechste Thema.`,
+              hinweis: `Die Lage steht schon im Chat: nicht wiederholen, keine Zahlen noch einmal, und die Zahlen auch nicht bewerten oder einordnen. ${p.zielId ? "Das Ziel steht fest - kein Satz ueber Regionen." : "Hoechstens ein Satz aus deinem Wissen zu Klima oder Charakter der Regionen."} Dann das naechste Thema.`,
               ...Werkzeugkasten.fahrplanFuerModell(Werkzeugkasten.fahrplan(p, kern.lauf), p, kern.lauf) };
           }
           /* Sehr wenige oder keine Treffer: erst das klaeren (21.11.2026).
@@ -8712,7 +8902,7 @@ const Werkzeugkasten = {
             if (engFrage || preisFrage) {
               kern.notieren("engstelle_in_beratung", { treffer: liste.length, feld: preisFrage ? "preis_warnung" : (kern.lauf.letzteEngstelle?.feld || null) });
               return { ...basis, haeuser: "noch nicht - erst die Beratung",
-                hinweis: flughafenSatz + (preisFrage
+                hinweis: (preisFrage
                   ? "Sag hoechstens in einem Halbsatz, dass du den Preis notiert hast - keine Zahlen, keine Frage, kein anderes Thema. "
                     + "Was die Haeuser kosten und welche Grenze sich lohnt, sagt der Kern direkt im Anschluss."
                   : `Mit den Vorgaben bleiben ${liste.length === 0 ? "keine" : `nur ${liste.length}`} ${Werkzeugkasten.artWort(p, true)}. `
@@ -8727,11 +8917,11 @@ const Werkzeugkasten = {
           if (fp.suchbereit) { try { preisGesagt = Werkzeugkasten.preisZahlSagen(kern, p); } catch { preisGesagt = false; } }
           if (preisGesagt) {
             return { ...basis, haeuser: "noch nicht - erst die Beratung",
-              hinweis: `${flughafenSatz}Die neue Zahl steht schon im Chat (vom Kern): nicht wiederholen, keine Zahlen noch einmal. Dann das naechste Thema.`,
+              hinweis: `Die neue Zahl steht schon im Chat (vom Kern): nicht wiederholen, keine Zahlen noch einmal. Dann das naechste Thema.`,
               ...Werkzeugkasten.fahrplanFuerModell(Werkzeugkasten.fahrplan(p, kern.lauf), p, kern.lauf) };
           }
           return { ...basis, haeuser: "noch nicht - erst die Beratung",
-            hinweis: flughafenSatz + (fp.phase === "suche" || !fp.gesucht
+            hinweis: (fp.phase === "suche" || !fp.gesucht
               ? "Schildere die Lage in zwei, drei Saetzen: wie viele Haeuser, in welchen Regionen (mit Zahlen), Preisspanne pro Nacht - dein Wissen zu Klima und Art der Regionen darfst du dazunehmen. Dann das naechste Thema. Sag nichts ueber Verpflegung, Ausstattung oder Wuensche (Pool, Kinderclub, All Inclusive, Wellness), solange die Person davon nicht selbst gesprochen hat - sonst steht ein Thema im Raum, das niemand aufgemacht hat."
               : "Nenn, was sich an der Lage geaendert hat (Zahlen), dann das naechste Thema.") + (p.naechte ? "" : " Die Dauer ist noch offen; gerechnet ist eine Woche - sag das in einem Halbsatz."),
             ...Werkzeugkasten.fahrplanFuerModell(Werkzeugkasten.fahrplan(p, kern.lauf), p, kern.lauf) };
@@ -11830,6 +12020,7 @@ const Werkzeugkasten = {
         const h = typeof Flug !== "undefined" ? Flug.flughaefen().map((x) => x.name) : [];
         if (lauf?.flugKorrektur) return "Was stimmt beim Flug nicht - der Flughafen, die Klasse, oder soll es ohne Flug gehen?";
         if (lauf?.flugNaheOffen) return "Gern - wo wohnst du ungefähr? Dann nehme ich den Flughafen in deiner Nähe.";
+        if (lauf?.flughafenUnbekannt && lauf.flughafenKein && h.length) return `Ab ${lauf.flughafenUnbekannt} gibt es auf Voyara leider keine Flüge. Von welchem Flughafen möchtest du stattdessen fliegen: ${h.slice(0, -1).join(", ")} oder ${h[h.length - 1]}?`;
         if (lauf?.flughafenUnbekannt && h.length) return `Welcher unserer Flughäfen ${lauf.flughafenUnbekannt} am nächsten liegt, kann ich dir leider nicht sicher sagen. Von welchem möchtest du fliegen: ${h.slice(0, -1).join(", ")} oder ${h[h.length - 1]}?`;
         if (!h.length) return "Von welchem Flughafen soll es losgehen?";
         return `Von welchem Flughafen soll es losgehen? ${h.slice(0, -1).join(", ")} oder ${h[h.length - 1]}.`;
@@ -13254,7 +13445,7 @@ const Werkzeugkasten = {
      abgegebene Entscheidung. Bis zum 27.09.2026 sagte der Agent nur,
      dass er die guenstigste Verbindung genommen habe; woran sich das
      festmacht, blieb offen - und damit auch, ob die Person das so will. */
-  guenstigsterFlughafen(zieleIds = [], nurDiese = null) {
+  guenstigsterFlughafen(zieleIds = [], nurDiese = null, klasse = null) {
     if (typeof FLIGHTS === "undefined") return null;
     const ziele = (zieleIds || []).filter(Boolean);
     // Hat die Person zwei Flughaefen genannt, wird nur unter denen
@@ -13278,9 +13469,13 @@ const Werkzeugkasten = {
     const sortiert = Object.values(je).sort((a, b) => (a.price || Infinity) - (b.price || Infinity));
     if (!sortiert.length) return null;
     const [beste, zweiter] = sortiert;
-    return { ab: beste.from, preis: beste.price, airline: beste.airline,
+    /* In der gewaehlten Klasse (26.12.2026): Bei Business stand der
+       Economy-Unterschied da ("8 Euro mehr", es sind 14). */
+    const faktor = (typeof Flug !== "undefined" && Flug.KLASSEN?.[klasse]?.faktor) || 1;
+    const preis = (f) => Math.round(f.price * faktor);
+    return { ab: beste.from, preis: preis(beste), airline: beste.airline,
       direkt: beste.stops === 0, abflug: beste.depart || null,
-      zweiter: zweiter ? zweiter.from : null, aufpreis: zweiter ? zweiter.price - beste.price : 0 };
+      zweiter: zweiter ? zweiter.from : null, aufpreis: zweiter ? preis(zweiter) - preis(beste) : 0 };
   },
 
   // Die moeglichen Anreisetage als Text - gebraucht fuer die Frage und

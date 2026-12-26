@@ -440,8 +440,9 @@ const Werkzeuge = {
        geht weg. */
     const abwaehlen = async (selektor, soll, label) => {
       const gewollt = new Set((soll || []).map(String));
-      for (const el of [...panel.querySelectorAll(selektor)]) {
-        if (!el.checked || gewollt.has(String(el.value)) || el.value === "") continue;
+      for (const wert of [...panel.querySelectorAll(selektor)].map((x) => x.value)) {
+        const el = panel.querySelector(`${selektor}[value="${wert}"]`);   // frisch, siehe Regionen unten
+        if (!el || !el.checked || gewollt.has(String(el.value)) || el.value === "") continue;
         const name = label(el.value);
         if (await this.klickeFilterZeile(el, name)) abgewaehlt.push(name);
       }
@@ -504,7 +505,13 @@ const Werkzeuge = {
     if (wunsch.ziele !== undefined) await this.schneller(async () => {
       const soll = new Set(wunsch.ziele || []);
       const namen = [];
-      for (const el of [...panel.querySelectorAll(".js-ziel")]) {
+      /* Jede Zeile frisch holen (26.12.2026): Aendert ein Haken die
+         Preisspanne, zeichnet die Seite die Spalte neu. Die vorher
+         gesammelten Zeilen gab es dann nicht mehr, die Klicks gingen ins
+         Leere, und neben "Kreta" blieben zehn Regionen angehakt. */
+      for (const wert of [...panel.querySelectorAll(".js-ziel")].map((x) => x.value)) {
+        const el = panel.querySelector(`.js-ziel[value="${wert}"]`);
+        if (!el) continue;
         const gewollt = soll.has(el.value);
         if (el.checked === gewollt) continue;
         /* Gesperrt heisst: Die Region hat in diesem Monat keine Saison.

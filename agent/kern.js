@@ -2008,6 +2008,12 @@ const Kern = {
          sonst kam "Ziel Mallorca" neben der Auswahl Mallorca/Krabi zurueck. */
       if (f === "zielId" && ((p.zieleAuswahl || []).length || p.zielOffen)) continue;
       if (f === "zieleAuswahl" && (p.zielId || p.zielOffen)) continue;
+      // Abgelehnt ist nicht verloren: "doch ohne Mallorca" nach "Mallorca" (26.12.2026)
+      if (f === "zielId" && (p.zieleAus || []).includes(wert)) continue;
+      if (f === "zieleAuswahl" && Array.isArray(wert) && wert.every((id) => (p.zieleAus || []).includes(id))) continue;
+      /* "Essen ist egal" nach "Halbpension" ist eine Aenderung, kein Verlust
+         (26.12.2026): Sonst stand der alte Wert nach dem Zug wieder da. */
+      if (p[{ verpflegung: "verpflegungEgal", flugAb: "flugAbEgal", typ: "artEgal" }[f]]) continue;
       p[f] = wert;
       zurueck.push(f);
     }
@@ -2018,8 +2024,24 @@ const Kern = {
     }
   },
 
+  /* Was neben dem unklaren Betrag noch in der Nachricht stand (26.12.2026).
+     "Mallorca, Juni, zu zweit, max 200 Euro insgesamt": Der Kern fragte zum
+     Betrag nach, bevor das Modell las, und der Rest war verloren. Er wird
+     jetzt gemerkt und mit der Antwort zusammen gelesen - vom Modell. */
+  restMerken(t, weg) {
+    const rest = String(t).replace(weg, " ").replace(/\s*,(\s*,)+/g, ",").replace(/\s+/g, " ").replace(/^[\s,.;-]+|[\s,.;-]+$/g, "");
+    const inhalt = rest.toLowerCase().replace(/[^a-zäöüß0-9 ]/g, " ").split(/\s+/)
+      .filter((w) => (w.length > 2 || /^\d+$/.test(w)) && !/^(und|oder|aber|also|max|maximal|höchstens|bis|unter|etwa|circa|ungefähr|rund|für|fuer|die|der|das|den|ganze|ganzen|gesamte|reise|urlaub|insgesamt|gesamt|alles|alle|zusammen|budget|preis|euro|eur|pro|nacht|person|kopf|ist|sind|liegt|bei|wir|ich|uns|mir|haben|habe|hätte|wollen|will|möchte|möchten|ausgeben|zahlen|kosten|darf|soll|sollte|dürfen|nicht|mehr|als|wäre|gerne|gern|bitte|okay|jaja|nein|dann|mal|halt|grob|inklusive|inkl|mit|flug|wochen|woche|nächte|tage|leute|personen)$/.test(w));
+    this.lauf.mitgesagt = inhalt.length ? rest : null;
+    if (inhalt.length) this.notieren("rest_gemerkt", { text: rest.slice(0, 120) });
+  },
+  betragMuster(betrag) {
+    const zahl = String(betrag).replace(/\B(?=(\d{3})+(?!\d))/g, "[. ]?");
+    return new RegExp(`((max(imal)?|höchstens|bis( zu)?|unter|etwa|circa|ca|ungefähr|rund|budget)\\.?:?\\s*)*\\b${zahl}\\s*(€|euro|eur)?(\\s*(insgesamt|gesamt|pro nacht|die nacht|pro person|pro kopf|für alles|für alle|für die ganze reise))*`, "i");
+  },
+
   async eingabeInnen(text, opts = {}) {
-    const t = String(text || "").trim();
+    let t = String(text || "").trim();
     if (!t) return;
     /* Eine neue Nachricht beginnt einen neuen Zug: Ein "Kern wartet" aus
        dem letzten darf ihn nicht sofort beenden (04.10.2026 - nach einer
@@ -2092,6 +2114,12 @@ const Kern = {
     if (await this.welchesHaus(t, opts)) return;
     if (this.kommaPruefen(t, opts)) return;
     if (await this.budgetPruefen(t, opts)) return;
+    if (this.lauf.mitgesagt) {
+      if (!opts.gezeigt) { this.sagen(t, "user"); opts = { ...opts, gezeigt: true }; }   // im Chat steht nur, was sie schrieb
+      t = `${this.lauf.mitgesagt}. ${t}`;
+      this.lauf.mitgesagt = null;
+      this.notieren("rest_mitgelesen", { text: t.slice(0, 160) });
+    }
     if (await this.flugWunsch(t, opts)) return;
     await this.ankunftLesen(t, opts);
     if (await this.zimmerAntwort(t, opts)) return;
@@ -2307,6 +2335,10 @@ const Kern = {
         this.notieren("datum_widerspruch_offen", { text: String(t).slice(0, 60) });
       }
     }
+    /* Worauf diese Nachricht antwortet (26.12.2026). `gefragtVorher` wird erst
+       in zug() gesetzt - da ist `gefragt` hier unten schon geleert und der
+       Wert im echten Ablauf leer. Neue Regeln lesen deshalb dieses Feld. */
+    this.lauf.antwortAuf = this.lauf.gefragt || null;
     if (this.lauf.gefragt) {
       (this.lauf.besprochen ||= {})[this.lauf.gefragt] = true;
       this.notieren("thema_beantwortet", { thema: this.lauf.gefragt });
@@ -2772,7 +2804,8 @@ const Kern = {
                  ohne Frage aus dem ersten Text wieder davor. */
               const ohneFrage = (x) => Werkzeugkasten.saetze(x || "").filter((z) => !/\?\s*$/.test(z));
               const alt = fragen > 1 && !fremd.length ? ohneFrage(text) : [];
-              text = zweiter.text || "";
+              text = Werkzeugkasten.flughafenNaeheStreichen(zweiter.text || "", this.lauf).text;
+              zweiter.text = text;
               if (alt.length && text && !ohneFrage(text).length) {
                 text = `${alt.join(" ")} ${text}`.trim();
                 zweiter.text = text;
@@ -3830,6 +3863,9 @@ const Kern = {
                 && /^(hallo|hi|hey|moin|servus|guten (tag|morgen|abend)|grüß|gruess|schön, dass)\b/i.test(t2);
             };
             let vorspann = fpJetzt.nurKern ? "" : Werkzeugkasten.saetze(String(text || ""))
+              /* Die Auswahl zu einer gestrichenen Frage geht mit (26.12.2026):
+                 "Berlin, Duesseldorf, ... oder Zuerich." stand allein da. */
+              .filter((x, i, alle) => !(i && /\?\s*$/.test(alle[i - 1]) && /^[^:]*,[^:]*\boder\b[^,]*$/i.test(x) && !/\b(ich|du|ihr|wir|es|sie|ist|sind)\b/i.test(x)))
               .filter((x) => x.trim() && !/\?/.test(x))
               /* Ein Angebot gehoert zu seiner Frage (06.12.2026). Faellt die
                  Frage des Modells weg, weil der Kern seine eigene stellt,
@@ -6383,6 +6419,7 @@ const Kern = {
     // Doppel - und die Person bekam gar keine Antwort.
     if (this.lauf.kommaGefragt === f.satz) { this.lauf.kommaGefragt = null; return false; }
     this.lauf.kommaGefragt = f.satz;
+    this.restMerken(t, /\b\d{1,2}[,.]\d\s*(wochen?|nächten?|naechten?|tagen?|personen|leute|erwachsenen?)?/i);
     if (!opts.gezeigt) this.sagen(t, "user");
     this.gespraechPush({ role: "user", content: t });
     this.sagenUndMerken(f.satz);
@@ -6411,6 +6448,7 @@ const Kern = {
     const p = this.lauf.profil || {};
     const satz = String(t);
     const zeigenUndFragen = (frage, chips, art) => {
+      this.restMerken(t, this.betragMuster(this.lauf.preisFrage?.betrag));
       if (!opts.gezeigt) this.sagen(t, "user");
       this.gespraechPush({ role: "user", content: t });
       this.sagenUndMerken(frage);
@@ -6526,7 +6564,7 @@ const Kern = {
       let wahl = "person";
       if (!istKnopf && personen > 1) {
         const r = await this.auswahlKlaeren(t, opts, "preis_bezug", bezugOptionen(betrag, true), "person");
-        if (r?.gefragt) { this.lauf.preisFrage = { betrag, art: "bezug" }; return true; }
+        if (r?.gefragt) { this.lauf.preisFrage = { betrag, art: "bezug" }; this.restMerken(t, this.betragMuster(betrag)); return true; }
         wahl = r?.wahl || null;
       }
       if (wahl === "person") {
@@ -6569,6 +6607,8 @@ const Kern = {
 
   // Welche Regionen die Nachricht wirklich ablehnt - fuer den Kern und fuer
   // die Pruefung dessen, was das Modell als Ausschluss schickt
+  // Was hinter "Kreta ... nicht" stehen darf, damit Kreta gemeint ist
+  AUSSCHLUSS_REST: /^\s*((bitte|danke|mehr|so|sehr|gern|gerne|unbedingt|wirklich|in|frage|infrage|option|optionen|thema|interesse|interessant|lust|dabei|dazu|rein|sein|haben|sehen|mein|meins|unser|unsers|fall|ding|ziel|hin|nach|fahren|fliegen|reisen|gehen|zu|empfehlen|passend|wieder|nochmal|da|dahin|dorthin|das|die|ist|sind|wäre|kommt|wollen|will|möchte|möchten|wir|ich|aus|der|suche|liste|auswahl|und|oder|auch)\b[\s.!?]*)*[\s.!?]*$/i,
   ausschlussLesen(roh) {
     const t = this.ohneSchein(roh);
     /* Getrennt wird an Satzzeichen und an einem "und", hinter dem eine
@@ -6622,15 +6662,28 @@ const Kern = {
          gehoert zu ihr und trennt nur, wenn die Region DAHINTER steht
          ("Kreta, lieber nicht Wien"). Steht hinten keine, zaehlt das, was
          davor steht, bis zum Umkehrwort davor (24.11.2026). */
-      let von = start;
-      if (/^[\s,]*(bitte\s+|doch\s+)?$/.test(vor.slice(start)) && start > 0 && !this.regionenIm(teil.slice(m.index, bis)).length) {
+      /* Meint die Verneinung ueberhaupt die Region davor? (26.12.2026)
+         "Kreta im Juni ohne Flug", "Kreta aber nicht zu teuer", "Kreta kenne
+         ich noch nicht" galten als Absage an Kreta (19 von 51 Alltagssaetzen).
+         Rueckwaerts gilt sie nur, wenn hinter ihr nichts anderes verneint wird
+         ("Kreta bitte nicht", "Kreta kommt nicht in Frage"). Sonst zaehlt nur,
+         was dahinter steht; den Rest liest das Modell. */
+      const zurueck = /^(raus|weglassen|streich|vermeiden|ausschlie)/i.test(m[0])
+        || (Kern.AUSSCHLUSS_REST.test(nach.split(",")[0]) && !/\bnoch\s*$/i.test(vor) && !/brauch|ben(ö|oe)tig/i.test(vor.slice(start)));
+      let von = zurueck ? start : m.index;
+      if (/\bnoch\s*$/i.test(vor)) von = bis = m.index + m[0].length;   // "weiss noch nicht, ob Kreta oder Wien"
+      if (zurueck && /^[\s,]*(bitte\s+|doch\s+)?$/.test(vor.slice(start)) && start > 0 && !this.regionenIm(teil.slice(m.index, bis)).length) {
         const stamm = vor.slice(0, start).replace(new RegExp(`${this.AUSSCHLUSS_ENDE.source}[\\s,]*$`, "i"), "");
         von = 0;
         for (const treffer of stamm.matchAll(new RegExp(this.AUSSCHLUSS_ENDE.source, "gi"))) von = treffer.index + treffer[0].length;
         const k2 = stamm.replace(/[\s,]+$/, "").lastIndexOf(",");
         if (k2 + 1 > von) von = k2 + 1;
       }
-      for (const id of this.regionenIm(teil.slice(von, bis))) if (!raus.includes(id)) raus.push(id);
+      const hier = this.regionenIm(teil.slice(von, bis));
+      for (const id of hier) if (!raus.includes(id)) raus.push(id);
+      /* "ohne Flug, aber nicht nach Marrakesch" (26.12.2026): Gelesen wurde
+         nur die erste Verneinung. Meint sie keine Region, zaehlt die naechste. */
+      if (!hier.length && bis < teil.length) satzTeile.push(teil.slice(bis));
     }
     return raus;
   },
