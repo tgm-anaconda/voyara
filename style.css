@@ -365,7 +365,6 @@ img, svg { max-width: 100%; }
 .schritte-kopf:focus-visible { outline: 2px solid var(--brand-500); outline-offset: -2px; }
 .schritte-haken { display: grid; place-items: center; color: var(--brand-400, #5fc3a4); flex-shrink: 0; }
 .schritte-haken svg { width: 14px; height: 14px; }
-.schritte-dauer { color: rgba(255,255,255,.34); font-variant-numeric: tabular-nums; }
 /* Der Pfeil war ein gedrehtes Textzeichen und sah entsprechend schief
    aus (gemeldet am 18.11.2026: "der Pfeil ist komisch"). Jetzt ein
    gezeichneter Haken aus zwei Raendern - der dreht sauber und sitzt

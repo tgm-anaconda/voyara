@@ -81,8 +81,8 @@ async (page) => {
     { du: "Nein, das war's", roh: true, nurWenn: "noch etwas|weitermachen|achten", stand: { beratung: "auswahl" } },
     { du: "Alles richtig", roh: true, nurWenn: "markiere", stand: { beratung: "auswahl" } },
     { du: "Ja, such sie raus", roh: true, nurWenn: "zusammen|passt das", stand: { vorgehen: "top3" }, merke: "rundgang" },
-    { du: "Worin unterscheiden sie sich?", roh: true, stand: { beratung: "auswahl" }, werkzeuge: { haus_details: { id: "__vorlage0" } }, merke: "vergleich1" },
-    { du: "was ist der unterschied zwischen den dreien?", roh: true, stand: { nachricht_art: "frage" }, werkzeuge: { haus_details: { id: "__vorlage0" } }, merke: "vergleich2" },
+    { du: "Worin unterscheiden sie sich?", roh: true, stand: { beratung: "auswahl" }, werkzeuge: { haus_details: { id: "__vorlage0", vergleich: "unterschiede" } }, merke: "vergleich1" },
+    { du: "was ist der unterschied zwischen den dreien?", roh: true, stand: { nachricht_art: "frage" }, werkzeuge: { haus_details: { id: "__vorlage0", vergleich: "unterschiede" } }, merke: "vergleich2" },
     // Die Kasse (zweiter Teil von Bens Durchlauf)
     { du: "ok ich will das erste buchen", roh: true, freigabe: "vorbereiten", stand: {}, werkzeuge: { buchung_vorbereiten: { id: "__vorlage0", verpflegung: "halb" } }, merke: "buchen" },
     { du: "Doppelzimmer", nurWenn: "Zimmer", werkzeuge: { buchung_vorbereiten: { id: "__vorlage0", verpflegung: "halb", zimmerTyp: "Doppelzimmer" } } },

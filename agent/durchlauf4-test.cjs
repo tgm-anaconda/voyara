@@ -152,7 +152,7 @@ const letzteFrage = () => [...gesagt].reverse().find((x) => x.wer === "bot")?.s 
   pruefe("Vergleich: Spalten = Haeuser", tabelle.tabelle.kopf.length, 4);
   pruefe("Vergleich: Zeilen enthalten Gesamt, Strand, Gästenote, Essen", ["Gesamt", "Strand", "Gästenote", "Essen"].every((k) => tabelle.tabelle.zeilen.some((z) => z[0] === k)), true);
   pruefe("Vergleich: Satz nennt die Empfehlung", /Punta Granito/.test(tabelle.nachTabelle), true);
-  pruefe("Vergleich: zwingt bei 'vergleich mal alle'", (() => { KN.lauf.gespraech.push({ role: "user", content: "vergleich mal alle" }); return WK.zwang({}, KN.lauf); })(), "haeuser_vergleichen");
+  pruefe("Vergleich: zwingt bei 'vergleich mal alle'", (() => { KN.lauf.gespraech.push({ role: "user", content: "vergleich mal alle" }); KN.lauf.hausfrage = { zug: KN.lauf.zugSeit || 0, ids: [], vergleich: "tabelle", angaben: [], bewertungen: [] }; return WK.zwang({}, KN.lauf); })(), "haeuser_vergleichen");
   pruefe("Vergleich: nur einmal je Nachricht", WK.zwang({}, KN.lauf), null);
 
   /* 6. Partner nicht das teuerste, wenn es gleich gute Sets gibt */

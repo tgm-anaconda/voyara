@@ -211,6 +211,27 @@ const letzteFrage = () => [...gesagt].reverse().find((x) => x.wer === "bot")?.s 
   r = await KN.kernAbsichtBestaetigt("wir sind gegen 15 Uhr da", {}, "ankunft", "Ankunft am Haus");
   pruefe("Absicht: mit Bestaetigung handelt der Kern", r, true);
 
+  /* Der Kern antwortet nie vor dem Modell (Tom, 26.12.2026): Liest es die
+     Nachricht anders oder gar nicht, geht sie den normalen Weg. */
+  const NACHT = { profil: { erwachsene: 2, kinder: 0, monat: 5 }, gefragt: "preis" };
+  for (const [name, text, lauf, wie] of [["Kommazahl", "11,5 Nächte", { profil: { monat: 5 }, gefragt: "dauer" }, "kommaPruefen"], ["Preisangabe", "40 Euro pro Nacht", NACHT, "budgetPruefen"]]) {
+    for (const [l, soll] of [["ja", true], ["keine", false], [null, false]]) {
+      frisch(structuredClone(lauf)); lesung = l;
+      r = await KN[wie](text, {});
+      pruefe(`${name}: Modell liest ${l || "nichts"} - Kern ${soll ? "fragt" : "haelt sich heraus"}`, [!!r, lesungen > 0, !!letzteFrage()], [soll, true, soll]);
+    }
+  }
+  frisch({ ...structuredClone(NACHT), chips: ["40 Euro pro Nacht"] }); lesung = "keine";
+  r = await KN.budgetPruefen("40 Euro pro Nacht", {});
+  pruefe("Preisangabe als Knopf: der Kern handelt ohne Lesung", [!!r, lesungen], [true, 0]);
+  frisch({ profil: { erwachsene: 2, flugId: "x" }, flugWartet: "h1" }); lesung = "keine";
+  r = await KN.flugAntwort("ist da ein Koffer dabei?", {});
+  pruefe("Nach der Flugwahl: eine Frage bereitet nichts vor", [r, KN.lauf.fortsetzenMit || null, KN.lauf.flugWartet], [false, null, "h1"]);
+  // Jede Vorstufe in eingabeInnen, die selbst antwortet, muss das Modell fragen
+  const kq = require("fs").readFileSync(require("path").join(__dirname, "kern.js"), "utf8"), stueck = (n) => { const i = kq.search(new RegExp(`^  (async )?${n}\\(`, "m")); return kq.slice(i, kq.indexOf("\n  },", i)); };
+  const vor = [...stueck("eingabeInnen").matchAll(/if \([^\n]*?(?:await )?this\.([a-zA-Z]+)\(t, opts\)\) return;/g)].map((m) => m[1]);
+  pruefe("Alle Vorstufen lassen zuerst das Modell lesen", [vor.length >= 17, vor.filter((n) => !/auswahlKlaeren|kernAbsichtBestaetigt|modellSiehtEsAuch|auswahlLesen/.test(stueck(n)))], [true, []]);
+
   console.log(`\n${gut} richtig, ${schlecht} falsch`);
   process.exit(schlecht ? 1 : 0);
 })();

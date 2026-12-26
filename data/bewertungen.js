@@ -1670,7 +1670,7 @@ function bewertungsbild(item, { stichprobe = 200, wunschIds = [] } = {}) {
    nichts, steht das da - "dazu steht in den Bewertungen nichts" ist
    eine richtige Antwort und besser als eine aus der Gesamtnote
    abgeleitete. */
-function bewertungenSuchen(item, begriff, max = 120) {
+function bewertungenSuchen(item, begriff, max = 120, thema = null) {
   const wort = String(begriff || "").trim().toLowerCase();
   if (!item || wort.length < 3) return null;
 
@@ -1687,15 +1687,16 @@ function bewertungenSuchen(item, begriff, max = 120) {
      genaueste. "Klimaanlage" steht auch bei Ausstattung (mit Zimmer,
      Bett, Bad ...); gesucht werden soll aber im Thema Klimaanlage,
      sonst zaehlen Stimmen ueber das Bett mit (03.10.2026). */
-  const kandidaten = eintraege.filter(([, worte]) => worte.some((w) => {
-    const rein = String(w).replace(/\\b/g, "");
-    return rein.length >= 3 && (wort.includes(rein) || rein.includes(wort));
-  }));
-  const ausAspekt = eintraege.find(([id]) => id === wort)
-    || kandidaten.sort((x, y) => x[1].length - y[1].length)[0];
+  /* Das Thema waehlt das Modell (26.12.2026). Ohne Thema zaehlt nur das ganze
+     Wort: Als Wortteil landete "Spa" bei "Wasserspass" und "Bar" ueber
+     "erreichbar" bei der Lage. "nicht_dabei": nur woertlich suchen. */
+  const gleich = (w) => String(w).replace(/\\b/g, "").toLowerCase() === wort;
+  const ausAspekt = thema === "nicht_dabei" ? null : eintraege.find(([id]) => id === thema)
+    || eintraege.find(([id]) => id === wort || String(ASPEKT_LABELS[id] || "").toLowerCase().split(/ & |, /).includes(wort) || String(ASPEKT_LABELS[id] || "").toLowerCase() === wort)
+    || eintraege.filter(([, worte]) => worte.some(gleich)).sort((x, y) => x[1].length - y[1].length)[0];
   const muster = ausAspekt
     ? new RegExp(ausAspekt[1].join("|"), "i")
-    : new RegExp(wort.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+    : new RegExp(`(?<![a-zäöüß])${wort.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i");
   const aspektId = ausAspekt ? ausAspekt[0] : null;
   const label = aspektId ? (ASPEKT_LABELS[aspektId] || null) : null;
 

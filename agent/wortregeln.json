@@ -1,0 +1,398 @@
+{
+ "absicherung:nachlesenStarten": {
+  "muster": 1,
+  "art": "entscheidet nur, ob das Modell ein zweites Mal liest"
+ },
+ "absicherung:sperreAnwenden": {
+  "muster": 1,
+  "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
+ },
+ "fluege:bezugAufloesen": {
+  "muster": 3,
+  "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
+ },
+ "kern:abschlussKernLesen": {
+  "muster": 1,
+  "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
+ },
+ "kern:anhaltKernLesen": {
+  "muster": 7,
+  "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
+ },
+ "kern:ankunftAntwort": {
+  "muster": 1,
+  "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
+ },
+ "kern:ankunftKernLesen": {
+  "muster": 3,
+  "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
+ },
+ "kern:ansichtBleibt": {
+  "muster": 1,
+  "art": "nur ob ein Fenster offen bleibt, aendert keinen Wert"
+ },
+ "kern:argumenteLesen": {
+  "muster": 1,
+  "art": "repariert die Werkzeugform des Modells, liest keine Person"
+ },
+ "kern:ausschlussLesen": {
+  "muster": 10,
+  "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
+ },
+ "kern:auswahlKlaeren": {
+  "muster": 1,
+  "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
+ },
+ "kern:buchungAmHaus": {
+  "muster": 4,
+  "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
+ },
+ "kern:budgetAntwort": {
+  "muster": 2,
+  "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
+ },
+ "kern:budgetPruefen": {
+  "muster": 15,
+  "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
+ },
+ "kern:eingabeInnen": {
+  "muster": 13,
+  "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
+ },
+ "kern:flugAnzahlLesen": {
+  "muster": 6,
+  "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
+ },
+ "kern:flugBezugWaehlen": {
+  "muster": 2,
+  "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
+ },
+ "kern:flugFrageLesen": {
+  "muster": 1,
+  "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
+ },
+ "kern:flugHilfeGeben": {
+  "muster": 6,
+  "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
+ },
+ "kern:flugNachfrageAntwort": {
+  "muster": 3,
+  "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
+ },
+ "kern:flugWuenscheLesen": {
+  "muster": 4,
+  "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
+ },
+ "kern:flugWunsch": {
+  "muster": 12,
+  "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
+ },
+ "kern:flugtageHilfe": {
+  "muster": 1,
+  "art": "Haus kommt vom Modell; sonst genau ein genanntes Haus in Bildschirmreihenfolge"
+ },
+ "kern:haustierLesen": {
+  "muster": 5,
+  "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
+ },
+ "kern:kasseAbsicht": {
+  "muster": 13,
+  "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
+ },
+ "kern:kasseBedienen": {
+  "muster": 5,
+  "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
+ },
+ "kern:kasseZusageAntwort": {
+  "muster": 3,
+  "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
+ },
+ "kern:kommaFrage": {
+  "muster": 10,
+  "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
+ },
+ "kern:rahmenMerken": {
+  "muster": 1,
+  "art": "filtert nur den Text des Modells"
+ },
+ "kern:restMerken": {
+  "muster": 2,
+  "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
+ },
+ "kern:sagen": {
+  "muster": 4,
+  "art": "filtert nur den Text des Modells"
+ },
+ "kern:schleifenbremse": {
+  "muster": 2,
+  "art": "filtert nur den Text des Modells"
+ },
+ "kern:standFuerModell": {
+  "muster": 1,
+  "art": "filtert nur den Text des Modells"
+ },
+ "kern:stilleAuffangen": {
+  "muster": 4,
+  "art": "nur wenn keine Antwort kam: Auffangsatz oder offene Frage wiederholen"
+ },
+ "kern:themaVerfehlt": {
+  "muster": 1,
+  "art": "filtert nur den Text des Modells"
+ },
+ "kern:welchesHausKandidaten": {
+  "muster": 2,
+  "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
+ },
+ "kern:zimmerKernLesen": {
+  "muster": 1,
+  "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
+ },
+ "kern:zug": {
+  "muster": 44,
+  "art": "filtert nur den Text des Modells"
+ },
+ "politik:absicht": {
+  "muster": 48,
+  "art": "nur Drehbuch ohne Modell (politik.js), laeuft in der Studie nicht"
+ },
+ "politik:kriterienAusText": {
+  "muster": 4,
+  "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
+ },
+ "politik:uebernehmen": {
+  "muster": 1,
+  "art": "nur Drehbuch ohne Modell (politik.js), laeuft in der Studie nicht"
+ },
+ "werkzeugkasten:abschlussJa": {
+  "muster": 1,
+  "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
+ },
+ "werkzeugkasten:absprache": {
+  "muster": 2,
+  "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
+ },
+ "werkzeugkasten:anzahl": {
+  "muster": 1,
+  "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
+ },
+ "werkzeugkasten:anzahlAusText": {
+  "muster": 3,
+  "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
+ },
+ "werkzeugkasten:ausfuehren": {
+  "muster": 10,
+  "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
+ },
+ "werkzeugkasten:auswahl_vorlegen": {
+  "muster": 1,
+  "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
+ },
+ "werkzeugkasten:belegPruefen": {
+  "muster": 13,
+  "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
+ },
+ "werkzeugkasten:bestaetigungRueckfrage": {
+  "muster": 5,
+  "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
+ },
+ "werkzeugkasten:betragAusText": {
+  "muster": 7,
+  "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
+ },
+ "werkzeugkasten:buchung_vorbereiten": {
+  "muster": 2,
+  "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
+ },
+ "werkzeugkasten:datumRueckfrage": {
+  "muster": 3,
+  "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
+ },
+ "werkzeugkasten:dauer": {
+  "muster": 9,
+  "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
+ },
+ "werkzeugkasten:dauerUebersetzen": {
+  "muster": 1,
+  "art": "uebersetzt die Felder des Modells in die Form des Kerns"
+ },
+ "werkzeugkasten:egalPruefen": {
+  "muster": 1,
+  "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
+ },
+ "werkzeugkasten:eindeutigeAntwort": {
+  "muster": 4,
+  "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
+ },
+ "werkzeugkasten:fahrplan": {
+  "muster": 7,
+  "art": "Reihenfolge der Fragen; setzt keine Werte aus Woertern"
+ },
+ "werkzeugkasten:festerTag": {
+  "muster": 4,
+  "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
+ },
+ "werkzeugkasten:flug": {
+  "muster": 2,
+  "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
+ },
+ "werkzeugkasten:flugAb": {
+  "muster": 1,
+  "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
+ },
+ "werkzeugkasten:flugKlasse": {
+  "muster": 3,
+  "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
+ },
+ "werkzeugkasten:flughafenNaeheStreichen": {
+  "muster": 3,
+  "art": "filtert nur den Text des Modells"
+ },
+ "werkzeugkasten:formAngleichen": {
+  "muster": 18,
+  "art": "uebersetzt die Felder des Modells in die Form des Kerns"
+ },
+ "werkzeugkasten:fragenZaehlen": {
+  "muster": 4,
+  "art": "filtert nur den Text des Modells"
+ },
+ "werkzeugkasten:fremderOrt": {
+  "muster": 4,
+  "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
+ },
+ "werkzeugkasten:grundlagePruefen": {
+  "muster": 16,
+  "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
+ },
+ "werkzeugkasten:gruppeOhneZahl": {
+  "muster": 3,
+  "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
+ },
+ "werkzeugkasten:hausNennungen": {
+  "muster": 2,
+  "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
+ },
+ "werkzeugkasten:hausWiderspruch": {
+  "muster": 1,
+  "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
+ },
+ "werkzeugkasten:inhaltsleer": {
+  "muster": 3,
+  "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
+ },
+ "werkzeugkasten:istSachfrage": {
+  "muster": 2,
+  "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
+ },
+ "werkzeugkasten:kinderAlter": {
+  "muster": 4,
+  "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
+ },
+ "werkzeugkasten:knopfzeileEntfernen": {
+  "muster": 5,
+  "art": "filtert nur den Text des Modells"
+ },
+ "werkzeugkasten:korrekturPruefen": {
+  "muster": 4,
+  "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
+ },
+ "werkzeugkasten:nachrichtPruefen": {
+  "muster": 8,
+  "art": "filtert nur den Text des Modells"
+ },
+ "werkzeugkasten:netzPruefen": {
+  "muster": 3,
+  "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
+ },
+ "werkzeugkasten:preis": {
+  "muster": 2,
+  "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
+ },
+ "werkzeugkasten:reinerWert": {
+  "muster": 2,
+  "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
+ },
+ "werkzeugkasten:reisedaten_aendern": {
+  "muster": 1,
+  "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
+ },
+ "werkzeugkasten:reisende": {
+  "muster": 8,
+  "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
+ },
+ "werkzeugkasten:reisendeSchonGesagt": {
+  "muster": 1,
+  "art": "filtert nur den Text des Modells"
+ },
+ "werkzeugkasten:relativeAngabe": {
+  "muster": 6,
+  "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
+ },
+ "werkzeugkasten:saetze": {
+  "muster": 4,
+  "art": "filtert nur den Text des Modells"
+ },
+ "werkzeugkasten:stand_merken": {
+  "muster": 73,
+  "art": "Abgleich der Modellwerte; reine Antworten und Rueckfragen, wenn das Modell ein Feld auslaesst (Ziel, Flug, Art, Naechte, Grad)"
+ },
+ "werkzeugkasten:suchen": {
+  "muster": 1,
+  "art": "vergleicht interne Wunschlisten, liest keine Person"
+ },
+ "werkzeugkasten:tagAusText": {
+  "muster": 8,
+  "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
+ },
+ "werkzeugkasten:themenIm": {
+  "muster": 1,
+  "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
+ },
+ "werkzeugkasten:urteilStreichen": {
+  "muster": 2,
+  "art": "filtert nur den Text des Modells"
+ },
+ "werkzeugkasten:verneinungPruefen": {
+  "muster": 2,
+  "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
+ },
+ "werkzeugkasten:verpflegung": {
+  "muster": 3,
+  "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
+ },
+ "werkzeugkasten:wortVerneint": {
+  "muster": 3,
+  "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
+ },
+ "werkzeugkasten:zeit": {
+  "muster": 1,
+  "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
+ },
+ "werkzeugkasten:zielDazunehmen": {
+  "muster": 1,
+  "art": "Modellfeld ziele_ersetzen entscheidet; Wort nur, wenn es fehlt"
+ },
+ "werkzeugkasten:zielLoesen": {
+  "muster": 5,
+  "art": "nur wenn das Modell es meldet UND das Wort dazu im Satz steht"
+ },
+ "werkzeugkasten:zieleAusText": {
+  "muster": 2,
+  "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
+ },
+ "werkzeugkasten:zitatKurz": {
+  "muster": 1,
+  "art": "filtert nur den Text des Modells"
+ },
+ "werkzeugkasten:zusageLesen": {
+  "muster": 3,
+  "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
+ },
+ "werkzeugkasten:zusageTeil": {
+  "muster": 9,
+  "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
+ },
+ "werkzeugkasten:zwang": {
+  "muster": 5,
+  "art": "Fahrplan nach den Feldern des Modells; Woerter nur fuer FAQ-Themen und Naehe, dort liest das Modell zweimal"
+ }
+}

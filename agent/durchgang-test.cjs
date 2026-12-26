@@ -2728,8 +2728,10 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     pruefe("Haengender Modellaufruf: Nachzuegler nach hoechstens 5 s", m && +m[1] <= 5000 && /mitNachzuegler\(koerper, VORUEBERGEHEND\)/.test(api) ? "ja" : "nein", "ja");
     pruefe("Nach einer Zeitueberschreitung sofort neu", /e\.status === 504 \? 0/.test(api) ? "ja" : "nein", "ja");
     const kq3 = fs.readFileSync(alt && fs.existsSync(quelle + "kern.js") ? quelle + "kern.js" : B + "agent/kern.js", "utf8");
-    pruefe("Zugdauer ueberlebt den Seitenwechsel", /if \(this\.lauf\.zugSeit == null\) this\.lauf\.zugSeit = Date\.now\(\);/.test(kq3)
+    pruefe("Zugdauer ueberlebt den Seitenwechsel", /if \(this\.lauf\.zugSeit == null\) (\{ )?this\.lauf\.zugSeit = Date\.now\(\);/.test(kq3)
       && /if \(!this\.lauf\.ausstehend\) this\.lauf\.zugSeit = null;/.test(kq3) ? "ja" : "nein", "ja");
+    pruefe("Schleifengrenze gilt ueber Seitenwechsel hinweg", /zaehlung = this\.lauf\.zugAufrufe \|\|=/.test(kq3) && /zaehlung\.n >= this\.MAX_ZUEGE_GESAMT/.test(kq3)
+      && /this\.lauf\.zugSeit = Date\.now\(\); this\.lauf\.zugAufrufe = null;/.test(kq3) ? "ja" : "nein", "ja");
     const cq2 = fs.readFileSync(alt && fs.existsSync(quelle + "components.js") ? quelle + "components.js" : B + "components.js", "utf8");
     pruefe("Arbeitsuhr zaehlt ab Beginn des Zugs", /this\._arbeitSeit = \(typeof Kern !== "undefined" && Kern\.lauf\?\.zugSeit\) \|\| Date\.now\(\)/.test(cq2) ? "ja" : "nein", "ja");
   }
@@ -3066,7 +3068,7 @@ const liesReisende = async (text, felder, urteil = "ja") => {
         kasseAendern: async (a) => { klicks.push(a); if (klicktGreift && a.zahlung) stand.zahlung = a.zahlung;
           return { daten: { nachher: { ...stand } } }; },
         kasseAnsehen: async () => ({}) };
-      ctx.AgentPanel = { arbeitetAn() {}, setSuggestions() {} };
+      ctx.AgentPanel = { arbeitetAn() {}, setSuggestions() {}, status() {} };
       const k = Object.create(KN);
       k.lauf = { profil: {}, protokoll: [], gespraech: [], verlauf: [] };
       const gesagt = [];
@@ -4117,21 +4119,24 @@ const liesReisende = async (text, felder, urteil = "ja") => {
   }
   // 3. Preisbezug: ein Knopf des Kerns fragt nicht noch einmal
   if (KN && KN.budgetPruefen) {
-    const frage = (text, extra = {}) => {
+    const frage = async (text, extra = {}) => {
       KN.lauf = { profil: { erwachsene: 3, kinder: 0, monat: 3 }, gefragt: "preis", ...extra };
       let gefragt = false;
       const alt = { sagen: KN.sagen, gp: KN.gespraechPush, sm: KN.sagenUndMerken, n: KN.notieren, s: KN.sichern };
       KN.sagen = () => {}; KN.gespraechPush = () => {}; KN.sagenUndMerken = () => { gefragt = true; }; KN.notieren = () => {}; KN.sichern = () => {};
       const AP = vm.runInContext("typeof AgentPanel !== 'undefined' ? AgentPanel : null", ctx);
       const altAP = AP?.setSuggestions; if (AP) AP.setSuggestions = () => {};
-      try { KN.budgetPruefen(text, { gezeigt: true }); } catch { /* nur ob gefragt */ }
+      // 26.12.2026: der Kern fragt erst, wenn das Modell die Preisangabe auch so liest (auswahl-test); hier liest es sie so
+      const altM = KN.kernAbsichtBestaetigt; KN.kernAbsichtBestaetigt = async () => true;
+      try { await KN.budgetPruefen(text, { gezeigt: true }); } catch { /* nur ob gefragt */ }
+      KN.kernAbsichtBestaetigt = altM;
       if (AP) AP.setSuggestions = altAP;
       Object.assign(KN, { sagen: alt.sagen, gespraechPush: alt.gp, sagenUndMerken: alt.sm, notieren: alt.n, sichern: alt.s });
       return gefragt;
     };
-    pruefe("Preisbezug: '40 euro' bei 3 Personen fragt nach dem Bezug", frage("40 euro pro nacht"), true);
-    pruefe("Preisbezug: Knopf 'Bis 270 €' des Kerns fragt nicht", frage("Bis 270 €", { chipWirkung: { "Bis 270 €": { maxPreis: 270 } } }), false);
-    pruefe("Preisbezug: einmal 'fuer alle' geklaert, gilt weiter", frage("300 euro pro nacht", { preisBezug: "alle" }), false);
+    pruefe("Preisbezug: '40 euro' bei 3 Personen fragt nach dem Bezug", await frage("40 euro pro nacht"), true);
+    pruefe("Preisbezug: Knopf 'Bis 270 €' des Kerns fragt nicht", await frage("Bis 270 €", { chipWirkung: { "Bis 270 €": { maxPreis: 270 } } }), false);
+    pruefe("Preisbezug: einmal 'fuer alle' geklaert, gilt weiter", await frage("300 euro pro nacht", { preisBezug: "alle" }), false);
   }
   // 20.12.2026: Laedt die naechste Seite langsam, erreicht die alte noch
   // zugBeenden. Die Schrittliste darf dann nicht halb abgelegt werden -

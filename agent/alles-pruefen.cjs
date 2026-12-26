@@ -20,6 +20,10 @@ const SUITEN = [
   ["Muster", "muster-test.cjs", (r) => r.code === 0, /^\d+\/\d+/m],
   ["Luecken", "luecken-test.cjs", (r) => voll(r.aus, /^(\d+)\/(\d+)/gm), /^\d+\/\d+/m],
   ["Satzbank", "satzbank-test.cjs", (r) => /GESAMT\s+96\s+\d+\s+96\s+\+0\s+96\s+9\/9/.test(r.aus) && /16\/16/.test(r.aus), /GESAMT.*/],
+  ["Fehler aus echten Laeufen", "echtfehler-test.cjs", (r) => r.code === 0, /\d+\/\d+ Saetze.*/],
+  ["Wortlaut Live-Anzeige und Bericht", "berichtstexte-test.cjs", (r) => r.code === 0, /\d+ richtig.*/],
+  ["Welches Haus, welches Thema", "hausfrage-test.cjs", (r) => r.code === 0, /\d+ richtig.*/],
+  ["Wortregeln des Kerns", "wortregel-test.cjs", (r) => r.code === 0, /\d+ Stellen.*/],
   ["Klickpaket, jede Spalte", "klick-test.cjs", (r) => r.code === 0, /\d+ richtig.*/],
   ...["durchgang", "anzeige", "liste", "befunde", "katalog", "regionsfilter", "tracking", "zweimalzwei", "auswahlregel", "regeln", "leser", "ablehnung", "leser-stress", "fehler", "grenzen", "waechter", "ben0612", "auswahl", "durchlauf4", "durchlauf5", "durchlauf6", "regelprobe", "dauer", "messung"].map((n) => [n, `${n}-test.cjs`, (r) => { const z = zahl(/(\d+) richtig, (\d+) falsch/)(r.aus) || (/(\d+) richtig/.test(r.aus) ? [1, 0] : null); return !!z && z[1] === 0; }, /\d+ richtig.*/]),
 ];

@@ -1368,11 +1368,10 @@ const AgentPanel = {
     kopf.setAttribute("aria-expanded", "false");
     const dauer = eintrag.dauerMs ? Math.round(eintrag.dauerMs / 1000) : 0;
     const dauerText = !dauer ? ""
-      : dauer < 60 ? `${dauer} Sekunden`
+      : dauer < 60 ? `${dauer} ${dauer === 1 ? "Sekunde" : "Sekunden"}`
         : `${Math.floor(dauer / 60)}:${String(dauer % 60).padStart(2, "0")} Minuten`;
     kopf.innerHTML = `<span class="schritte-haken" aria-hidden="true">${typeof ICONS !== "undefined" && ICONS.check ? ICONS.check : "✓"}</span>`
-      + `<span class="schritte-titel">${zeilen.length} ${zeilen.length === 1 ? "Schritt" : "Schritte"} gearbeitet</span>`
-      + (dauerText ? `<span class="schritte-dauer">${dauerText}</span>` : "")
+      + `<span class="schritte-titel">Arbeitsschritte nachlesen: ${zeilen.length} ${zeilen.length === 1 ? "Schritt" : "Schritte"}${dauerText ? ` in ${dauerText}` : ""}</span>`
       + `<span class="schritte-pfeil" aria-hidden="true"></span>`;
 
     const liste = document.createElement("ol");

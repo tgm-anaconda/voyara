@@ -9,7 +9,7 @@ async (page) => {
   const Q = "adults=3&children=1&ages=17&rooms=1&from=2027-03-29&to=2027-04-16&nights=18";
   const LISTE = "results.html?type=hotel&q=Mallorca&flight=0&" + Q, KASSE = "checkout.html?id=h12&board=4&room=0&" + Q;
   const stand = (o) => ({ nachricht_art: "frage", frage_beantwortet: "nein", ...o });
-  const DET = { werkzeuge: { haus_details: { id: "h19" } } };
+  const DET = { werkzeuge: { haus_details: { id: "h19", vergleich: "unterschiede" } } };
   const FUELLEN = `rName0.value = "Alex Test"; rName0.dispatchEvent(new Event("input", { bubbles: true })); gMail.value = "a@b.de"; gMail.dispatchEvent(new Event("input", { bubbles: true }));`;
   const CHIP = { tu: `[...document.querySelectorAll("#agentSuggestions .chip")][0]?.click()`, warte: true };
   const FLUG = `JSON.stringify({ ...Flug.get(), feld: { mit: !!document.getElementById("cFlugMit")?.checked, ab: document.getElementById("cFlugAb")?.value || null } })`;

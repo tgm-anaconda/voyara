@@ -27,12 +27,12 @@ const WURZEL = path.resolve(__dirname, "..");
 fs.mkdirSync(AUS, { recursive: true });
 for (const f of fs.readdirSync(AUS)) if (/\.(json|txt)$/.test(f)) fs.rmSync(path.join(AUS, f));
 
-const LAEUFE = ["kasse", "flug", "protokoll", "seitenauswahl", "spaet", "altfehler", "sammel", "reihenfolge"];
+const LAEUFE = ["kasse", "flug", "protokoll", "seitenauswahl", "spaet", "altfehler", "sammel", "reihenfolge", "haus"];
 const ARME = ["schublade", "fenster"];
 
 /* Wie viele Szenen hat ein Lauf? Gezaehlt am 13.12.2026 (Feld gesamt der Ergebnisse). Waechst ein Lauf,
    faengt ein zusaetzliches letztes Stueck den Rest auf (ein leeres Stueck meldet 0/0 und zaehlt als gruen). */
-const SZENEN_ZAHL = { kasse: 31, flug: 12, protokoll: 6, seitenauswahl: 6, spaet: 18, altfehler: 29, sammel: 25, reihenfolge: 48 };
+const SZENEN_ZAHL = { kasse: 31, flug: 12, protokoll: 6, seitenauswahl: 6, spaet: 18, altfehler: 29, sammel: 25, reihenfolge: 48, haus: 24 };
 const szenenZahl = (n) => (SZENEN_ZAHL[n] || 1) + 1;
 
 const auftraege = [];
@@ -81,6 +81,10 @@ const bewerten = (a, text) => {
   const ok = d.gut === d.gesamt && !g.length;   // 0/0 = leeres Reststueck
   return { ok, info: `${d.gut}/${d.gesamt}${g.length ? " GRUNDSATZ " + g.join(" | ").slice(0, 300) : ""}${(d.schlecht || []).map((x) => " " + x.n + ": " + String((x.verstoss || []).join(" / ")).slice(0, 400)).join(";")}${lang.length ? " | lang: " + lang.join(", ") : ""}` };
 };
+
+// Nur bestimmte Teile, z. B. --teile "^(kasse|kombi)" (26.12.2026)
+const TEILE = arg("--teile", "");
+if (TEILE) auftraege.splice(0, auftraege.length, ...auftraege.filter((a) => new RegExp(TEILE).test(a.name)));
 
 const start = Date.now();
 let naechster = 0, laufend = 0, rot = 0;

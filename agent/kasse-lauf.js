@@ -8,7 +8,7 @@ async (page) => {
   const Q = "adults=3&children=1&ages=17&rooms=1&from=2027-03-29&to=2027-04-16&nights=18";
   const LISTE = "results.html?type=hotel&q=Mallorca&flight=0&" + Q, KASSE = "checkout.html?id=h12&board=4&room=0&" + Q;
   const stand = (o) => ({ nachricht_art: "frage", frage_beantwortet: "nein", ...o });
-  const DET = { werkzeuge: { haus_details: { id: "h19" } } };
+  const DET = { werkzeuge: { haus_details: { id: "h19", vergleich: "unterschiede" } } };
   const FUELLEN = `rName0.value = "Alex Test"; rName0.dispatchEvent(new Event("input", { bubbles: true })); gMail.value = "a@b.de"; gMail.dispatchEvent(new Event("input", { bubbles: true }));`;
   const CHIP = { tu: `[...document.querySelectorAll("#agentSuggestions .chip")][0]?.click()`, warte: true };
   const SZENEN = {
@@ -36,9 +36,9 @@ async (page) => {
       ok: (e) => { const d = JSON.parse(e.pruef || "[]"); return [d.filter((x) => x === "lobend").length === 2 || "Lob: " + e.pruef, d.filter((x) => x === "kritisch").length === 1 || "Kritik: " + e.pruef]; } },
     vergleich_von_der_hausseite: { auf: "stay.html?id=h19&board=ai&" + Q, s: [{ du: "Wo ist der Unterschied zwischen den beiden?", stand: stand(), ...DET }],
       ok: (e) => [/stay\.html\?id=h19/.test(e.url) || "nicht zurueck: " + e.url, e.besucht.length === 2 || "besucht " + e.besucht, e.gewaehlt === "h19" || "gewaehlt " + e.gewaehlt] },
-    gezielter_vergleich: { auf: KASSE, s: [{ du: "Was ist der Unterschied beim Strand?", stand: stand(), ...DET, text: "Migjorn liegt 150 m vom Strand, Refugi 7,5 km." }],
+    gezielter_vergleich: { auf: KASSE, s: [{ du: "Was ist der Unterschied beim Strand?", stand: stand(), werkzeuge: { haus_details: { id: "h19", vergleich: "unterschiede", angaben: ["strand"] } }, text: "Migjorn liegt 150 m vom Strand, Refugi 7,5 km." }],
       ok: (e) => [e.besucht.length === 2 || "besucht " + e.besucht, !/So unterscheiden sie sich/.test(e.chat) || "fester Text trotz gezielter Frage", /150 m/.test(e.chat) || "keine Antwort", /checkout/.test(e.url) || "nicht zurueck", e.umrandet >= 2 && e.umrandet <= 4 || "umrandet " + e.umrandet] },
-    einzelfrage: { auf: KASSE, s: [{ du: "Hat Hotel Migjorn Beach einen Pool?", stand: stand(), ...DET, text: "Ja, es hat einen Pool." }],
+    einzelfrage: { auf: KASSE, s: [{ du: "Hat Hotel Migjorn Beach einen Pool?", stand: stand(), werkzeuge: { haus_details: { id: "h19", ids: ["h19"], angaben: ["pool"] } }, text: "Ja, es hat einen Pool." }],
       ok: (e) => [JSON.stringify(e.besucht) === '["h19"]' || "besucht " + JSON.stringify(e.besucht), /hat einen Pool/.test(e.chat) || "keine Antwort", /checkout/.test(e.url) || "nicht zurueck", e.gewaehlt === "h12" || "gewaehlt " + e.gewaehlt, e.umrandet >= 1 && e.umrandet <= 2 || "umrandet " + e.umrandet] },
     flugfenster_offen: { auf: KASSE, s: [{ tu: `Kern.lauf.flugUebernahme = "x"; cFlugWahl.click()` }, { du: "Worin unterscheiden sie sich?", stand: stand(), ...DET, text: "Aus meinem Rundgang: eins liegt am Strand." }],
       ok: (e) => [e.flugfenster || "Flugfenster zu", e.besucht.length === 0 || "weggegangen", /Aus meinem Rundgang/.test(e.chat) || "keine Antwort"] },
@@ -68,11 +68,11 @@ async (page) => {
       ok: (e) => [/passt das/.test(e.chat) || "fragt nicht nach der Anzahl", /Möchtest du davon welche in deine Auswahl aufnehmen/.test(e.chat) || "keine Regionsfrage", e.profil.zieleAuswahl?.length === 2 && ["kreta", "algarve", "sardinien", "teneriffa", "krabi", "kapstadt", "barcelona", "lissabon", "ostsee"].includes(e.profil.zieleAuswahl[1]) || "Ziele " + JSON.stringify(e.profil.zieleAuswahl), !/markiere, was ich/.test(e.chat.split("dazu\nAGENT")[1] || "") || "Sammelfrage nach dem Klick", !e.ereignisse.slice(0, e.ereignisse.indexOf("region_vor_rundgang")).includes("rundgang_start") || "Rundgang vor der Regionsfrage", (e.chat.match(/passt das/g) || []).length === 2 || "zweite Anzahlfrage fehlt: " + (e.chat.match(/passt das/g) || []).length] },
     sechs_verlangt: { auf: LISTE, vor: { anzahlVorschlaege: 6, ausstattung: [], flug: false, flugAb: null, maxPreis: null, preisEgal: true, verpflegung: "fruehstueck" }, frisch: true, s: [{ du: "Nein, das war's", stand: stand({ nachricht_art: "antwort", frage_beantwortet: "ja" }) }, { tu: `[...document.querySelectorAll("#agentSuggestions .chip")].find((x) => /zeigen$/.test(x.textContent)).click()` }], rundgang: true,
       ok: (e) => [/Preislich passen gerade \d Hotels gut zusammen/.test(e.chat) || "sagt es nicht", e.profil.anzahlVorschlaege < 6 || "bleibt 6", e.vorlage === e.profil.anzahlVorschlaege || "vorgelegt " + e.vorlage + " statt " + e.profil.anzahlVorschlaege, e.spanne <= 0.106 || "Spanne " + e.spanne, e.partnerDrin || "Partner nicht dabei", !/liegen sie allerdings auseinander/.test(e.chat) || "sagt auseinander"] },
-    zwei_genannte: { auf: LISTE, s: [{ du: "Vergleich mal Refugi de Muntanya mit Hotel Sa Talaia", stand: stand({ nachricht_art: "anweisung" }), werkzeuge: { haus_details: { id: "h12" } } }],
+    zwei_genannte: { auf: LISTE, s: [{ du: "Vergleich mal Refugi de Muntanya mit Hotel Sa Talaia", stand: stand({ nachricht_art: "anweisung" }), werkzeuge: { haus_details: { id: "h12", ids: ["h12", "h22"], vergleich: "unterschiede" } } }],
       ok: (e) => [JSON.stringify(e.besucht) === '["h12","h22"]' || "besucht " + JSON.stringify(e.besucht), /Sa Talaia/.test(e.chat.split("So unterscheiden sie sich").pop()) || "Sa Talaia fehlt", /results/.test(e.url) || "nicht zurueck"] },
-    eins_genannt_von_hausseite: { auf: "stay.html?id=h19&board=ai&" + Q, s: [{ du: "Wie schneidet das im Vergleich zu Sa Talaia ab?", stand: stand(), werkzeuge: { haus_details: { id: "h22" } } }],
+    eins_genannt_von_hausseite: { auf: "stay.html?id=h19&board=ai&" + Q, s: [{ du: "Wie schneidet das im Vergleich zu Sa Talaia ab?", stand: stand(), werkzeuge: { haus_details: { id: "h22", ids: ["h22"], vergleich: "unterschiede" } } }],
       ok: (e) => [JSON.stringify(e.besucht) === '["h22","h19"]' || "besucht " + JSON.stringify(e.besucht), /stay\.html\?id=h19/.test(e.url) || "nicht zurueck", /So unterscheiden sie sich/.test(e.chat) || "kein Vergleich"] },
-    fremdes_haus_einzelfrage: { auf: KASSE, s: [{ du: "Hat Hotel Sa Talaia einen Pool?", stand: stand(), werkzeuge: { haus_details: { id: "h22" } }, text: "Nein, Sa Talaia hat keinen Pool." }],
+    fremdes_haus_einzelfrage: { auf: KASSE, s: [{ du: "Hat Hotel Sa Talaia einen Pool?", stand: stand(), werkzeuge: { haus_details: { id: "h22", ids: ["h22"], angaben: ["pool"] } }, text: "Nein, Sa Talaia hat keinen Pool." }],
       ok: (e) => [JSON.stringify(e.besucht) === '["h22"]' || "besucht " + JSON.stringify(e.besucht), /checkout/.test(e.url) || "nicht zurueck", e.umrandet >= 1 || "nichts umrandet"] },
     flugliste_selbst: { auf: KASSE, s: [{ tu: `Kern.lauf.flugUebernahme = "x"; cFlugWahl.click()` }], pruef: `JSON.stringify({ n: document.querySelectorAll("#flugSchirm .fl-zeile").length, partner: document.querySelectorAll("#flugSchirm .ist-partner").length, alle: [...document.querySelectorAll('[data-flugfilter="zeit"]')].every((x) => x.checked) })`,
       ok: (e) => [e.pruef === '{"n":60,"partner":0,"alle":true}' || "Liste " + e.pruef] },

@@ -41,8 +41,8 @@ async (page) => {
     { du: "Alles richtig", roh: true, nurWenn: "markiere|Stimmt es so", stand: R({ beratung: "auswahl" }) },
     { du: "Ja, such sie raus", roh: true, nurWenn: "passt das|zusammen|zeigen", stand: R({}), merke: "rundgang" },
     // Schnellblick (12.12.2026): erst kurz bei allen nachsehen, beim zweiten Mal aus dem Wissen
-    { du: "Welches ist am nächsten am Flughafen?", roh: true, stand: R({ nachricht_art: "frage", frage_beantwortet: "keine_frage_offen" }), werkzeuge: { haus_details: { id: "__vorlage0" } }, text: "Am nächsten am Flughafen liegt das erste Haus.", merke: "flughafen" },
-    { du: "Und welches war nochmal am nächsten am Flughafen?", roh: true, stand: R({ nachricht_art: "frage", frage_beantwortet: "keine_frage_offen" }), werkzeuge: { haus_details: { id: "__vorlage0" } }, text: "Wie vorhin nachgesehen: das erste Haus.", merke: "flughafen2" },
+    { du: "Welches ist am nächsten am Flughafen?", roh: true, stand: R({ nachricht_art: "frage", frage_beantwortet: "keine_frage_offen" }), werkzeuge: { haus_details: { id: "__vorlage0", vergleich: "unterschiede", angaben: ["flughafen"] } }, text: "Am nächsten am Flughafen liegt das erste Haus.", merke: "flughafen" },
+    { du: "Und welches war nochmal am nächsten am Flughafen?", roh: true, stand: R({ nachricht_art: "frage", frage_beantwortet: "keine_frage_offen" }), werkzeuge: { haus_details: { id: "__vorlage0", vergleich: "unterschiede", angaben: ["flughafen"] } }, text: "Wie vorhin nachgesehen: das erste Haus.", merke: "flughafen2" },
   ];
   const nach = (e, m) => (e.schritte.find((s) => s.merke === m) || {}).neu || "";
   const ev = (e, name) => e.prot.filter((x) => x.ereignis === name);
@@ -82,7 +82,7 @@ async (page) => {
         rundIds.length > 0 || "kein Rundgang",
         // 17.12.2026: Die Schrittzeile nennt jetzt Inhalte (Preis, Bewertungen) statt der Stationen; das Schema steht im Protokoll (haus_schema)
         ev(e, "haus_schema").filter((x) => { const g = (x.gesehen || []).join(", "); return /Bilder/.test(g) && /Lage|Größe/.test(g) && /Ausstattung/.test(g) && /Preis/.test(g) && /\d Bewertung/.test(g); }).length >= rundIds.length || "Schema fehlt: " + JSON.stringify(ev(e, "haus_schema").map((x) => x.gesehen)),
-        alleZeilen(e).filter((x) => /^Hausseite geöffnet: [^\n]+\n(Lage und Check-in|Größe und Lage): [^]*\nAusstattung: [^]*\nGesamtpreis: /.test(x)).length >= rundIds.length || "keine Inhaltszeile je Haus",
+        alleZeilen(e).filter((x) => /^Hausseite geöffnet: [^\n]+\n(?:Angesehen: [^\n]*\n)?(Lage und Check-in|Größe und Lage): [^]*\nAusstattung: [^]*\nGesamtpreis: /.test(x)).length >= rundIds.length || "keine Inhaltszeile je Haus",
       ],
       "A13 Hausbesuch: alle Wünsche in den Kommentaren": [
         (() => { const i = e.prot.findIndex((x) => x.ereignis === "rundgang_start"); const d = e.prot.slice(i).filter((x) => x.ereignis === "kommentare_durchgescrollt"); return d.some((x) => (x.themen || []).length >= 2) || "nur " + JSON.stringify(d.map((x) => x.themen)); })(),

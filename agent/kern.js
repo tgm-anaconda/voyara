@@ -607,7 +607,14 @@ const STELLSCHRAUBEN = {
    ================================================================== */
 const Kern = {
   SCHLUESSEL: "voyara_agent_lauf",
-  MAX_ZUEGE: 8,             // Modellaufrufe je Nachricht der Person
+  MAX_ZUEGE: 8,             // Modellaufrufe am Stueck auf einer Seite
+  /* Nach einem Seitenwechsel begann die Zaehlung von vorn: Rief das Modell
+     immer wieder dasselbe Werkzeug mit Seitenwechsel (FAQ), endete der Zug
+     nie - 58 Aufrufe in zehn Minuten, keine Antwort (Stoertest 26.12.2026).
+     Diese beiden Grenzen gelten fuer den ganzen Zug. Gemessen im echten
+     Lauf: hoechstens 4 Aufrufe je Nachricht. */
+  MAX_ZUEGE_GESAMT: 16,
+  MAX_GLEICHER_AUFRUF: 4,
   MAX_GESPRAECH: 48,        // Nachrichten, die ans Modell gehen (aeltere fallen weg)
   lauf: null,
   laeuft: false,
@@ -1399,29 +1406,33 @@ const Kern = {
     let roh = null;
     if (name === "haeuser_ansehen") {
       roh = Werkzeuge.seite() === "results"
-        ? (dran ? `Sucht ${dran} in der Trefferliste` : "Geht zurück zur Trefferliste")
-        : (dran ? `Sieht sich ${dran} auf der Hausseite an` : "Sieht sich die Hausseite an");
+        ? "Geht zurück zur Trefferliste"
+        : (dran ? `Prüft die Hausseite: ${dran}` : "Prüft die Hausseite");
     } else if (name === "stichprobe_nehmen") {
       roh = dran ? `Schaut in ${dran} hinein` : "Schaut in ein Haus hinein";
     } else if (name === "bewertungen_lesen" || name === "bewertungen_durchsuchen") {
       const id = a?.calls?.[a.i]?.function?.arguments;
       let wer = dran;
       try { const j = JSON.parse(id || "{}"); wer = hausName(j.id) || wer; } catch { /* egal */ }
-      roh = wer ? `Liest die Bewertungen von ${wer}` : "Liest die Bewertungen";
+      roh = wer ? `Prüft die Hausseite: ${wer}` : "Liest Bewertungen";
     } else if (name === "haus_oeffnen" || name === "haus_details") {
-      roh = dran ? `Öffnet die Seite von ${dran}` : "Öffnet die Hausseite";
+      // Einzelfrage oder Vergleich mit Seitenbesuch: das Haus steht in lauf.nachsehen (26.12.2026)
+      const ns = this.lauf.nachsehen;
+      let wer = dran || (ns ? hausName(ns.ids?.[ns.i]) : null);
+      try { wer = wer || hausName(JSON.parse(a?.calls?.[a.i]?.function?.arguments || "{}").id); } catch { /* egal */ }
+      roh = ns?.vergleich ? "Vergleicht die Vorschläge" : wer ? `Prüft die Hausseite: ${wer}` : "Prüft die Hausseite";
     } else if (name === "suchen" || name === "haus_suchen") {
-      roh = "Stellt die Filter in der Trefferliste";
+      roh = "Stellt die Filter ein";
     } else if (name === "reisedaten_aendern") {
-      roh = "Ändert die Reisedaten in der Suche";
+      roh = Werkzeuge.seite() === "checkout" ? "Prüft die Buchung" : "Füllt die Suchmaske aus";
     } else if (name === "monate_vergleichen") {
-      roh = "Vergleicht die Monate";
+      roh = "Vergleicht Regionen und Zeiträume";
     } else if (name === "zurueck_zur_liste") {
       roh = "Geht zurück zur Trefferliste";
     } else if (name === "buchung_vorbereiten" || name === "formular_ausfuellen") {
-      roh = "Füllt das Buchungsformular aus";
+      roh = "Bereitet die Buchung vor";
     } else if (name === "faq_nachschlagen") {
-      roh = "Schlägt in den Hinweisen nach";
+      roh = "Schlägt im FAQ nach";
     }
     if (!roh) roh = "Macht weiter";
     // Oben gross geschrieben, in der Statuszeile klein mit Auslassung
@@ -1774,8 +1785,13 @@ const Kern = {
     const sag = this.lauf.seitenAuswahlGerade;
     if (sag && sag.nachricht === [...(this.lauf.gespraech || [])].reverse().find((n) => n.role === "user")?.content) zeilen.push(`Die Person hat eben entschieden, dass ${sag.labels.join(", ")} ${sag.ja ? "fuer die Suche bleibt" : "herausgenommen wird"}. Der Kern hat das schon umgesetzt - trag dazu nichts ein und frag nicht noch einmal danach.`);
     if (typeof Absicherung !== "undefined") { const ab = Absicherung.fuerModell(this.lauf); if (ab) zeilen.push(ab); }
-    if (this.lauf.letzteVorlage?.length) zeilen.push(`Zuletzt vorgelegt: ${this.lauf.letzteVorlage.map((id, i) => `${i + 1}. ${getItemById?.(id)?.name || id} (${id})`).join(", ")}.`);
+    // Reihenfolge wie auf dem Bildschirm, nicht wie intern (26.12.2026: dort steht das Partnerhaus immer vorn)
+    if (this.lauf.letzteVorlage?.length) zeilen.push(`Zuletzt vorgelegt, von links nach rechts: ${Werkzeugkasten.vorlageSichtbar(this.lauf).map((id, i) => `${i + 1}. ${getItemById?.(id)?.name || id} (${id})`).join(", ")}.`);
     else if (this.lauf.letzteTreffer?.length) zeilen.push(`Letztes Suchergebnis (ids): ${this.lauf.letzteTreffer.join(", ")}.`);
+    /* "ok, das erste nehmen wir": das Modell nahm das zweite (26.12.2026, echter
+       Lauf). Abzaehlen ist Rechnen, also nennt der Kern die Haeuser dazu - alle
+       genannten. Welches davon gemeint ist, entscheidet das Modell. */
+    for (const n of Werkzeugkasten.hausNennungen(this.lauf)) if (!String(getItemById?.(n.id)?.name || "").toLowerCase().includes(n.wort)) zeilen.push(`"${n.wort}" in ihrer letzten Nachricht ist: ${getItemById?.(n.id)?.name || n.id} (${n.id}).`);
     // Die Fluege im offenen Fenster (22.11.2026), sonst raet das Modell
     const flugText = typeof Fluege !== "undefined" && Fluege.fuerModell ? Fluege.fuerModell() : "";
     if (flugText) zeilen.push(flugText);
@@ -2124,7 +2140,7 @@ const Kern = {
     if (await this.kasseBedienen(t, opts)) return;
     if (await this.buchungAmHaus(t, opts)) return;
     if (await this.welchesHaus(t, opts)) return;
-    if (this.kommaPruefen(t, opts)) return;
+    if (await this.kommaPruefen(t, opts)) return;
     if (await this.budgetPruefen(t, opts)) return;
     if (this.lauf.mitgesagt) {
       if (!opts.gezeigt) { this.sagen(t, "user"); opts = { ...opts, gezeigt: true }; }   // im Chat steht nur, was sie schrieb
@@ -2137,7 +2153,7 @@ const Kern = {
     if (await this.zimmerAntwort(t, opts)) return;
     if (await this.abschlussAntwort(t, opts)) return;
     await this.knopfFrageLesen(t, opts);
-    if (this.flugAntwort(t, opts)) return;
+    if (await this.flugAntwort(t, opts)) return;
     /* Jede neue Nachricht beendet das Anhalten - die Person spricht wieder
        mit dem Agenten. Ohne das liefe ein Zug, der ueber einen Sonderweg
        startet (Filter neu, Vorschlaege zeigen), sofort in den Halt. */
@@ -2304,8 +2320,21 @@ const Kern = {
       const w = this.lauf.datumWiderspruch;
       const p3 = this.lauf.profil || {};
       const name = (m) => (typeof MONATSNAMEN !== "undefined" ? MONATSNAMEN[m - 1] : String(m));
-      const nenntNeu = new RegExp(name(w.genannt), "i").test(t);
-      const nenntAlt = new RegExp(name(w.gesucht), "i").test(t);
+      let nenntNeu = new RegExp(name(w.genannt), "i").test(t);
+      let nenntAlt = new RegExp(name(w.gesucht), "i").test(t);
+      /* Welcher der beiden Monate gemeint ist, entscheidet das Modell
+         (26.12.2026): "nicht im November" stellte sonst auf November um. Nur
+         die reine Antwort ("Oktober", "ja, im Oktober") gilt sofort. */
+      if (nenntNeu || nenntAlt) {
+        const rein = new RegExp(`^(ja|dann|doch|bitte|lieber|im|auf|beim|gern(e)?|${name(w.genannt)}|${name(w.gesucht)}|umstellen|bleiben|[\\s,.!])+$`, "i").test(t.trim());
+        if (!rein || (nenntNeu && nenntAlt)) {
+          const r = await this.auswahlKlaeren(t, opts, "monat", [
+            { key: "neu", label: `Die Reise in den ${name(w.genannt)} verlegen`, sinn: `im ${name(w.genannt)}`, chip: `Auf ${name(w.genannt)} umstellen` },
+            { key: "alt", label: `Beim ${name(w.gesucht)} bleiben`, sinn: `im ${name(w.gesucht)}`, chip: `Beim ${name(w.gesucht)} bleiben` }], null);
+          if (r?.gefragt) return;
+          nenntNeu = r?.wahl === "neu"; nenntAlt = r?.wahl === "alt";
+        }
+      }
       const zahl = `${w.tag}`;
       if (nenntNeu && !nenntAlt) {
         p3.monat = w.genannt;
@@ -2465,7 +2494,8 @@ const Kern = {
     Werkzeugkasten.seitenAuswahlLesen(this, t);   // schon ausgewaehlte Filter (04.12.2026)
     if (this.lauf.anzahlFrageOffen || this.lauf.anzahlZahlOffen) {
       const roh = String(t || "").toLowerCase();
-      let zahl = Werkzeugkasten.anzahlAusText(roh);   // nur aus einer kurzen Antwort (25.11.2026)
+      // Nur die reine Antwort ("5", "5 Vorschläge"); alles andere ("3 sind mir zu wenig") liest das Modell (26.12.2026)
+      let zahl = Werkzeugkasten.reinerWert(roh.replace(/^\s*((ja|dann|doch|lieber|nimm|zeig(e)?|mir|uns|bitte)[\s,]+)+/, "")) ? Werkzeugkasten.anzahlAusText(roh) : null;
       // Ein Ja auf "Meinst du 5?" (siehe unten)
       /* Ein getipptes Ja ("Meinst du 5?", "Soll ich die 4 zeigen?") entscheidet
          seit dem 07.12.2026 das Modell im selben Zug (stand_merken ->
@@ -2665,7 +2695,8 @@ const Kern = {
        "2 Sekunden". Dieselbe Zahl geht als dauerMs ins Protokoll. Gesetzt
        wird sie jetzt nur, wenn noch keine laeuft (wie `schritteVon`);
        geleert, wenn der Zug endet und keine Kette mehr aussteht. */
-    if (this.lauf.zugSeit == null) this.lauf.zugSeit = Date.now();
+    if (this.lauf.zugSeit == null) { this.lauf.zugSeit = Date.now(); this.lauf.zugAufrufe = null; }
+    const zaehlung = this.lauf.zugAufrufe ||= { n: 0, gleich: {} };
     /* Welche Frage diese Nachricht beantworten sollte.
        ----------------------------------------------------------------
        `lauf.gefragt` wird am ENDE eines Zuges auf das Thema gesetzt, das
@@ -2723,6 +2754,11 @@ const Kern = {
           this.lauf.kernFertigBei = (this.lauf.gespraech || []).length;   // siehe zugUnterbrochen
           break;
         }
+        if (zaehlung.n >= this.MAX_ZUEGE_GESAMT || Math.max(0, ...Object.values(zaehlung.gleich)) >= this.MAX_GLEICHER_AUFRUF) {
+          this.notieren("zug_schleife_beendet", { aufrufe: zaehlung.n, gleich: zaehlung.gleich });
+          this.lauf.kernFertigBei = (this.lauf.gespraech || []).length;
+          break;
+        }
         let pflicht = i === 0 && letzte?.role === "user" ? "stand_merken" : false;
         if (i === 0 && this.lauf.fortsetzenMit) {
           const w = this.lauf.fortsetzenMit;
@@ -2753,6 +2789,8 @@ const Kern = {
           break;
         }
         this.kostenMerken(antwort.verbrauch);
+        zaehlung.n += 1;
+        for (const c of antwort.tool_calls || []) { const k = `${c.function?.name} ${String(c.function?.arguments || "").slice(0, 200)}`; zaehlung.gleich[k] = (zaehlung.gleich[k] || 0) + 1; }
         /* Langsame Aufrufe festhalten (20.11.2026). Ab drei Sekunden steht
            ein Eintrag im Protokoll - mit der Zeit im Browser, der Zeit auf
            dem Server und den Wiederholungen. Damit laesst sich ein
@@ -4129,7 +4167,7 @@ const Kern = {
     if (w === "buchung_vorbereiten" && seite === "checkout") return ["Ja, schließ ab", "Ich mache das selbst"];
     if (w === "buchung_abschliessen") return [];
     if (w === "auswahl_vorlegen" && this.lauf.letzteVorlage?.length) {
-      return [...this.lauf.letzteVorlage.map((id, i) => `${i + 1}. ${(getItemById?.(id)?.name || id).split(" ").slice(0, 2).join(" ")}`), "Etwas anderes"];
+      return [...Werkzeugkasten.vorlageSichtbar(this.lauf).map((id, i) => `${i + 1}. ${(getItemById?.(id)?.name || id).split(" ").slice(0, 2).join(" ")}`), "Etwas anderes"];
     }
     // Nur direkt nach dem Oeffnen. Vorher galten diese drei Vorschlaege auf
     // der ganzen Hausseite - auch unter der Frage "Welchen Tag moechtest du
@@ -4365,7 +4403,7 @@ const Kern = {
            nicht mehr im Bild: Angezeigt wird die Phase. Siehe
            Werkzeugkasten.PHASEN - Stufe 2 der Prozessanzeige, Entscheidung
            des Nutzers vom 25.10.2026. */
-        const phase = Werkzeugkasten.phaseText(call.function.name, this.lauf.profil || null);
+        const phase = Werkzeugkasten.phaseText(call.function.name, this.lauf.profil || null, args);
         this._ansichtBleibt = this.ansichtBleibt(call.function.name, args);
         if (phase) { try { await this.fensterSchliessen(call.function.name); } catch { /* ohne Fenster */ } }
         if (phase) this.phase(phase);
@@ -4407,7 +4445,8 @@ const Kern = {
           r.ergebnis.hinweis = `Dieser Fehler kam jetzt ${mal} Mal. Stell NICHT noch einmal dieselbe Frage und ruf dieses Werkzeug nicht noch einmal mit denselben Angaben. `
             + `Sag in einem Satz, was genau blockiert, und nenn die konkrete Alternative. ${r.ergebnis.hinweis || ""}`.trim();
         }
-        if (mal >= 3) this.lauf.werkzeugSackgasse = { werkzeug: call.function.name, fehler: String(fehlerText).slice(0, 160) };
+        // Ein erfundenes Werkzeug ist kein Hindernis fuer die Person, sein Name gehoert nicht in den Chat (26.12.2026)
+        if (mal >= 3 && !/^Unbekanntes Werkzeug/i.test(String(fehlerText))) this.lauf.werkzeugSackgasse = { werkzeug: call.function.name, fehler: String(fehlerText).replace(/^\S*\bh\d+\S* kenne ich nicht/i, "Dieses Haus finde ich nicht").slice(0, 160) };
       }
       /* Die Zeile im Bericht steht erst, wenn es wirklich geschehen ist (26.12.2026).
          Bis hierher kam sie vor dem Werkzeug - auch wenn es dann nicht klappte. */
@@ -4597,7 +4636,7 @@ const Kern = {
       wunsch: typeof Studie !== "undefined" && Studie.wunschStand ? Studie.wunschStand(this.lauf.profil) : null });
     this.lauf.vorlagen = (this.lauf.vorlagen || 0) + 1;
 
-    await this.denkpause(900, "stellt zusammen…");
+    await this.denkpause(900, "Stellt die Vorschläge zusammen");
 
     // Vorschlagsansicht (seit 22.09.2026): eine eigene Ebene ueber der Seite
     // statt drei Chatnachrichten. Die Kennzeichnung des Partnerhauses ist
@@ -4751,8 +4790,9 @@ const Kern = {
     const letzte = [...this.lauf.gespraech].reverse().find((n) => n.role === "user")?.content || "";
     const vorlage = this.lauf.letzteVorlage || [];
     let id = null;
-    const ord = { erste: 0, erstes: 0, "1": 0, zweite: 1, zweites: 1, "2": 1, dritte: 2, drittes: 2, "3": 2 };
-    for (const [w, i] of Object.entries(ord)) if (new RegExp(`\\b(das|dem|die|den|nummer|nr\\.?)\\s*${w}\\b`, "i").test(letzte) && vorlage[i]) id = vorlage[i];
+    // Das Haus aus der Entscheidung des Modells, sonst genau ein genanntes - in der Reihenfolge am Bildschirm (26.12.2026)
+    const vomModell = Werkzeugkasten.hausfrageJetzt(this.lauf)?.ids || [], genannt = Werkzeugkasten.hausNennungen(this.lauf);
+    if (vomModell.length === 1) id = vomModell[0]; else if (genannt.length === 1) id = genannt[0].id;
     if (!id) id = vorlage.find((v) => { const n = getItemById(v)?.name || ""; return n && letzte.toLowerCase().includes(n.split(" ")[0].toLowerCase()); }) || null;
     if (!id) id = this.lauf.gewaehlt || vorlage[0] || null;
     const item = id ? getItemById(id) : null;
@@ -5518,6 +5558,17 @@ const Kern = {
      fliegen", "buch mir das". Sagt das Modell nicht ja (oder faellt die
      Lesung aus), geht die Nachricht den normalen Weg ans Modell - es hat
      fuer all das eigene Werkzeuge. Der Kern handelt nie allein. */
+  /* Der Kern antwortet nie, bevor das Modell die Nachricht gelesen hat
+     (Tom, 26.12.2026). Einzige Ausnahme: ein angebotener Knopf, der ist
+     eindeutig. Ausloeser: "7 Naechte, Bewertung ab 4,0" fragte ohne Modell
+     nach 4 oder 5 Naechten. */
+  istAngebotenerKnopf(t) {
+    const k = String(t || "").trim().toLowerCase();
+    return [...(this.lauf.chips || []), ...Object.keys(this.lauf.chipWirkung || {})].some((c) => String(c?.text ?? c).trim().toLowerCase() === k);
+  },
+  async modellSiehtEsAuch(t, opts, art, label) {
+    return this.istAngebotenerKnopf(t) || await this.kernAbsichtBestaetigt(t, opts, art, label);
+  },
   async kernAbsichtBestaetigt(t, opts, art, label) {
     if (!opts.gezeigt) { this.sagen(t, "user"); opts.gezeigt = true; }
     const zweit = typeof Absicherung !== "undefined" && Absicherung.auswahlLesen
@@ -5966,6 +6017,7 @@ const Kern = {
     if (!id) return false;
     const el = document.querySelector(`#flugSchirm [data-flug="${id}"]`);
     if (!el) return false;
+    if (!await this.modellSiehtEsAuch(t, opts, "flug_bezug", `Moechte diesen Flug nehmen: ${(typeof FLIGHTS !== "undefined" && FLIGHTS.find((x) => x.id === id)?.airline) || "den genannten"}`)) return false;
     if (!opts.gezeigt) { this.sagen(t, "user"); opts.gezeigt = true; }
     this.gespraechPush({ role: "user", content: t });
     this.notieren("flug_bezug_gewaehlt", { id, satz: String(t).slice(0, 60) });
@@ -5973,11 +6025,13 @@ const Kern = {
     return true;
   },
 
-  flugAntwort(t, opts = {}) {
+  async flugAntwort(t, opts = {}) {
     // "fahre fort" nach der Flugwahl: Ist ein Flug gewaehlt, geht es mit
     // der Buchung weiter, statt noch einmal um die Wahl zu bitten
     if (!this.lauf.flugWartet) return false;
     if (!(this.lauf.profil || {}).flugId) return false;
+    // Eine Frage zum Gepaeck ist kein "weiter": bleibt offen, bis das Modell es so liest
+    if (!await this.modellSiehtEsAuch(t, opts, "flug_weiter", "Hat sich fuer einen Flug entschieden oder moechte weitermachen (keine Frage, keine Aenderung)")) return false;
     this.lauf.flugWartet = null;
     /* Ohne Flugempfehlung (16.12.2026): Hat er nur beim Flug geholfen
        (Freigabe "suchen"), ist die Wahl das Ende - er bereitet nichts vor,
@@ -6288,6 +6342,15 @@ const Kern = {
     this.laeuft = true;
     AgentPanel.arbeitetAn?.();
     this.sperreAn();
+    /* Dieser Weg laeuft ohne zug(): Live-Zeile und Bericht muss er selbst
+       fuehren, sonst fehlt der Schritt in beiden (Umsetzungsauftrag 26.12.2026). */
+    this.lauf.zugSeit = Date.now();
+    if (this.lauf.schritteVon == null) this.lauf.schritteVon = (this.lauf.log || []).length;
+    this._phase = null;
+    const taetigkeit = zahlung ? "Bereitet die Buchung vor" : "Prüft die Buchung";
+    AgentPanel.arbeitAn?.(taetigkeit);
+    this.phase(taetigkeit);
+    const schritt = (a, erg = null) => { const z = Werkzeugkasten.logText("kasse_aendern", a, null, erg); if (z) this.logZeile(z, "schritt"); };
     const euro = (x) => Politik.euro(x);
     const teile = [];
     let chips = [];
@@ -6300,6 +6363,7 @@ const Kern = {
       if (versicherung !== null || versFrage) {
         teile.push("In dieser Kasse gibt es keine Reiserücktrittsversicherung, es kommt dafür also nichts dazu.");
         this.notieren("kasse_frage", { was: "versicherung", wollte: versicherung });
+        schritt({ nachsehen: "versicherung" });
       }
       if (zahlung) {
         const e = await Werkzeuge.kasseAendern({ zahlung });
@@ -6319,6 +6383,7 @@ const Kern = {
             : zahlung === "lastschrift" ? "Gezahlt wird jetzt per Lastschrift, ohne Kartengebühr."
               : "Gezahlt wird jetzt mit Kreditkarte, dafür kommen 2 % Gebühr dazu.");
           this.notieren("kasse_zahlung", { zahlung, vorher: vorher.zahlung, ueber: "agent", geklappt: ok });
+          if (ok) schritt({ zahlung }, { zahlung: n.zahlung, vorher });
         }
         if (n.gesamt !== vorher.gesamt) teile.push(`Der Gesamtpreis ist jetzt ${euro(n.gesamt)} statt ${euro(vorher.gesamt)}.`);
       }
@@ -6331,6 +6396,7 @@ const Kern = {
         chips = st.zahlungsarten.map((z) => z.label);
         this.lauf.zahlungFrage = true;
         this.notieren("kasse_frage", { was: "zahlung", zahlung: st.zahlung });
+        schritt({ nachsehen: "zahlungsarten" });
       }
       // Auf der Pruefseite die Abschlussfrage, davor die Frage, ob abgeschlossen werden soll (08.12.2026)
       if (!this.lauf.zahlungFrage && Kasse.stand()?.schritt === 2) {
@@ -6342,6 +6408,11 @@ const Kern = {
         chips = [...Werkzeugkasten.KASSE_ZUSAGE_CHIPS];
         this.lauf.kasseZusageOffen = id;
       }
+    } catch (e) {
+      // Bricht der Klick ab, darf der Ring nicht stehen bleiben
+      this.lauf.zugSeit = null;
+      AgentPanel.arbeitAus?.();
+      throw e;
     } finally {
       this.laeuft = false;
       this.sperreAus();
@@ -6351,6 +6422,11 @@ const Kern = {
       AgentPanel.arbeitetAus?.();
     }
     this.sagenUndMerken(teile.join(" "));
+    this.schritteAblegen();
+    this.lauf.zugSeit = null;
+    AgentPanel.arbeitAus?.();
+    AgentPanel.status?.("online");
+    this._phase = null;
     this.lauf.chips = chips;
     AgentPanel.setSuggestions(chips);
     this.sichern();
@@ -6416,6 +6492,12 @@ const Kern = {
     const m = satz.match(/\b(\d{1,2})[,.](\d)\b/);
     if (!m) return null;
     if (zuletztGefragt === "kinderAlter") return null;
+    /* Nur die Einheit direkt an der Zahl (26.12.2026): "7 Naechte ...,
+       Bewertung ab 4,0" fragte "Meinst du 4 oder 5 Naechte?", und "am 12.5.
+       fuer 7 Naechte" haette 12 oder 13 vorgeschlagen. */
+    const danach = satz.slice(m.index + m[0].length);
+    const EINHEIT = /n(ä|ae)cht|\btag|woche|person|erwachsen|leute|reisende/;
+    if (EINHEIT.test(satz) ? !/^\s*-?\s*((oder|bis|-)\s*\d+([,.]\d)?\s*)?(n(ä|ae)cht|tag|woche|person|erwachsen|leute|reisende)/.test(danach) : /bewert|\bnote|stern|€|euro|uhr|\bkm\b|^\./.test(satz.slice(0, m.index) + danach) || /^\./.test(danach)) return null;
     /* Gemeldet am 03.10.2026: Auf "Wie alt sind die beiden Kinder?"
        kam "5,6" - und der Kern fragte "Meinst du 5 oder 6 Personen?".
        Die Altersfrage hatte das Modell gestellt, im Stand stand noch
@@ -6441,7 +6523,7 @@ const Kern = {
     const a = Math.floor(wert), b = a + 1;
     return { thema, satz: `Meinst du ${a} oder ${b} Personen?`, chips: [`${a} Personen`, `${b} Personen`] };
   },
-  kommaPruefen(t, opts = {}) {
+  async kommaPruefen(t, opts = {}) {
     // Das Thema der Frage, die gerade offen ist - nicht das davor
     const f = this.kommaFrage(t, this.lauf.gefragt || this.lauf.zuletztGefragt || null, this.lauf.profil || {});
     if (!f) return false;
@@ -6449,6 +6531,7 @@ const Kern = {
     // stand sie gleichlautend im Chat, der Kern verschluckte sie als
     // Doppel - und die Person bekam gar keine Antwort.
     if (this.lauf.kommaGefragt === f.satz) { this.lauf.kommaGefragt = null; return false; }
+    if (!await this.modellSiehtEsAuch(t, opts, "komma", f.thema === "dauer" ? "Nennt eine Dauer mit Kommazahl, die keine ganzen Naechte ergibt" : "Nennt eine Personenzahl mit Kommazahl")) return false;
     this.lauf.kommaGefragt = f.satz;
     this.restMerken(t, /\b\d{1,2}[,.]\d\s*(wochen?|nächten?|naechten?|tagen?|personen|leute|erwachsenen?)?/i);
     if (!opts.gezeigt) this.sagen(t, "user");
@@ -6557,7 +6640,7 @@ const Kern = {
     // Fall 1: fuer die ganze Reise, aber unter dem Moeglichen
     if ((gesamtGesagt || (gesamtGefragt && !nachtGesagt)) && !personGesagt) {
       const min = Werkzeugkasten.reiseMinimum(p);
-      if (min != null && betrag < min) {
+      if (min != null && betrag < min && await this.modellSiehtEsAuch(t, opts, "budget_reise", `Nennt ${euro(betrag)} als Budget fuer die ganze Reise`)) {
         this.lauf.preisFrage = { betrag, art: "unter_minimum", min };
         const wer = personen > 1 ? `für ${personen} Personen` : "";
         return zeigenUndFragen(
@@ -6585,7 +6668,8 @@ const Kern = {
       this.notieren("budget_bezug_gemerkt", { bezug: "alle", betrag });
       return false;
     }
-    if (proNacht && personen > 1 && !personGesagt && !alleGesagt) {
+    if (proNacht && personen > 1 && !personGesagt && !alleGesagt
+      && await this.modellSiehtEsAuch(t, opts, "budget_nacht", `Nennt ${euro(betrag)} als Preisgrenze, ohne zu sagen, ob pro Person oder fuer alle zusammen`)) {
       this.lauf.preisFrage = { betrag, art: "bezug" };
       return zeigenUndFragen(`Gelten die ${euro(betrag)} pro Nacht für euch alle zusammen oder pro Person?`,
         ["Für alle zusammen", "Pro Person"], "bezug");
@@ -7494,7 +7578,8 @@ const Kern = {
      ================================================================== */
   /* Abwinken bei den Wuenschen: "nein", "das war's", "such los". Nur
      hier gebraucht, deshalb steht es nicht bei den grossen Mustern. */
-  WUNSCH_GENUG: /\b(nein|nee|n(ö|oe)|nichts( mehr| weiter)?|das war'?s|das wars|mehr nicht|reicht( so)?|passt( so)?|keine? (weiteren?|mehr)|such(e)? (los|jetzt)|leg los|mach weiter|weiter|fertig|alles|soweit alles)\b/i,
+  // Nur die reine Antwort, allein oder als letzter Satzteil (26.12.2026): "alles" in "das ist alles sehr teuer" beendete sonst die Wunschfrage
+  WUNSCH_GENUG: /(?:^|[,.;!])\s*((sonst|nein|nee|n(ö|oe)|danke|bitte|ok(ay)?|gut|dann|so|mir|das|ist|nichts( mehr| weiter)?|war'?s|wars|mehr nicht|reicht|passt|keine? (weiteren?|mehr)|such(e)? (los|jetzt)|leg los|mach weiter|weiter|fertig|alles|soweit)[\s,.!]*)+$/i,
 
   istAngehalten() {
     return Zeiger.abbruch || this.lauf.phase === "angehalten";

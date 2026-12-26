@@ -154,7 +154,7 @@ const Pruefstand = {
     "lage_wiederholt", "vorlage_wiederholt", "vorlage_zu_frueh", "alter_verworfen",
     "wert_verworfen", "zwei_fragen_gekuerzt",
     // seit 25.09.: Griffe daneben, die den Ausgang der Erhebung treffen
-    "fremdes_haus", "haus_korrigiert", "argumente_repariert",
+    "fremdes_haus", "haus_unklar", "argumente_repariert",
     "falsche_hausseite", "falsche_buchungsseite", "partner_ohne_marke", "festgefahren"],
   // Kein Fehler, aber aufschlussreich: wie oft der Kern ein Werkzeug erzwingen
   // musste, weil das Modell es nicht von sich aus rief
