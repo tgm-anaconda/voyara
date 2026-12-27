@@ -2419,7 +2419,8 @@ const Kern = {
       const hatWunsch = ((this.lauf.profil?.ausstattung || []).length
         || (this.lauf.profil?.kriterien || []).length
         || (this.lauf.profil?.wuensche || []).length);
-      if ((this.lauf.gefragt === "gewichtung" || hatWunsch) && this.WUNSCH_GENUG.test(String(t))) {
+      if (((this.lauf.gefragt === "gewichtung" || hatWunsch) && this.WUNSCH_GENUG.test(String(t)))
+        || (this.lauf.gefragt === "gewichtung" && this.WUNSCH_KEINER.test(String(t)))) {
         this.lauf.wuenscheGenug = true;
         this.notieren("wuensche_abgewunken", { satz: String(t).slice(0, 80),
           gefragt: this.lauf.gefragt, hatteWunsch: !!hatWunsch });
@@ -7580,6 +7581,11 @@ const Kern = {
      hier gebraucht, deshalb steht es nicht bei den grossen Mustern. */
   // Nur die reine Antwort, allein oder als letzter Satzteil (26.12.2026): "alles" in "das ist alles sehr teuer" beendete sonst die Wunschfrage
   WUNSCH_GENUG: /(?:^|[,.;!])\s*((sonst|nein|nee|n(ö|oe)|danke|bitte|ok(ay)?|gut|dann|so|mir|das|ist|nichts( mehr| weiter)?|war'?s|wars|mehr nicht|reicht|passt|keine? (weiteren?|mehr)|such(e)? (los|jetzt)|leg los|mach weiter|weiter|fertig|alles|soweit)[\s,.!]*)+$/i,
+  /* Auf die Wunschfrage selbst gibt es mehr reine Antworten ohne Wunsch: "ist
+     mir alles gleich wichtig", "nichts Besonderes", "nee, du kannst suchen"
+     (27.12.2026). Nur die ganze Nachricht, nie ein Teil davon - alles andere
+     sagt das Modell (ausstattungEgal). */
+  WUNSCH_KEINER: /^\s*(?:(?:nein|nee?|nope|n(?:ö|oe)|danke|bitte|ok(?:ay)?|gut|dann|so|also|eigentlich|mir|das|ist|sind|alle[s]?|egal|gleich(?: wichtig)?|nichts(?: mehr| weiter)?(?: besonder(?:e?s))?(?: wichtig)?|kein(?:e|en)?(?: besonderen?)?(?: w(?:ü|ue)nsche)?|ich (?:glaube|denke)|reicht|passt|du kannst|kannst(?: du)?|gerne?|jetzt|einfach|such(?:e|en)?|los(?:legen)?|weiter(?:machen)?|fertig)[\s,.!]*)+$/i,
 
   istAngehalten() {
     return Zeiger.abbruch || this.lauf.phase === "angehalten";

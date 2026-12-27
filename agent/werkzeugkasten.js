@@ -345,7 +345,7 @@ const Werkzeugkasten = {
           bewertungEgal: { type: "boolean", description: "true, wenn die Person sagt, dass Bewertung oder Sterne ihr egal sind" },
           strandEgal: { type: "boolean", description: "true, wenn die Person sagt, dass die Naehe zum Strand egal ist" },
           verpflegungEgal: { type: "boolean", description: "true, wenn Verpflegung egal ist" },
-          ausstattungEgal: { type: "boolean", description: "true, wenn die Person auf die Frage nach ihren Wuenschen sagt, dass sie nichts Besonderes braucht" },
+          ausstattungEgal: { type: "boolean", description: "true, wenn die Person auf die Frage nach ihren Wuenschen sagt, dass sie nichts Besonderes braucht, ihr alles gleich wichtig ist oder nichts weiter dazukommt" },
           /* Wuensche, die es auf der Seite nicht gibt (19.11.2026).
              `wuensche` und `ausstattung` sind Aufzaehlungen - "Hollywood-
              Schaukel" passt in keine, also liess das Modell sie still
@@ -7989,6 +7989,10 @@ const Werkzeugkasten = {
         }
       }
       for (const f of ["preisEgal", "bewertungEgal", "strandEgal", "verpflegungEgal", "ausstattungEgal"]) if (a[f] !== undefined) setze(f, !!a[f]);
+      // Auf die Wunschfrage gemeldet heisst das: kein (weiterer) Wunsch - dann ist das Thema durch (27.12.2026)
+      if (a.ausstattungEgal === true && kern.lauf.zuletztGefragt === "gewichtung" && !kern.lauf.wuenscheGenug) {
+        kern.lauf.wuenscheGenug = true; kern.notieren("wuensche_abgewunken", { durch: "modell" });
+      }
       /* Dieselbe Regel wie beim Preis fuer alle Themen (26.12.2026): Das
          Letzte gilt. "Bewertung ist egal" nach "ab 4,5" liess die 4,5 stehen,
          "Strand egal" die 500 m - oben und im Filter. Umgekehrt hebt ein

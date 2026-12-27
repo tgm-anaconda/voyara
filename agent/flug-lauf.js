@@ -37,7 +37,7 @@ async (page) => {
     schritt_bekannt: { auf: KASSE, s: [{ tu: FUELLEN + ` document.querySelector(".js-weiter, #weiterBtn, [data-schritt-weiter]")?.click();` }, { tu: `window.__auftrag = Kern.standFuerModell()` }],
       pruef: `JSON.stringify({ schritt: Kasse.stand()?.schritt, auftrag: String(window.__auftrag || "").match(/Schritt \\d/)?.[0] || null })`,
       ok: (e) => { const d = JSON.parse(e.pruef || "{}"); return [d.auftrag === `Schritt ${d.schritt}` || `Kasse Schritt ${d.schritt}, Auftrag ${d.auftrag}`]; } },
-    raus_neu_suchen: { auf: KASSE, s: [{ du: "lass uns nochmal neu suchen, ich will ein anderes Hotel", stand: { nachricht_art: "anweisung", frage_beantwortet: "keine_frage_offen" }, werkzeuge: { suchen: {} } }],
+    raus_neu_suchen: { auf: KASSE, s: [{ du: "lass uns nochmal neu suchen, ich will ein anderes Hotel", stand: { nachricht_art: "anweisung", frage_beantwortet: "keine_frage_offen", will_neue_auswahl: true }, werkzeuge: { suchen: {} } }],
       ok: (e) => [/results\.html/.test(e.url) || "nicht raus aus der Kasse: " + e.url, !/IST im Buchungsformular/.test(e.chat) || "haengt in der Kasse"] },
   };
   const initDrehbuch = () => {

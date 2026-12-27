@@ -172,7 +172,7 @@ async (page) => {
         const du = iu >= 0 ? String(nachrichten[iu].content || "") : "";
         const schritt = S.find((x) => x.du === du) || {};
         const gerufen = nachrichten.slice(iu + 1).filter((m) => m.role === "assistant" && m.tool_calls).flatMap((m) => m.tool_calls.map((t) => t.function.name));
-        const ersetzeV = (args) => { const K = typeof Kern !== "undefined" ? Kern : null; const v = (K?.lauf?.letzteVorlage || []).map((x) => (typeof x === "string" ? x : x?.id)); return JSON.parse(JSON.stringify(args || {}).replace(/"__vorlage0"/g, JSON.stringify(v[0] || ""))); };
+        const ersetzeV = (args) => { const K = typeof Kern !== "undefined" ? Kern : null; const v = K?.lauf && typeof Werkzeugkasten !== "undefined" && Werkzeugkasten.vorlageSichtbar ? Werkzeugkasten.vorlageSichtbar(K.lauf) : (K?.lauf?.letzteVorlage || []); return JSON.parse(JSON.stringify(args || {}).replace(/"__vorlage0"/g, JSON.stringify(v[0] || ""))); };
         const standArgs = schritt.roh ? { ...(schritt.stand || {}) } : { nachricht_art: "antwort", frage_beantwortet: "ja", ...(schritt.stand || {}) };
         if (typeof pflicht === "string" && pflicht) return ruf(pflicht, pflicht === "stand_merken" ? standArgs : ersetzeV((schritt.werkzeuge || {})[pflicht] || {}));
         if (!gerufen.includes("stand_merken")) return ruf("stand_merken", standArgs);

@@ -31,6 +31,8 @@ const kern = (l) => { const k = { lauf: l, gesagt: [], notieren() {}, logZeile()
   for (const s of ["das erste Mal im Urlaub", "das erste Wochenende im Mai", "die erste Woche", "der dritte Tag", "zum 1. Mai", "das erste Kind ist 5"]) pruefe(`kein Haus: "${s}"`, WK.hausNennungen(lauf(s, H)), []);
 
   for (const s of ["nein", "nein danke", "das reicht so", "das war's", "such los", "passt so, danke", "verpflegung ist egal, sonst nichts weiter"]) pruefe(`genug: "${s}"`, KN.WUNSCH_GENUG.test(s));
+  for (const s of ["ist mir alles gleich wichtig", "alles egal", "nichts Besonderes", "nein, keine", "keine besonderen Wünsche", "mir ist nichts besonders wichtig", "nee du kannst suchen", "kannst loslegen", "such einfach los"]) pruefe(`kein Wunsch: "${s}"`, KN.WUNSCH_KEINER.test(s) || KN.WUNSCH_GENUG.test(s));
+  for (const s of ["das ist alles sehr teuer", "Sauberkeit ist mir wichtig", "das ist mir wichtig", "nichts Lautes", "keine laute Gegend", "nicht egal", "ist das alles?", "egal, Hauptsache sauber", "mir ist das Essen egal, aber Ruhe", "kannst du auf Ruhe achten"]) pruefe(`doch ein Wunsch: "${s}"`, !KN.WUNSCH_KEINER.test(s));
   for (const s of ["das ist alles sehr teuer", "weiter weg vom Strand bitte", "nein, lieber mit Pool", "alles mit Balkon", "nichts Lautes", "keine mehr am Strand, lieber Stadt"]) pruefe(`nicht genug: "${s}"`, KN.WUNSCH_GENUG.test(s), false);
   for (const s of ["3 sind mir zu wenig", "nicht 3", "bitte keine 2 zeigen"]) pruefe(`keine reine Anzahl: "${s}"`, !!WK.reinerWert(s), false);
   for (const s of ["5", "5 vorschläge", "drei"]) pruefe(`reine Anzahl: "${s}"`, !!WK.reinerWert(s));
