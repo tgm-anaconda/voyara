@@ -2289,6 +2289,10 @@ const Kern = {
     this.lauf.ausschlussKern = null;
     this.lauf.haustierKern = null;
     this.lauf.kandidatFrage = null;
+    this.lauf.ersetzenFrage = null;
+    this.lauf.wunschEndeVermutet = null;
+    this.lauf.anzahlGelesen = null;
+    const eigenerKnopf = [...(this.lauf.chips || []), ...Object.keys(this.lauf.chipWirkung || {})].some((c) => String(c).trim().toLowerCase() === String(t).trim().toLowerCase());
     this.haustierLesen(t);
     this.flugWuenscheLesen(t);
     this.lauf.selbstGelesen = [];
@@ -2326,11 +2330,10 @@ const Kern = {
          (26.12.2026): "nicht im November" stellte sonst auf November um. Nur
          die reine Antwort ("Oktober", "ja, im Oktober") gilt sofort. */
       if (nenntNeu || nenntAlt) {
-        const rein = new RegExp(`^(ja|dann|doch|bitte|lieber|im|auf|beim|gern(e)?|${name(w.genannt)}|${name(w.gesucht)}|umstellen|bleiben|[\\s,.!])+$`, "i").test(t.trim());
-        if (!rein || (nenntNeu && nenntAlt)) {
+        {   // auch "ja, im Oktober" liest das Modell, der Kern liest nur gegen (27.12.2026)
           const r = await this.auswahlKlaeren(t, opts, "monat", [
             { key: "neu", label: `Die Reise in den ${name(w.genannt)} verlegen`, sinn: `im ${name(w.genannt)}`, chip: `Auf ${name(w.genannt)} umstellen` },
-            { key: "alt", label: `Beim ${name(w.gesucht)} bleiben`, sinn: `im ${name(w.gesucht)}`, chip: `Beim ${name(w.gesucht)} bleiben` }], null);
+            { key: "alt", label: `Beim ${name(w.gesucht)} bleiben`, sinn: `im ${name(w.gesucht)}`, chip: `Beim ${name(w.gesucht)} bleiben` }], nenntNeu === nenntAlt || /\b(nicht|kein\w*|statt)\b/i.test(t) ? null : nenntNeu ? "neu" : "alt");
           if (r?.gefragt) return;
           nenntNeu = r?.wahl === "neu"; nenntAlt = r?.wahl === "alt";
         }
@@ -2421,8 +2424,10 @@ const Kern = {
         || (this.lauf.profil?.wuensche || []).length);
       if (((this.lauf.gefragt === "gewichtung" || hatWunsch) && this.WUNSCH_GENUG.test(String(t)))
         || (this.lauf.gefragt === "gewichtung" && this.WUNSCH_KEINER.test(String(t)))) {
-        this.lauf.wuenscheGenug = true;
-        this.notieren("wuensche_abgewunken", { satz: String(t).slice(0, 80),
+        // Nur der eigene Knopf gilt sofort; sonst erinnert der Kern, und das Modell entscheidet (27.12.2026)
+        if (!eigenerKnopf) this.lauf.wunschEndeVermutet = true;
+        else this.lauf.wuenscheGenug = true;
+        this.notieren(eigenerKnopf ? "wuensche_abgewunken" : "wunschende_vermutet", { satz: String(t).slice(0, 80),
           gefragt: this.lauf.gefragt, hatteWunsch: !!hatWunsch });
       }
       // Fuer den Abgleich weiter unten: Worauf hat sie gerade geantwortet?
@@ -2520,7 +2525,8 @@ const Kern = {
         this.lauf.vorgehenFuer = null;
         this.notieren("anzahl_unklar", { genannt: z, meinst });
       }
-      if (zahl && this.lauf.profil) {
+      if (zahl && !eigenerKnopf) { this.lauf.anzahlGelesen = zahl; this.lauf.vorgehenFuer = null; }   // getippt: das Modell traegt sie ein (27.12.2026)
+      else if (zahl && this.lauf.profil) {
         this.lauf.profil.anzahlVorschlaege = zahl;
         (this.lauf.profil.vonPerson ||= {}).anzahlVorschlaege = true;
         this.lauf.vorgehenFuer = null;
@@ -4077,7 +4083,7 @@ const Kern = {
           // der Kern die Flugtage an - das Modell fragt sonst ins Blaue
           if (/anreise|anreisetag|welchen tag|welcher tag|datum/i.test(text) && /\?/.test(text) && !/fliegt|flugtag/i.test(text)) {
             const h = this.flugtageHilfe();
-            if (h) { text = `${text} ${h.satz}`; nachricht.content = text; if (!this.lauf.anreiseChips?.length) this.lauf.anreiseChips = h.chips; }
+            if (h) { text = h.frage ? h.satz : `${text} ${h.satz}`; nachricht.content = text; if (!this.lauf.anreiseChips?.length) this.lauf.anreiseChips = h.chips; }
           }
           /* Moegliche Anreisetage (Flugtage) als Chips - aber nur unter
              einer Frage nach dem Anreisetag (17.11.2026).
@@ -4789,13 +4795,20 @@ const Kern = {
     const p = this.lauf.profil || {};
     if (!p.flug || !p.monat || typeof Flug === "undefined" || typeof getItemById !== "function") return null;
     const letzte = [...this.lauf.gespraech].reverse().find((n) => n.role === "user")?.content || "";
-    const vorlage = this.lauf.letzteVorlage || [];
     let id = null;
     // Das Haus aus der Entscheidung des Modells, sonst genau ein genanntes - in der Reihenfolge am Bildschirm (26.12.2026)
     const vomModell = Werkzeugkasten.hausfrageJetzt(this.lauf)?.ids || [], genannt = Werkzeugkasten.hausNennungen(this.lauf);
     if (vomModell.length === 1) id = vomModell[0]; else if (genannt.length === 1) id = genannt[0].id;
-    if (!id) id = vorlage.find((v) => { const n = getItemById(v)?.name || ""; return n && letzte.toLowerCase().includes(n.split(" ")[0].toLowerCase()); }) || null;
-    if (!id) id = this.lauf.gewaehlt || vorlage[0] || null;
+    /* Kein Haus genannt (27.12.2026): Bis hierher galt still das erste der
+       internen Liste, also das Partnerhaus. Die Flugtage haengen nur an der
+       Region - liegen alle in derselben, ist die Auskunft fuer alle gleich,
+       sonst fragt der Agent. */
+    if (!id) id = this.lauf.gewaehlt || null;
+    if (!id) {
+      const hotels = Werkzeugkasten.vorlageSichtbar(this.lauf).map((x) => getItemById(x)).filter((x) => x && x.type !== "apartment");
+      if (new Set(hotels.map((x) => x.ziel)).size > 1) return { frage: true, satz: "Für welches Haus soll ich die Flugtage nachsehen?", chips: hotels.map((x) => x.name) };
+      id = hotels[0]?.id || null;
+    }
     const item = id ? getItemById(id) : null;
     if (!item || item.type === "apartment") return null;
     const flug = Flug.wahl(item.ziel);

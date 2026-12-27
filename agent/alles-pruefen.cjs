@@ -22,6 +22,7 @@ const SUITEN = [
   ["Satzbank", "satzbank-test.cjs", (r) => /GESAMT\s+96\s+\d+\s+96\s+\+0\s+96\s+9\/9/.test(r.aus) && /16\/16/.test(r.aus), /GESAMT.*/],
   ["Fehler aus echten Laeufen", "echtfehler-test.cjs", (r) => r.code === 0, /\d+\/\d+ Saetze.*/],
   ["Wortlaut Live-Anzeige und Bericht", "berichtstexte-test.cjs", (r) => r.code === 0, /\d+ richtig.*/],
+  ["Kern erinnert, Modell entscheidet", "erinnerung-test.cjs", (r) => r.code === 0, /\d+ richtig.*/],
   ["Welches Haus, welches Thema", "hausfrage-test.cjs", (r) => r.code === 0, /\d+ richtig.*/],
   ["Wortregeln des Kerns", "wortregel-test.cjs", (r) => r.code === 0, /\d+ Stellen.*/],
   ["Klickpaket, jede Spalte", "klick-test.cjs", (r) => r.code === 0, /\d+ richtig.*/],

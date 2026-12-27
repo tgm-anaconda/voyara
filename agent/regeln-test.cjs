@@ -54,12 +54,12 @@ const warm = Pol.THEMEN.find((t) => t.id === "warm");
   pruefe("4: Lappland ist dazugenommen", ausw.includes("lappland"), true);
   pruefe("4: Mallorca, Kreta, Algarve, Sardinien kommen nicht zurueck", ["mallorca", "kreta", "algarve", "sardinien"].filter((id) => ausw.includes(id)), []);
 
-  // Zahl ohne Grad, auch wenn das Modell sie nicht schickt (Kern liest selbst)
+  // Zahl ohne Grad: schickt das Modell sie nicht, setzt der Kern nichts und fragt noch einmal (27.12.2026)
   {
     const q = { richtung: "warm", monat: 1, zielOffen: true, zieleErlaubt: versuch(() => WK.regionenFuerRichtung(warm, { monat: 1 })), vonPerson: { richtung: true, monat: true } };
     const kk = kern(q, "erst ab 22", "ziel", { spanneOffen: { grenze: 19, weiter: 15, stufen: [22, 19, 15] }, spanneFrage: 1, richtungMonat: 1 });
     await merke(kk, {});
-    pruefe("3c: 'erst ab 22' ohne Modellwert", q.mindestGrad, 22);
+    pruefe("3c: 'erst ab 22' ohne Modellwert", [q.mindestGrad ?? null, !!kk.lauf.spanneWieder], [null, true]);
   }
 
   /* ---------- Regel 1: Datum und Monat ---------- */
@@ -191,7 +191,7 @@ const warm = Pol.THEMEN.find((t) => t.id === "warm");
   for (const [t, soll] of [["erstmal will ich wissen was hier bei euch ist wenn mein flug ausfällt", "faq_nachschlagen"], ["was passiert wenn ich stornieren muss", "faq_nachschlagen"]]) {
     const q = { vonPerson: {} }, kk = kern(q, t, "zeit");
     await merke(kk, { nachricht_art: undefined });   // das Modell schickt keine Art
-    pruefe(`FAQ ohne Fragezeichen: "${t.slice(0, 40)}"`, [kk.lauf.nachrichtArt, versuch(() => WK.zwang(q, kk.lauf))], ["frage", soll]);
+    pruefe(`FAQ ohne Fragezeichen: "${t.slice(0, 40)}"`, [kk.lauf.nachrichtArt, kk.lauf.erinnert?.ohne.includes("faq") ? "faq_nachschlagen" : null], ["frage", soll]);   // seit 27.12.2026 Erinnerung ans Modell statt Zwang
   }
   {
     const q = { monat: 5, naechte: 7, vonPerson: { monat: true, naechte: true } }, kk = kern(q, "ich und meine jungs", "reisende"); kk.lauf.zugSeit = 3; kk.lauf.selbstGelesen = [];

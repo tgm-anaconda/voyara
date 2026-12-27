@@ -125,7 +125,7 @@ const merke = async (text, args, frage, vor = {}) => {
   /* G13 Treffer ist nicht Antwort */
   const fq = (art) => WK.zwang({ typ: "hotel" }, { gespraech: [{ role: "user", content: "was ist morgen für ein wochentag?" }], nachrichtArt: "frage", artVomModell: art, gefragtWie: {} });
   pruefe("G13: Modell erkennt Frage, waehlt keinen Eintrag -> kein FAQ", fq("frage") === "faq_nachschlagen", false);
-  pruefe("G13: ohne Urteil des Modells bleibt die Stichwortsuche", fq(null), "faq_nachschlagen");
+  pruefe("G13: auch ohne Urteil des Modells erzwingt kein Stichwort das FAQ (27.12.2026)", fq(null) === "faq_nachschlagen", false);
   const fe = WK.zwang({ typ: "hotel" }, { gespraech: [{ role: "user", content: "kann ich an jedem tag anreisen?" }], nachrichtArt: "frage", artVomModell: "frage", faqEintrag: { id: "f-flugtage", zug: 3 }, zugSeit: 3, gefragtWie: {} });
   pruefe("G13: Eintrag vom Modell gewaehlt -> FAQ", fe, "faq_nachschlagen");
 

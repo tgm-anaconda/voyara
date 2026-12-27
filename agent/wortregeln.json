@@ -56,7 +56,7 @@
   "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
  },
  "kern:eingabeInnen": {
-  "muster": 14,
+  "muster": 15,
   "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
  },
  "kern:flugAnzahlLesen": {
@@ -179,6 +179,14 @@
   "muster": 3,
   "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
  },
+ "werkzeugkasten:anzahlImText": {
+  "muster": 1,
+  "art": "nur Hinweis fuer die zweite Lesung des Modells und Rueckfrage; setzt nichts"
+ },
+ "werkzeugkasten:artImText": {
+  "muster": 7,
+  "art": "nur Hinweis fuer die zweite Lesung des Modells und Rueckfrage; setzt nichts"
+ },
  "werkzeugkasten:ausfuehren": {
   "muster": 10,
   "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
@@ -239,6 +247,10 @@
   "muster": 1,
   "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
  },
+ "werkzeugkasten:flugImText": {
+  "muster": 3,
+  "art": "nur Hinweis fuer die zweite Lesung des Modells und Rueckfrage; setzt nichts"
+ },
  "werkzeugkasten:flugKlasse": {
   "muster": 3,
   "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
@@ -259,6 +271,10 @@
   "muster": 4,
   "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
  },
+ "werkzeugkasten:gradImText": {
+  "muster": 4,
+  "art": "nur Hinweis fuer die zweite Lesung des Modells und Rueckfrage; setzt nichts"
+ },
  "werkzeugkasten:grundlagePruefen": {
   "muster": 16,
   "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
@@ -266,6 +282,10 @@
  "werkzeugkasten:gruppeOhneZahl": {
   "muster": 3,
   "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
+ },
+ "werkzeugkasten:haeuser_vergleichen": {
+  "muster": 1,
+  "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
  },
  "werkzeugkasten:hausNennungen": {
   "muster": 2,
@@ -333,7 +353,7 @@
  },
  "werkzeugkasten:stand_merken": {
   "muster": 73,
-  "art": "Abgleich der Modellwerte; reine Antworten und Rueckfragen, wenn das Modell ein Feld auslaesst (Ziel, Flug, Art, Naechte, Grad)"
+  "art": "Abgleich der Modellwerte; laesst das Modell ein Feld aus, nur Rueckfrage (Ziel, Flug, Art, Naechte, Grad); Kalenderrechnung (Ostern, in 70 Tagen) mit Ansage"
  },
  "werkzeugkasten:suchen": {
   "muster": 1,
@@ -370,6 +390,10 @@
  "werkzeugkasten:zielDazunehmen": {
   "muster": 1,
   "art": "Modellfeld ziele_ersetzen entscheidet; Wort nur, wenn es fehlt"
+ },
+ "werkzeugkasten:zielImText": {
+  "muster": 1,
+  "art": "nur Hinweis fuer die zweite Lesung des Modells und Rueckfrage; setzt nichts"
  },
  "werkzeugkasten:zielLoesen": {
   "muster": 5,

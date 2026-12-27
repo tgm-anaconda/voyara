@@ -2301,6 +2301,8 @@ const liesReisende = async (text, felder, urteil = "ja") => {
       "Gerne bis 20 gehen und noch kappstadt mit aufnehmen"];
     const lauf0 = (p) => ({ spanneOffen: { grenze: 16, weiter: 20 }, richtungRegionen: p.zieleErlaubt.slice() });
 
+    // Zweite Lesung nach der Erinnerung des Kerns (27.12.2026): das Modell traegt es ein
+    const folgt = async (f) => { const alt = ctx.Modell; ctx.Modell = { ...(alt || {}), nachlesen: alt?.nachlesen || (async () => null), erinnern: async (k) => k.gegenprobe }; try { return await f(); } finally { ctx.Modell = alt; } };
     // Kapstadt und 20 Grad in einem Satz
     {
       const p = kalt(); const k = await merke({ ziel: "kapstadt", mindestGrad: 20 }, p, lauf0(p), gespr);
@@ -2312,13 +2314,15 @@ const liesReisende = async (text, felder, urteil = "ja") => {
         /Kapstadt nehme ich wie gewünscht mit - dort sind es im April etwa \d+ Grad/.test((k.lauf.annahmeOffen || []).map((x) => x.text).join(" ")) ? "ja" : "nein", "ja");
     }
     {
-      const p = kalt(); await merke({ zieleAuswahl: ["kapstadt"] }, p, lauf0(p), gespr);
+      const p = kalt(); await folgt(() => merke({ zieleAuswahl: ["kapstadt"] }, p, lauf0(p), gespr));
       pruefe("Auch wenn das Modell Kapstadt als Liste schickt",
         (p.zieleAuswahl || []).includes("kapstadt") && (p.zieleAuswahl || []).includes("suedtirol") ? "ja" : "nein", "ja");
     }
     {
-      const p = kalt(); await merke({}, p, lauf0(p), gespr);
-      pruefe("Bis 20 ohne das Wort Grad kommt an, auch ohne Modell",
+      const p0 = kalt(); await merke({}, p0, lauf0(p0), gespr);
+      pruefe("Bis 20: ohne Lesung setzt der Kern nichts (27.12.2026)", p0.mindestGrad ?? null, null);
+      const p = kalt(); await folgt(() => merke({}, p, lauf0(p), gespr));
+      pruefe("Bis 20 ohne das Wort Grad kommt an, wenn das Modell es beim zweiten Lesen eintraegt",
         p.mindestGrad === 20 && (p.zieleErlaubt || []).includes("suedtirol") ? "ja" : `${p.mindestGrad}`, "ja");
     }
     /* Runde 5, A6 (21.11.2026): Kinderfreundlichkeit fiel als Wunsch weg. */
@@ -2340,9 +2344,9 @@ const liesReisende = async (text, felder, urteil = "ja") => {
         "lieber erst am 23 grad, aber dennoch würde ich gerne noch Lappland behalten als region"];
       const l5 = (p) => ({ spanneOffen: { grenze: 19, weiter: 15 }, richtungRegionen: p.zieleErlaubt.slice() });
       const p = warm(); const vorher = p.zieleErlaubt.slice();
-      const k5 = await merke({ ziel: "lappland" }, p, l5(p), g5);
+      const k5 = await folgt(() => merke({ ziel: "lappland" }, p, l5(p), g5));
       const l = p.zieleAuswahl || p.zieleErlaubt || [];
-      pruefe("23 Grad kommt an, auch ohne Modell", p.mindestGrad, 23);
+      pruefe("23 Grad kommt an, nach der Erinnerung", p.mindestGrad, 23);
       pruefe("Marrakesch (19 Grad) faellt weg", l.includes("marrakesch") ? "drin" : "weg", "weg");
       pruefe("Krabi bleibt", l.includes("krabi") ? "ja" : "nein", "ja");
       pruefe("Lappland (kalt) wird vorgemerkt, der Kern fragt nach", [p.zielVorgemerkt || null, l.includes("lappland")], ["lappland", false]);
@@ -2381,7 +2385,9 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     pruefe("Mit Flug wird der Anreisetag gefragt", fp.fertig.anreise ? "uebersprungen" : "gefragt", "gefragt");
     // FAQ: eine Frage mit Treffer erzwingt das sichtbare Nachschlagen
     const fq = { gespraech: [{ role: "user", content: "Wie viele Hotels bietet ihr an?" }], nachrichtArt: "frage", gefragtWie: {} };
-    pruefe("Eine Frage zum Angebot fuehrt ins FAQ", WK.zwang({ typ: "hotel" }, fq), "faq_nachschlagen");
+    // Seit 27.12.2026 waehlt das Modell den Eintrag; ein Stichwort allein erzwingt nichts mehr
+    pruefe("Eine Frage zum Angebot: Stichwort allein erzwingt kein FAQ", WK.zwang({ typ: "hotel" }, { ...fq }) ?? null, null);
+    pruefe("Eine Frage zum Angebot fuehrt ins FAQ, wenn das Modell den Eintrag nennt", WK.zwang({ typ: "hotel" }, { ...fq, faqEintrag: { id: "f-preis", zug: 1 }, zugSeit: 1 }), "faq_nachschlagen");
     pruefe("Nur einmal je Nachricht", WK.zwang({ typ: "hotel" }, fq) === "faq_nachschlagen" ? "nochmal" : "einmal", "einmal");
     const fa = { gespraech: [{ role: "user", content: "Halbpension" }], nachrichtArt: "antwort", gefragtWie: {} };
     pruefe("Eine Antwort fuehrt nicht ins FAQ", WK.zwang({ typ: "hotel" }, fa) === "faq_nachschlagen" ? "doch" : "nein", "nein");
@@ -2421,7 +2427,7 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     pruefe("Schickt das Modell spaeter nur Kapstadt, bleibt die Liste",
       (p.zieleAuswahl || []).length === nach1.length ? "bleibt" : (p.zieleAuswahl || []).join(","), "bleibt");
     kern.lauf.gespraech.push({ role: "assistant", content: "..." }, { role: "user", content: "doch lieber nur Kapstadt" });
-    await WK.werkzeuge.stand_merken.call(WK, { frage_beantwortet: "ja", zieleAuswahl: ["kapstadt"] }, kern);
+    await WK.werkzeuge.stand_merken.call(WK, { frage_beantwortet: "ja", zieleAuswahl: ["kapstadt"], ziele_ersetzen: true }, kern);
     pruefe("'lieber nur Kapstadt' ersetzt die Liste", (p.zieleAuswahl || []).join(","), "kapstadt");
     const band = ctx.PO.eckdaten({ richtung: "kalt", monat: 1, zieleErlaubt: ["island", "ostsee"] }).find((z) => z.feld === "Ziel")?.wert || "";
     pruefe("Das Band nennt die Regionen hinter der Richtung", /Island/.test(band) && /Ostsee/.test(band) ? "ja" : band, "ja");
@@ -2460,8 +2466,8 @@ const liesReisende = async (text, felder, urteil = "ja") => {
       fall("antwort", "der nächste von bullenhausen aus") ?? "nichts", "nichts");
     pruefe("... aber 'ich wohne in Hamburg' haelt keine Suche auf",
       fall("antwort", "ich wohne in Hamburg, also ab Hamburg"), "suchen");
-    pruefe("Eine Frage mit FAQ-Eintrag fuehrt weiter ins FAQ",
-      fall("frage", "Fliegt ihr auch an Feiertagen?"), "faq_nachschlagen");
+    pruefe("Eine Frage mit FAQ-Stichwort erzwingt nichts, der Eintrag kommt vom Modell (27.12.2026)",
+      fall("frage", "Fliegt ihr auch an Feiertagen?") ?? "nichts", "nichts");
     const aq = fs.readFileSync(B + "api/agent.js", "utf8");
     pruefe("Der Agent sagt, dass es allgemeines Wissen ist", /Aus allgemeinem Wissen, nicht von der Seite/.test(aq) ? "ja" : "nein", "ja");
     pruefe("Und ruft dafuer kein Werkzeug ausser stand_merken", /rufst du ausser stand_merken KEIN Werkzeug/.test(aq) ? "ja" : "nein", "ja");
@@ -2841,7 +2847,7 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     pruefe("'maximal 8 Grad' danach: Ziel bleibt beantwortet", z2.ziel, true);
     const z3 = await zug("doch lieber bis 12 grad", { mindestGrad: 12 });
     pruefe("Spaetere Grenze wirkt weiter, Mallorca bleibt", z3.ziele, [...kalt, "mallorca"].join(","));
-    const z4 = await zug("nur noch lappland", { zieleAuswahl: ["lappland"] });
+    const z4 = await zug("nur noch lappland", { zieleAuswahl: ["lappland"], ziele_ersetzen: true });
     const z5 = await zug("bis 8 grad", { mindestGrad: 8 });
     pruefe("'nur noch Lappland': Mallorca kommt nicht zurueck", z5.ziele, "lappland");
   }
@@ -3169,7 +3175,7 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     KN.anzahlVorRundgang.call(k2, k2.lauf.profil, 4);
     pruefe("'10': Spanne genannt", /2 bis 6/.test((k2.gesagt || []).join(" ")) ? "ja" : "nein", "ja");
     const k3 = neu(); await ein(k3, "lieber 5");
-    pruefe("'5' gilt weiter direkt", [k3.lauf.profil.anzahlVorschlaege, k3.lauf.anzahlUnklar ?? null], [5, null]);
+    pruefe("getippte '5': der Kern merkt sie nur fuer die Erinnerung (27.12.2026)", [k3.lauf.profil.anzahlVorschlaege ?? null, k3.lauf.anzahlGelesen, k3.lauf.anzahlUnklar ?? null], [null, 5, null]);
     const k4 = neu(); await ein(k4, "ja aber unter 1100 euro");
     pruefe("Betrag ist keine Anzahl", k4.lauf.anzahlUnklar ?? null, null);
     ctx.AgentPanel = altA; ctx.Zeiger = altZ;
@@ -3178,8 +3184,9 @@ const liesReisende = async (text, felder, urteil = "ja") => {
      eingeordnet - das FAQ wird trotzdem nachgeschlagen. */
   {
     const z = (art, text) => WK.zwang({}, { nachrichtArt: art, gespraech: [{ role: "user", content: text }], protokoll: [] });
-    pruefe("FAQ: Weihnachtsfrage, Modell sagt 'antwort'", z("antwort", "Erstmal will ich wissen ob ihr auch über weinachten fliegt?"), "faq_nachschlagen");
-    pruefe("FAQ: Weihnachtsfrage, Modell sagt nichts", z(null, "Erstmal will ich wissen ob ihr auch über weinachten fliegt?"), "faq_nachschlagen");
+    const hinweis = (art, t) => WK.erinnerungen({ nachricht_art: art }, { lauf: { profil: { zielId: "wien", flug: false, artGenannt: true }, gespraech: [{ role: "user", content: t }] } }, t).filter((x) => x.thema === "faq").length;
+    pruefe("FAQ: Weihnachtsfrage, Modell sagt 'antwort': Erinnerung statt Zwang", [z("antwort", "Erstmal will ich wissen ob ihr auch über weinachten fliegt?") === "faq_nachschlagen", hinweis("antwort", "Erstmal will ich wissen ob ihr auch über weinachten fliegt?")], [false, 1]);
+    pruefe("FAQ: Weihnachtsfrage, Modell sagt nichts: Erinnerung", hinweis(undefined, "Erstmal will ich wissen ob ihr auch über weinachten fliegt?"), 1);
     pruefe("FAQ: kurze Rueckantwort mit ? zwingt nichts", z("antwort", "im Dezember?") === "faq_nachschlagen" ? "faq" : "nicht", "nicht");
     pruefe("FAQ: Anweisung mit ? bleibt Anweisung", z("anweisung", "Kannst du das erste Haus buchen?") === "faq_nachschlagen" ? "faq" : "nicht", "nicht");
     pruefe("FAQ: nach der Vorlage greift nur die alte Regel",
@@ -3851,8 +3858,8 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     const pK = { monat: 3, naechte: 9, erwachsene: 3, kinder: 0, artEgal: true, artGenannt: true, richtung: "kalt", zielOffen: true, vonPerson: { monat: true, richtung: true } };
     pK.zieleErlaubt = WK.regionenFuerRichtung(th, pK);
     const k = await spiel("ich würde gerne sogar auf 9 grad gehen aber trotzdem kappstadt ergänzen",
-      // Laut Protokoll las der Kern die 9 Grad selbst (spanne_vom_kern) - das Modell schickte keine
-      { richtung: "kalt", zieleAuswahl: ["lappland", "island", "ostsee", "tirol", "newyork", "wien", "kapstadt"] }, pK,
+      // Seit 27.12.2026 kommt die Gradzahl immer vom Modell
+      { richtung: "kalt", mindestGrad: 9, zieleAuswahl: ["lappland", "island", "ostsee", "tirol", "newyork", "wien", "kapstadt"] }, pK,
       { gefragt: "ziel", richtungRegionen: pK.zieleErlaubt.slice(), spanneOffen: { grenze: 12, weiter: 16 },
         gespraech: [{ role: "user", content: "Eher kalt" }, { role: "assistant", content: "Bei 12 Grad bleiben oder auf 16 gehen?" },
           { role: "user", content: "ich würde gerne sogar auf 9 grad gehen aber trotzdem kappstadt ergänzen" }] });
@@ -3929,7 +3936,7 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     // Seit dem 28.11.2026: "Hotel" in einem laengeren Satz kommt als Rueckfrage; jaStand = nach dem "Ja"
     const k1ja = jaStand(k1.p, k1.kern.lauf);
     pruefe("Kombiniert: Hotel wird als Art gesetzt", [k1ja.typ, k1ja.artGenannt, k1ja.artErwaehnt ?? null], ["hotel", true, null]);
-    pruefe("Kombiniert: Auswahl Mallorca, Krabi, Kyoto - kein festes Ziel Mallorca", [k1.p.zielId ?? null, (k1.p.zieleAuswahl || []).slice().sort().join(",")], [null, "krabi,kyoto,mallorca"]);
+    pruefe("Kombiniert: Auswahl Mallorca, Krabi, Kyoto - kein festes Ziel Mallorca", [k1ja.zielId ?? null, (k1ja.zieleAuswahl || []).slice().sort().join(",")], [null, "krabi,kyoto,mallorca"]);
     const k2 = await spiel(satzK, {}, { erwachsene: 1, kinder: 1, kinderAlter: [17] }, { gefragt: "art" });
     // Seit dem 27.11.2026: die drei Ziele kommen als Rueckfrage ("Habe ich dich richtig verstanden: nach Mallorca oder Krabi oder Kyoto?")
     const k2ja = jaStand(k2.p, k2.kern.lauf);

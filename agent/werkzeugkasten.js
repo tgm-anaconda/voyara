@@ -797,9 +797,165 @@ const Werkzeugkasten = {
     "fünfte": 4, "fünftes": 4, "fünfter": 4, "fünften": 4, fuenfte: 4, "5": 4,
     sechste: 5, sechstes: 5, sechster: 5, sechsten: 5, "6": 5,
   },
+  /* Der Kern erinnert, das Modell entscheidet (27.12.2026).
+     ------------------------------------------------------------------
+     Tom: "dass der Kern wirklich entscheidet, wuerde ich nicht machen. Er soll
+     nur quasi das Modell unterstuetzen duerfen." Fehlt nach der ersten Lesung
+     etwas, das im Satz zu stehen scheint, liest das Modell ihn noch einmal und
+     bekommt den Hinweis dazu. Was es dann eintraegt, laeuft durch dieselben
+     Pruefungen wie jeder andere Wert. Sagt es "nicht gemeint", bleibt es
+     dabei; faellt die Lesung aus, fragt der Kern nach. Gesetzt wird nie. */
+  erinnertNein(kern, thema) { const e = kern.lauf.erinnert; return !!e && e.zug === kern.lauf.zugSeit && e.nein.includes(thema); },
+  ERINNERN_MS: 6000,
+  // Liefert null, wenn nichts nachzulesen ist (dann wartet niemand)
+  erinnern(a, kern) {
+    const l = kern.lauf;
+    const du = String([...(l.gespraech || [])].reverse().find((n) => n.role === "user")?.content || "");
+    if (l.chipFest || !du.trim() || (l.erinnert && l.erinnert.zug === l.zugSeit && l.erinnert.du === du)) return null;
+    const punkte = this.erinnerungen(a, kern, du);
+    l.erinnert = { zug: l.zugSeit, du, nein: [], ohne: punkte.map((x) => x.thema) };   // nein = nicht gemeint, ohne = keine Lesung
+    if (!punkte.length || typeof Modell === "undefined" || !Modell.erinnern || (typeof Zeiger !== "undefined" && Zeiger.abbruch)) return null;
+    return this.erinnerungLesen(a, kern, du, punkte);
+  },
+  async erinnerungLesen(a, kern, du, punkte) {
+    const l = kern.lauf;
+    const def = this.alleDefinitionen().find((d) => d.function.name === "stand_merken"), P = def.function.parameters.properties, felder = {};
+    for (const f of new Set(punkte.flatMap((x) => x.felder))) {
+      const { type, enum: e, ...rest } = P[f] || {};
+      if (type) felder[f] = f === "hausfrage" ? P[f] : { ...rest, type: [type, "null"], ...(e ? { enum: [...e, null] } : {}) };
+    }
+    const werkzeug = { type: "function", function: { name: "stand_merken", description: "Zweiter Blick auf die letzte Nachricht der Person. Fuell jedes Feld aus; null oder leere Listen, wenn sie dazu nichts sagt oder will.",
+      parameters: { type: "object", properties: felder, required: Object.keys(felder) } } };
+    const stand = `${kern.standFuerModell?.() || ""}\n\nERINNERUNG: Beim ersten Lesen der letzten Nachricht blieb etwas offen. Lies sie noch einmal genau. Die Hinweise sind nur Vermutungen, du entscheidest:\n${punkte.map((x) => `- ${x.hinweis}`).join("\n")}`;
+    const nachrichten = (l.gespraech || []).filter((n) => typeof n.content === "string" && n.content && ["user", "assistant"].includes(n.role)).slice(-5).map((n) => ({ role: n.role, content: n.content }));
+    const proben = punkte.map((x) => x.probe).filter(Boolean);
+    let z = null;
+    try {
+      z = await Promise.race([Modell.erinnern({ nachrichten, werkzeug, stand: stand.slice(-6000), text: du, gegenprobe: proben.length ? Object.assign({}, ...proben) : null }), new Promise((f) => setTimeout(() => f(null), this.ERINNERN_MS))]);
+    } catch { z = null; }
+    const da = (x) => x != null && x !== "" && !(Array.isArray(x) && !x.length);
+    for (const x of punkte) {
+      const drin = z && typeof z === "object" ? x.felder.filter((f) => f in z) : [];
+      if (!drin.length) continue;   // keine Lesung: der Kern fragt nach
+      l.erinnert.ohne = l.erinnert.ohne.filter((y) => y !== x.thema);
+      const voll = drin.filter((f) => da(z[f]) && (f !== "hausfrage" || this.hausfrageLesen(z[f])));
+      if (!voll.length) { l.erinnert.nein.push(x.thema); continue; }
+      if (x.raus) for (const f of x.raus) delete a[f];
+      for (const f of voll) a[f] = z[f];
+      a.selbst_genannt = [...new Set([...[].concat(a.selbst_genannt || []), ...voll])];   // darauf angesprochen: das Modell steht dafuer ein
+    }
+    kern.notieren("erinnert", { themen: punkte.map((x) => x.thema), nein: l.erinnert.nein, gelesen: !!z });
+  },
+  /* Was im Satz zu stehen scheint und im Formular fehlt. probe: was ein Modell
+     antwortet, das dem Hinweis folgt - nur fuer die Drehbuecher der Tests. */
+  erinnerungen(a, kern, du) {
+    const l = kern.lauf, p = l.profil || {}, raus = [], frage = a.nachricht_art === "frage";
+    const name = (id) => (typeof ZIEL_NACH_ID !== "undefined" ? ZIEL_NACH_ID[id]?.name : null) || id, nenn = (ids) => ids.map((id) => `${name(id)} (${id})`).join(", ");
+    const hat = (x) => x != null && x !== "" && !(Array.isArray(x) && !x.length);
+    // Ziel
+    const satzZ = this.zusageTeil(du, "ziel"), aus = [...(p.zieleAus || []), ...(a.zieleAus || [])], frei = (ids) => ids.filter((id) => !aus.includes(id));
+    if (a.ziel === undefined && a.zieleAuswahl === undefined && !p.zielId && !(p.zieleAuswahl || []).length) {
+      const { ids, rein } = this.zielImText(satzZ, l);
+      if (frei(ids).length) raus.push({ thema: "ziel", felder: ["zieleAuswahl"], hinweis: `Im Satz steht vielleicht ein Reiseziel: ${nenn(frei(ids))}. Will sie dort suchen, trag die ids in zieleAuswahl ein. Nur gefragt, erwaehnt oder abgelehnt: null.`, probe: rein ? { zieleAuswahl: ids } : null });
+    } else if (hat(a.zieleAuswahl) || hat(a.ziel)) {
+      const jetzt = hat(a.zieleAuswahl) ? [].concat(a.zieleAuswahl).map((x) => String(x).toLowerCase()) : [String(a.ziel).toLowerCase().trim()];
+      const imText = frei(this.zieleAusText(satzZ, { locker: true })), fehlt = imText.filter((id) => !jetzt.includes(id));
+      if (fehlt.length && imText.some((id) => jetzt.includes(id)) && (hat(a.zieleAuswahl) || !this.regionGenannt(l, jetzt[0], { einzeln: true }))) raus.push({ thema: "zieleAuswahl", felder: ["zieleAuswahl"], raus: ["ziel"],
+        hinweis: `Als Ziel steht bisher ${nenn(jetzt)}. Der Satz passt auch auf ${nenn(fehlt)}. Trag in zieleAuswahl ALLE ids ein, die sie als Ziel moechte.`, probe: { zieleAuswahl: [...new Set([...jetzt, ...fehlt])] } });
+    }
+    // Hotel oder Ferienwohnung, Flug, Anzahl
+    if (!a.typ && a.artEgal == null && !p.artGenannt && (l.gefragt === "art" || l.zuletztGefragt === "art")) {
+      const s = this.zusageTeil(du, "art"), { nennt, beides, frageNachAngebot } = this.artImText(s, true, a);
+      if (nennt || (beides && !frageNachAngebot)) raus.push({ thema: "art", felder: ["typ", "artEgal"], hinweis: `Zur Unterkunft scheint etwas dazustehen (${beides ? "Hotel und Ferienwohnung" : nennt === "hotel" ? "Hotel" : "Ferienwohnung"}). Nur eines: typ. Beides recht oder egal: artEgal = true.`,
+        probe: this.reinerWert(s) ? (beides ? { artEgal: true } : { typ: nennt }) : null });
+    }
+    if (a.flug === undefined && p.flug == null) {
+      const { wert, rein } = this.flugImText(this.zusageTeil(du, "flug"));
+      if (wert !== null) raus.push({ thema: "flug", felder: ["flug"], hinweis: "Im Satz scheint etwas zum Flug zu stehen. Will sie einen Flug dazu: true, nur die Unterkunft oder eigene Anreise: false.", probe: rein ? { flug: wert } : null });
+    }
+    if (a.anzahlVorschlaege == null) {
+      const s = this.zusageTeil(du, "art"), n = l.anzahlGelesen || this.anzahlImText(s);
+      if (n) raus.push({ thema: "anzahl", felder: ["anzahlVorschlaege"], hinweis: `Die ${n} im Satz ist vielleicht die Zahl der Haeuser, die sie vorgeschlagen haben will.`, probe: l.anzahlGelesen || this.reinerWert(s) ? { anzahlVorschlaege: n } : null });
+    }
+    // Gradfrage, Naechte und "Verpflegung ist egal": Thema da, Wert fehlt
+    if (l.spanneOffen && a.mindestGrad == null) {
+      const g = this.gradImText(this.zusageTeil(du, "ziel"), l.spanneOffen);
+      if (g != null) raus.push({ thema: "grad", felder: ["mindestGrad"], hinweis: `Gefragt war, wie warm es mindestens sein soll. Vielleicht meint sie ${g} Grad.`, probe: { mindestGrad: g } });
+    }
+    const gemeldet = [].concat(a.selbst_genannt || []);
+    if (gemeldet.some((x) => ["naechte", "dauer"].includes(x)) && a.naechte == null && a.wochen == null && !a.dauer_aenderung && p.naechte) {
+      const n = [...new Set((du.match(/\d{1,2}/g) || []).map(Number))].filter((x) => x !== p.naechte && x >= 1 && x <= 28);
+      if (n.length === 1 && !/woche|uhr|euro|€|grad|person|kind|erwachsen/i.test(du)) raus.push({ thema: "naechte", felder: ["naechte"], hinweis: `Du hast die Dauer als genannt gemeldet, aber keine Zahl eingetragen. Vielleicht meint sie ${n[0]} Naechte.`, probe: { naechte: n[0] } });
+    }
+    if (gemeldet.includes("verpflegung") && a.verpflegung == null && a.verpflegungEgal == null && p.verpflegung && this.VERPFLEGUNG_EGAL.test(du)) raus.push({ thema: "verpflegungEgal", felder: ["verpflegungEgal"], hinweis: "Vielleicht sagt sie, dass ihr die Verpflegung egal ist. Dann true, sonst null.", probe: { verpflegungEgal: true } });
+    // Ist die Wunschfrage beendet?
+    if (l.wunschEndeVermutet && !l.wuenscheGenug && a.ausstattungEgal !== true) raus.push({ thema: "wunschEnde", felder: ["ausstattungEgal"], hinweis: "Vielleicht sagt sie, dass sie keine (weiteren) Wuensche hat oder ihr alles gleich wichtig ist. Dann ausstattungEgal = true, sonst null.", probe: { ausstattungEgal: true } });
+    // Frage zu den Haeusern: Haus und Thema fehlen
+    const hf = this.hausfrageLesen(a.hausfrage), haeuser = this.vorlageSichtbar(l), fragt = frage || /\?\s*$/.test(du) || this.FRAGE_OHNE_ZEICHEN.test(du);
+    if (!hf && !a.faq_eintrag && a.will_neue_auswahl !== true && (haeuser.length || l.gewaehlt) && fragt) {
+      const genannt = this.hausNennungen(l, true).map((x) => `"${x.wort}" ist ${typeof getItemById === "function" ? getItemById(x.id)?.name : ""} (${x.id})`);
+      raus.push({ thema: "hausfrage", felder: ["hausfrage"], hinweis: `Fragt sie etwas zu den Haeusern? Dann trag in hausfrage die ids und das Thema ein. ${genannt.length ? `${genannt.join(", ")}. ` : ""}"Das erste", "das zweite" meint immer den Platz auf dem Bildschirm, nie den Rang. Fragt sie nichts zu Haeusern: leere Listen.` });
+    }
+    // Ein Eintrag im FAQ koennte passen
+    if (!a.faq_eintrag && !frage && !hf && !["anweisung", "einwand"].includes(a.nachricht_art) && (fragt || this.FRAGE_HINWEIS.test(du.trim())) && typeof faqSuchen === "function") {
+      let t = null; try { t = faqSuchen(du, 1)[0]; } catch { t = null; }
+      const id = t?.id || t?.eintrag?.id;
+      if (id && (!haeuser.length || !a.nachricht_art)) raus.push({ thema: "faq", felder: ["faq_eintrag"], hinweis: `Der Eintrag "${this.faqListe().find((e) => e.id === id)?.frage || id}" (${id}) koennte ihre Frage beantworten. Passt er oder ein anderer genau, trag ihn ein, sonst null.`, probe: { faq_eintrag: id } });
+    }
+    return raus;
+  },
+  // Regionen im Satz und ob er nur daraus besteht
+  zielImText(satz, lauf) {
+    let ids = this.zieleAusText(satz), nurName = false;
+    if (!ids.length && [lauf.gefragt, lauf.zuletztGefragt].includes("ziel") && satz.trim().split(/\s+/).length <= 4) ids = this.zieleAusText(satz, { locker: true });
+    if (!ids.length && !this.ORT_NUR_ERWAEHNT.test(satz)) { ids = this.zieleAusText(satz, { locker: true }); nurName = ids.length > 0; }
+    const namen = Object.fromEntries(ids.map((id, i) => [`n${i}`, String((typeof ZIEL_NACH_ID !== "undefined" ? ZIEL_NACH_ID[id]?.name : null) || id)]));
+    return { ids, rein: !nurName && this.reinerWert(satz.replace(/\b(nach|auf|in|oder)\b/gi, " "), namen) };
+  },
+  VERPFLEGUNG_EGAL: /\b(verpflegung|essen|pension)\b[^.!?]{0,30}\b(egal|offen|gleich|nicht (so )?wichtig)\b|\b(egal|offen)\b[^.!?]{0,20}\b(verpflegung|essen)\b/i,
+  // Welche Gradzahl die Antwort auf die Gradfrage zu nennen scheint
+  gradImText(satz, spanne) {
+    const nennt = (n) => new RegExp(`(^|[^0-9])${n}([^0-9]|$)`).test(satz), stufen = (spanne.stufen || []).filter(nennt);
+    if (stufen.length === 1) return stufen[0];
+    if (nennt(spanne.weiter) && !nennt(spanne.grenze)) return spanne.weiter;
+    if (/bleib/i.test(satz) && !nennt(spanne.weiter)) return spanne.grenze;
+    const eigen = satz.match(/(^|[^0-9])(-?\d{1,2})\s*(grad|°)/i); if (eigen) return Number(eigen[2]);
+    const nackt = satz.match(/\d+/g) || [];
+    return nackt.length === 1 && +nackt[0] >= 5 && +nackt[0] <= 38 && !/€|euro|n(ä|ae)cht|tage?\b|woche|person|uhr|stunde|stern|meter|km\b/i.test(satz) ? +nackt[0] : null;
+  },
+  flugImText(satz) {
+    const nein = /ohne flug|kein flug|nicht fliegen|mit dem auto|fahren wir|selbst anreisen|eigene anreise/i.test(satz), ja = /mit flug|flug dazu|fliegen wir|wir fliegen|flug mitbuchen/i.test(satz);
+    return { wert: nein === ja ? null : ja, rein: /^\s*(ja,?\s*)?(ohne\s+flug|kein(en)?\s+flug|mit\s+flug|flug\s+dazu)(\s+bitte)?\s*[.!]?\s*$/i.test(satz) };
+  },
+  /* Die Zahl muss zum Vorschlag gehoeren, nicht zu Naechten oder Reisenden
+     ("4 Naechte, zeig mir mal die Hotels" sind keine vier Vorschlaege). */
+  anzahlImText(satz) {
+    const m = String(satz).match(/\b(\d|zwei|drei|vier|fünf|fuenf|sechs)\s+(?:(?:der|die|besten|beste|passende[nr]?|gute[nr]?)\s+){0,2}(?:vorschl\w*|h[äa]user|hotels|wohnungen|st[üu]ck|raus\w*)|\b(?:such|zeig|nenn|schlag)\w*\s+(?:(?:mir|uns|bitte|mal|die|besten)\s+){0,3}(\d|zwei|drei|vier|fünf|fuenf|sechs)\b/i);
+    const roh = m ? (m[1] || m[2] || "").toLowerCase() : "", n = { zwei: 2, drei: 3, vier: 4, "fünf": 5, fuenf: 5, sechs: 6 }[roh] ?? parseInt(roh, 10);
+    return Number.isFinite(n) && n >= 2 && n <= 6 ? n : null;
+  },
+  // Was im Satz zur Unterkunftsart steht (nur zum Erinnern und Nachfragen)
+  artImText(letzteNachricht, antwortAufArt, a) {
+    const beides = /\b(beide[sn]?|sowohl)\b/i.test(letzteNachricht)
+      || /\bauch\s+(gern(e)?\s+)?(ein(e|en)?\s+)?(hotels?|ferienwohn\w*|fewo|apartments?|ferienh(a|ä)us\w*)/i.test(letzteNachricht)
+      || /(hotels?|ferienwohn\w*)\s+(oder|und|bzw\.?)\s+(ferienwohn\w*|hotels?)/i.test(letzteNachricht)
+      || (antwortAufArt && /^\s*(egal|alles|beides|ist (mir )?egal)\b/i.test(letzteNachricht));
+    /* Eine Frage nach dem Angebot ist keine Erwaehnung (21.11.2026).
+       Gemeldet: "Erstmal wuerde ich gerne wissen, wie viele Hotels
+       ihr anbietet?" - und spaeter "Du hattest Hotel erwaehnt, soll
+       ich nur nach Hotels suchen?". Gefragt war nach der Groesse des
+       Katalogs, nicht nach der eigenen Reise. Nur diese Fragen sind
+       ausgenommen; "ein Hotel am Strand waere schoen" zaehlt weiter. */
+    // Auch direkt nach der Artfrage, wenn das Modell selbst "Frage" meldet (24.11.2026)
+    const frageNachAngebot = (!antwortAufArt || (a.nachricht_art === "frage" && !["ja", "teilweise"].includes(a.frage_beantwortet))) && (/\b(wie\s*viele|wieviele|anzahl|anbiet\w*|bietet|im angebot)\b/i.test(letzteNachricht) || this.istSachfrage(letzteNachricht));
+    const nennt = frageNachAngebot ? null : /\bhotels?\b/i.test(letzteNachricht) ? "hotel"
+      : (/ferienwohnung|ferienhaus|fewo|apartment|appartement/i.test(letzteNachricht) ? "apartment" : null);
+    return { nennt, beides, frageNachAngebot };
+  },
   /* Ersetzen die neuen Regionen die bisherigen, oder kommen sie dazu? Das
      entscheidet das Modell (26.12.2026): im Formular (ziele_ersetzen), sonst in
-     einer kurzen zweiten Lesung. Nur wenn auch die ausfaellt, gilt `ausfall`. */
+     einer kurzen zweiten Lesung. Faellt auch die aus, fragt der Kern. `ausfall`
+     ist nur seine Vermutung fuer die Gegenprobe. */
   async zieleErsetzen(a, kern, satz, bisher, neue, ausfall = false) {
     if (typeof a.ziele_ersetzen === "boolean") return a.ziele_ersetzen;
     if (!bisher.length || neue.every((id) => bisher.includes(id)) && neue.length === bisher.length) return false;
@@ -807,7 +963,10 @@ const Werkzeugkasten = {
     if (schon && schon.satz === satz && schon.neue === neue.join()) return schon.ersetzt;
     const N = (ids) => ids.map((id) => ZIEL_NACH_ID[id]?.name || id).join(", ");
     const w = typeof Absicherung !== "undefined" ? await Absicherung.auswahlLesen(kern, satz, [{ key: "ersetzt", label: `Nur noch ${N(neue)}, nicht mehr ${N(bisher)}` }, { key: "dazu", label: `${N(neue)} zusaetzlich zu ${N(bisher)}` }], ausfall ? "ersetzt" : "dazu") : null;
-    const ersetzt = w === "ersetzt" || (w !== "dazu" && ausfall);
+    /* Keine Lesung (27.12.2026): Woerter wie "statt" entscheiden nicht mehr.
+       Nichts geht verloren, und der Kern fragt. */
+    const ersetzt = w === "ersetzt";
+    if (w === null) l.ersetzenFrage = { neue: neue.slice(), bisher: bisher.filter((id) => !neue.includes(id)), zug: l.zugSeit };
     l.zieleGelesen = { satz, neue: neue.join(), ersetzt };
     kern.notieren("ziele_ersetzen_gelesen", { wahl: w });
     return ersetzt;
@@ -822,16 +981,17 @@ const Werkzeugkasten = {
     return k.length === v.length && k.every((id) => v.includes(id)) ? k.slice() : v.slice();
   },
   // Welche Haeuser der Vorlage die letzte Nachricht nennt, beim Namen oder mit Platz: [{ id, wort }]
-  hausNennungen(lauf) {
+  // weit: auch "am zweiten" (nur fuer den Hinweis ans Modell, sonst waere es oft ein Datum)
+  hausNennungen(lauf, weit = false) {
     const v = this.vorlageSichtbar(lauf), raus = [];
     if (!v.length) return raus;
     const text = String([...(lauf.gespraech || [])].reverse().find((n) => n.role === "user")?.content || "").toLowerCase();
-    const dazu = (id, wort) => { if (id && !raus.some((x) => x.id === id)) raus.push({ id, wort }); };
+    const dazu = (id, wort, platz) => { if (id && !raus.some((x) => x.id === id)) raus.push({ id, wort, ...(platz != null ? { platz } : {}) }); };
     for (const id of v) { const n = String((typeof getItemById === "function" ? getItemById(id)?.name : null) || "").toLowerCase(); if (n && text.includes(n)) dazu(id, n); }
-    const re = /(?<![a-zäöüß])(?:das|die|der|den|dem|beim|vom|zum|nummer|nr\.?|vorschlag)\s*(erste[nmrs]?|zweite[nmrs]?|dritte[nmrs]?|vierte[nmrs]?|f(?:ü|ue)nfte[nmrs]?|sechste[nmrs]?|letzte[nmrs]?|[1-6])(?![a-zäöüß0-9])(?!\.?\s*(?:\d|januar|februar|m(?:ä|ae)rz|april|mai|juni|juli|august|september|oktober|november|dezember))(?!\s+(?:mal|tag|woche|monat|wochenende|zimmer|kind|bild|foto|bewertung|uhr|n(?:ä|ae)cht|person|leute|euro|€))/g;
-    for (const m of text.matchAll(re)) {
+    const re = /(?<![a-zäöüß])(?:das|die|der|den|dem|im|beim|vom|zum|nummer|nr\.?|vorschlag)\s*(erste[nmrs]?|zweite[nmrs]?|dritte[nmrs]?|vierte[nmrs]?|f(?:ü|ue)nfte[nmrs]?|sechste[nmrs]?|letzte[nmrs]?|[1-6])(?![a-zäöüß0-9])(?!\.?\s*(?:\d|januar|februar|m(?:ä|ae)rz|april|mai|juni|juli|august|september|oktober|november|dezember))(?!\s+(?:mal|tag|woche|monat|wochenende|zimmer|kind|bild|foto|bewertung|uhr|n(?:ä|ae)cht|person|leute|euro|€))/g;
+    for (const m of (weit ? text.replace(/\bam\s+/g, "vom ") : text).matchAll(re)) {
       const w = m[1].replace(/^letzte.*/, "letzte").replace(/m$/, "n");
-      dazu(v[w === "letzte" ? v.length - 1 : this.ORDNUNG[w]], m[0].trim());
+      dazu(v[w === "letzte" ? v.length - 1 : this.ORDNUNG[w]], m[0].trim(), w === "letzte" ? -1 : this.ORDNUNG[w]);
     }
     return raus;
   },
@@ -846,6 +1006,13 @@ const Werkzeugkasten = {
     // "nicht das erste, sondern das andere", "ausser dem zweiten": da steht mehr als ein Haus im Satz, das liest nur das Modell
     const text = String([...(lauf.gespraech || [])].reverse().find((x) => x.role === "user")?.content || "");
     if (/\b(ander\w*|nicht|kein\w*|sondern|statt|anstatt|au(ß|ss)er|ohne|als)\b/i.test(text)) return null;
+    /* Standen eben nur einzelne Haeuser in der Tabelle, kann "das zweite" auch
+       die zweite Spalte sein (27.12.2026): dann fragt er. */
+    const v = lauf.letzterVergleich, m = n.length === 1 && n[0].platz != null ? n[0].platz : null;
+    if (v && m != null && v.ids.length < this.vorlageSichtbar(lauf).length && (lauf.gespraech || []).filter((x) => x.role === "user").length - v.nutzerN === 1) {
+      const spalte = v.ids[m === -1 ? v.ids.length - 1 : m];
+      if (spalte && spalte !== n[0].id) return id === spalte ? n[0].id : spalte;
+    }
     return id && n.length === 1 && n[0].id !== id && (lauf.letzteVorlage || []).includes(id) ? n[0].id : null;
   },
 
@@ -6183,6 +6350,8 @@ const Werkzeugkasten = {
   werkzeuge: {
     async stand_merken(a, kern) {
       const p = kern.lauf.profil;
+      const erinnerung = Werkzeugkasten.erinnern(a, kern);
+      if (erinnerung) await erinnerung;
       {
         const h = Werkzeugkasten.hausfrageLesen(a.hausfrage);
         kern.lauf.hausfrage = h ? { ...h, zug: kern.lauf.zugSeit || 0 } : null;
@@ -6511,19 +6680,19 @@ const Werkzeugkasten = {
       }
       /* Thema gemeldet, Wert vergessen (25.11.2026): Auf "mach aus den 7
          Naechten bitte 10" meldete das Modell nur selbst_genannt: naechte.
-         Dann liest der Kern selbst. */
+         Dann liest das Modell noch einmal (erinnern), sonst fragt der Kern. */
       if (genannt.some((x) => ["naechte", "dauer"].includes(x)) && a.naechte == null && p.naechte
         && !(kern.lauf.leseKonflikt?.feld === "naechte" && kern.lauf.leseKonflikt.zug === kern.lauf.zugSeit)) {
         const t = String(kern.lauf.gespraech.filter((n) => n.role === "user").slice(-1)[0]?.content || "").toLowerCase();
         const n = [...new Set([...(t.match(/\d{1,2}/g) || []).map(Number), ...(t.match(/[a-zäöüß]{3,}/g) || []).map((w) => Werkzeugkasten.selbstZahl(w)).filter((x) => x != null)])].filter((x) => x !== p.naechte && x >= 1 && x <= 28);
-        if (n.length === 1 && !/woche|uhr|euro|€|grad|person|kind|erwachsen/.test(t)) { a.naechte = n[0]; kern.notieren("nachgelesen", { feld: "naechte", wert: n[0] }); }
+        if (n.length === 1 && !/woche|uhr|euro|€|grad|person|kind|erwachsen/.test(t) && !Werkzeugkasten.erinnertNein(kern, "naechte")) { Werkzeugkasten.kandidatMerken(kern, "dauer", { naechte: n[0] }); kern.notieren("naechte_rueckfrage", { wert: n[0] }); }
       }
       /* "Verpflegung ist mir dann egal" (25.11.2026, Durchlauf 1): Thema
          gemeldet, aber kein Wert - und die alte Vorgabe blieb stehen. */
       if (genannt.includes("verpflegung") && a.verpflegung == null && a.verpflegungEgal == null && p.verpflegung
-        && /\b(verpflegung|essen|pension)\b[^.!?]{0,30}\b(egal|offen|gleich|nicht (so )?wichtig)\b|\b(egal|offen)\b[^.!?]{0,20}\b(verpflegung|essen)\b/i.test(Werkzeugkasten.zusageTeil(kern.lauf.gespraech.filter((n) => n.role === "user").slice(-1)[0]?.content || "", "preis"))) {
-        a.verpflegungEgal = true; delete p.verpflegung;
-        kern.notieren("nachgelesen", { feld: "verpflegungEgal", wert: true });
+        && Werkzeugkasten.VERPFLEGUNG_EGAL.test(Werkzeugkasten.zusageTeil(kern.lauf.gespraech.filter((n) => n.role === "user").slice(-1)[0]?.content || "", "preis")) && !Werkzeugkasten.erinnertNein(kern, "verpflegungEgal")) {
+        Werkzeugkasten.kandidatMerken(kern, "verpflegung", { verpflegungEgal: true, verpflegung: null });
+        kern.notieren("verpflegung_rueckfrage", {});
       }
       const beantwortet = (...themen) => (["ja", "teilweise"].includes(a.frage_beantwortet)
         && themen.includes(kern.lauf.gefragtVorher))
@@ -6541,7 +6710,6 @@ const Werkzeugkasten = {
          nimmt es zu den Regionen bis 20 Grad dazu, nicht zu denen bis 16.
          Begruendung der Regel steht weiter unten beim Setzen der Grenze. */
       const spanne = kern.lauf.spanneOffen || null;
-      let gradNackt = null;
       let spanneEigen = null;
       if (spanne) {
         kern.lauf.spanneOffen = null;
@@ -6554,24 +6722,14 @@ const Werkzeugkasten = {
            dennoch wuerde ich gerne noch Lappland behalten". Gelesen wurden
            nur die beiden angebotenen Zahlen, die 23 kam nicht an. */
         const mitGrad = (n) => new RegExp(`(^|[^0-9])${n}\\s*(grad|°)`, "i").test(letzteS);
-        const stufenGenannt = (spanne.stufen || []).filter((g) => nennt(g));
         if (a.mindestGrad == null) {
-          if (stufenGenannt.length === 1) a.mindestGrad = stufenGenannt[0];
-          else if (nennt(spanne.weiter) && !nennt(spanne.grenze)) a.mindestGrad = spanne.weiter;
-          else if (/bleib/i.test(letzteS) && !nennt(spanne.weiter)) a.mindestGrad = spanne.grenze;
-          else {
-            const eigen = letzteS.match(/(^|[^0-9])(-?\d{1,2})\s*(grad|°)/i);
-            if (eigen) a.mindestGrad = Number(eigen[2]);
-            else {
-              // "mindestens 25 bitte" (25.11.2026): eine nackte Zahl auf die Gradfrage
-              const nackt = letzteS.match(/\d+/g) || [];
-              if (nackt.length === 1 && +nackt[0] >= 5 && +nackt[0] <= 38 && !/€|euro|n(ä|ae)cht|tage?\b|woche|person|uhr|stunde|stern|meter|km\b/i.test(letzteS)) { a.mindestGrad = +nackt[0]; gradNackt = +nackt[0]; }
-            }
+          /* Eine Zahl auf die Gradfrage setzt der Kern nicht mehr selbst
+             (27.12.2026): Das Modell liest noch einmal (erinnern). Faellt das
+             aus, stellt der Kern die Frage mit den Stufen noch einmal. */
+          if (Werkzeugkasten.gradImText(letzteS, spanne) != null && !Werkzeugkasten.erinnertNein(kern, "grad")) {
+            kern.lauf.spanneWieder = { ...spanne };
+            kern.notieren("grad_rueckfrage", { satz: letzteS.slice(0, 80) });
           }
-          /* Gradzahl (28.11.2026, Ben): eine einzelne Zahl auf die Gradfrage liest
-             der Kern selbst - so wie oben (angebotene Stufe, mit "Grad" oder die
-             einzige Zahl ohne andere Einheit). */
-          if (a.mindestGrad != null) kern.notieren("spanne_vom_kern", { grad: a.mindestGrad, satz: letzteS.slice(0, 80) });
           /* G17 Eine Frage bleibt offen, bis sie beantwortet ist (09.12.2026).
              Bens sechster Lauf: auf "Wie warm soll es mindestens sein?" kam
              "mittel warm" - keine Zahl, und die Frage verfiel. Jetzt einmal
@@ -6644,42 +6802,24 @@ const Werkzeugkasten = {
         const letzteG = Werkzeugkasten.zusageTeil((kern.lauf.gespraech || []).filter((n) => n.role === "user").slice(-1)[0]?.content || "", "ziel");   // ABSPRACHE
         if (!Werkzeugkasten.regionGenannt(kern.lauf, idZ, { einzeln: true })) {
           const gebiet = Werkzeugkasten.zieleAusText(letzteG, { locker: true });
-          if (gebiet.length >= 2 && gebiet.includes(idZ)) {
-            a.zieleAuswahl = gebiet; delete a.ziel;
-            kern.notieren("einzelziel_zu_gebiet", { ziel: idZ, auswahl: gebiet });
+          if (gebiet.length >= 2 && gebiet.includes(idZ) && kern.lauf.erinnert?.ohne?.includes("zieleAuswahl")) {
+            delete a.ziel;
+            Werkzeugkasten.kandidatMerken(kern, "ziel", { zieleAuswahl: gebiet, zielId: null, zielOffen: false });
+            kern.notieren("ziel_rueckfrage", { ziele: gebiet });
           }
         }
       }
       if (a.ziel === undefined && a.zieleAuswahl === undefined && !p.zielId && !(p.zieleAuswahl || []).length) {
         const letzteZ = Werkzeugkasten.zusageTeil((kern.lauf.gespraech || []).filter((n) => n.role === "user").slice(-1)[0]?.content || "", "ziel");   // ABSPRACHE
-        let ids = Werkzeugkasten.zieleAusText(letzteZ);
-        /* Eine kurze Antwort auf die Zielfrage ("Skandinavien", "Portugal")
-           braucht kein "nach" davor (zweiter Modell-Lauf). */
-        if (!ids.length && [kern.lauf.gefragt, kern.lauf.zuletztGefragt].includes("ziel") && letzteZ.trim().split(/\s+/).length <= 4) {
-          ids = Werkzeugkasten.zieleAusText(letzteZ, { locker: true });
-        }
-        /* Hat das Modell das Ziel ausgelassen, reicht auch der blosse Ortsname
-           (26.12.2026, echter Lauf: "Eine Woche Mallorca im Juni zu zweit,
-           Hotel" - Mallorca war weg, und niemand hat es gemerkt). Gesetzt
-           wird nichts: Der Kern fragt "Habe ich dich richtig verstanden: ...?" */
-        let nurName = false;
-        if (!ids.length && !Werkzeugkasten.ORT_NUR_ERWAEHNT.test(letzteZ)) {
-          ids = Werkzeugkasten.zieleAusText(letzteZ, { locker: true });
-          nurName = ids.length > 0;
-        }
-        /* Pruefer statt Entscheider (27.11.2026): Nur die reine Antwort
-           ("Kreta", "nach Kreta") traegt der Kern selbst ein. Steht mehr da,
-           fragt er: "Habe ich dich richtig verstanden: nach Kreta?" */
+        /* Gesetzt wird nichts (27.12.2026): Schweigt das Modell auch nach der
+           Erinnerung, fragt der Kern "Habe ich dich richtig verstanden: ...?" */
+        const { ids } = Werkzeugkasten.zielImText(letzteZ, kern.lauf);
         const lk = kern.lauf.leseKonflikt, zk = kern.lauf.zielKonflikt, jetztZ = kern.lauf.zugSeit;
         const offenerStreit = (lk && lk.zug === jetztZ && lk.feld === "zielId") || (zk && zk.zug === jetztZ);
-        const namenZ = Object.fromEntries(ids.map((id, i) => [`n${i}`, String((typeof ZIEL_NACH_ID !== "undefined" ? ZIEL_NACH_ID[id]?.name : null) || id)]));
-        const reinZ = Werkzeugkasten.reinerWert(letzteZ.replace(/\b(nach|auf|in|oder)\b/gi, " "), namenZ);
-        if (ids.length && !offenerStreit && (!reinZ || nurName)) {
+        if (ids.length && !offenerStreit && !Werkzeugkasten.erinnertNein(kern, "ziel")) {
           Werkzeugkasten.kandidatMerken(kern, "ziel", ids.length === 1 ? { zielId: ids[0], zielOffen: false, zieleAuswahl: [] } : { zieleAuswahl: ids, zielId: null, zielOffen: false });
           kern.notieren("ziel_rueckfrage", { ziele: ids });
-        } else if (offenerStreit) { /* die Person entscheidet schon */ }
-        else if (ids.length === 1) { a.ziel = ids[0]; kern.notieren("ziel_vom_kern", { ziele: ids }); }
-        else if (ids.length > 1) { a.zieleAuswahl = ids; kern.notieren("ziel_vom_kern", { ziele: ids }); }
+        }
       }
       if (a.ziel !== undefined) {
         const roh = String(a.ziel).toLowerCase().trim();
@@ -6886,11 +7026,16 @@ const Werkzeugkasten = {
       if (a.zieleAuswahl !== undefined && (p.zieleAuswahl || []).length) {
         const letzteZA = Werkzeugkasten.zusageTeil((kern.lauf.gespraech || []).filter((n) => n.role === "user").slice(-1)[0]?.content || "", "ziel");   // ABSPRACHE
         const imText = Werkzeugkasten.zieleAusText(letzteZA, { locker: true }).filter((id) => !(p.zieleAus || []).includes(id));
+        /* Vom Modell gemeldet, passt aber nicht zu "warm" (Wien): Sie bleibt in
+           der Liste, waehrend die Frage dazu laeuft - sonst ginge sie verloren,
+           wenn die Person nicht darauf antwortet (27.12.2026). */
+        const wartet = imText.filter((id) => (p.zieleVorgemerkt || []).includes(id) && !p.zieleAuswahl.includes(id) && [].concat(a.zieleAuswahl).map((x) => String(x).toLowerCase().trim()).includes(id));
+        if (wartet.length) { p.zieleAuswahl = [...p.zieleAuswahl, ...wartet]; geaendert.push("zieleAuswahl"); }
         const fehlt = imText.filter((id) => !p.zieleAuswahl.includes(id));
-        if (fehlt.length && imText.some((id) => p.zieleAuswahl.includes(id))) {
-          p.zieleAuswahl = [...p.zieleAuswahl, ...fehlt];
-          geaendert.push("zieleAuswahl");
-          kern.notieren("ziele_ergaenzt_aus_text", { ziele: fehlt });
+        // Nur wenn die zweite Lesung ausfiel, und dann als Frage (27.12.2026)
+        if (fehlt.length && kern.lauf.erinnert?.ohne?.includes("zieleAuswahl") && imText.some((id) => p.zieleAuswahl.includes(id))) {
+          Werkzeugkasten.kandidatMerken(kern, "ziel", { zieleAuswahl: [...p.zieleAuswahl, ...fehlt], zielId: null, zielOffen: false });
+          kern.notieren("ziel_rueckfrage", { ziele: fehlt });
         }
         /* Erst "Kreta", dann "doch lieber Teneriffa und Mallorca" (26.12.2026):
            Das feste Ziel blieb stehen und gewann, oben und in der Suche. Nennt
@@ -7014,7 +7159,7 @@ const Werkzeugkasten = {
       const gradRichtung = a.mindestGrad != null && ["warm", "kalt"].includes(a.richtung || p.richtung)
         && new RegExp(`(^|[^0-9])${Math.round(Number(a.mindestGrad))}([^0-9]|$)`).test(Werkzeugkasten.zusageTeil(kern.lauf.gespraech.filter((n) => n.role === "user").slice(-1)[0]?.content || "", "ziel"))
         && !/€|euro|n(ä|ae)cht|tage?\b|woche|person|leute|erwachsen|kind|zimmer|uhr|stern|meter|km\b|jahre|wir sind|zu (zweit|dritt|viert)/i.test(kern.lauf.gespraech.filter((n) => n.role === "user").slice(-1)[0]?.content || "");
-      if (a.mindestGrad != null && (gesagt(/grad|°/i, 1) || spanneZahl || gradNackt === a.mindestGrad || gradRichtung
+      if (a.mindestGrad != null && (gesagt(/grad|°/i, 1) || spanneZahl || spanneEigen === a.mindestGrad || gradRichtung
         || (spanneEigen != null && spanneEigen === Math.round(Number(a.mindestGrad))))) {
         const g = Math.round(Number(a.mindestGrad));
         if (Number.isFinite(g) && g >= -20 && g <= 45) {
@@ -7990,7 +8135,7 @@ const Werkzeugkasten = {
       }
       for (const f of ["preisEgal", "bewertungEgal", "strandEgal", "verpflegungEgal", "ausstattungEgal"]) if (a[f] !== undefined) setze(f, !!a[f]);
       // Auf die Wunschfrage gemeldet heisst das: kein (weiterer) Wunsch - dann ist das Thema durch (27.12.2026)
-      if (a.ausstattungEgal === true && kern.lauf.zuletztGefragt === "gewichtung" && !kern.lauf.wuenscheGenug) {
+      if (a.ausstattungEgal === true && (kern.lauf.zuletztGefragt === "gewichtung" || kern.lauf.wunschEndeVermutet) && !kern.lauf.wuenscheGenug) {
         kern.lauf.wuenscheGenug = true; kern.notieren("wuensche_abgewunken", { durch: "modell" });
       }
       /* Dieselbe Regel wie beim Preis fuer alle Themen (26.12.2026): Das
@@ -8213,8 +8358,8 @@ const Werkzeugkasten = {
          Beide schuetzen einen Wert, den das Modell geschickt hat, vor
          dem Kern. Hier hat das Modell gar keinen geschickt.
 
-         Also liest der Kern es selbst - dieselbe Stelle und dieselbe
-         Art wie bei `preis_gedeutet` und `zeitraum_aus_anreise`: aus der
+         Also las der Kern es selbst (bis 27.12.2026, jetzt fragt er) -
+         dieselbe Stelle und dieselbe Art wie bei `preis_gedeutet` und `zeitraum_aus_anreise`: aus der
          letzten Nachricht der Person, nur bei einer eindeutigen
          Wendung, nur wenn das Modell nichts gesetzt hat, und mit einem
          Ereignis in den Daten.
@@ -8234,13 +8379,8 @@ const Werkzeugkasten = {
         const mit = /\bmit\s+flug|flug\s+(dazu|mit\s+dazu|dabei)|flug\s+(soll|bitte)\s+dazu|inklusive\s+flug|\bflug\s+inklusive/i.test(letzte);
         const lkF = kern.lauf.leseKonflikt;
         const streitF = lkF && lkF.zug === kern.lauf.zugSeit && lkF.feld === "flug";
-        // Nur der reine Satz gilt sofort (27.11.2026); sonst Rueckfrage
-        const reinF = /^\s*(ja,?\s*)?(ohne\s+(den\s+)?flug|kein(en)?\s+flug|mit\s+flug|flug\s+dazu|nur\s+(die\s+|das\s+)?(unterkunft|hotel))(\s+bitte)?\s*[.!]?\s*$/i.test(letzte);
-        if (ohne !== mit && !streitF && reinF) {
-          p.flug = mit;
-          (p.vonPerson ||= {}).flug = true;
-          kern.notieren("flug_vom_kern", { wert: mit, satz: letzte.slice(0, 80) });
-        } else if (ohne !== mit && !streitF) {
+        // Seit 27.12.2026 setzt der Kern auch den reinen Satz nicht mehr: erst liest das Modell noch einmal (erinnern), sonst Rueckfrage
+        if (ohne !== mit && !streitF && !Werkzeugkasten.erinnertNein(kern, "flug")) {
           Werkzeugkasten.kandidatMerken(kern, "flug", { flug: mit });
           kern.notieren("flug_rueckfrage", { wert: mit, satz: letzte.slice(0, 80) });
         }
@@ -8421,21 +8561,10 @@ const Werkzeugkasten = {
         const rohNachricht = (kern.lauf.gespraech || []).filter((n) => n.role === "user").slice(-1).map((n) => String(n.content)).join(" ");
         const letzteNachricht = Werkzeugkasten.zusageTeil(rohNachricht, "art");   // ABSPRACHE: nur aus der Zusage
         const flugNachricht = Werkzeugkasten.zusageTeil(rohNachricht, "flug");
-        const WORTZAHL = { zwei: 2, drei: 3, vier: 4, "fünf": 5, fuenf: 5, sechs: 6 };
-        // Die Zahl muss zum Vorschlag gehoeren, nicht zu Naechten oder
-        // Reisenden ("4 Naechte, zeig mir mal die Hotels" sind keine vier
-        // Vorschlaege) - deshalb steht sie direkt davor oder direkt hinter
-        // der Aufforderung.
-        const m = letzteNachricht.match(/\b(\d|zwei|drei|vier|fünf|fuenf|sechs)\s+(?:(?:der|die|besten|beste|passende[nr]?|gute[nr]?)\s+){0,2}(?:vorschl\w*|h[äa]user|hotels|wohnungen|st[üu]ck|raus\w*)|\b(?:such|zeig|nenn|schlag)\w*\s+(?:(?:mir|uns|bitte|mal|die|besten)\s+){0,3}(\d|zwei|drei|vier|fünf|fuenf|sechs)\b/i);
-        if (m && a.anzahlVorschlaege == null) {
-          const roh = (m[1] || m[2] || "").toLowerCase();
-          const n = WORTZAHL[roh] ?? parseInt(roh, 10);
-          // Nur die reine Antwort ("5", "5 Vorschläge") gilt sofort (28.11.2026), sonst fragt der Kern
-          if (Number.isFinite(n) && n >= 2 && n <= 6) {
-            if (Werkzeugkasten.reinerWert(letzteNachricht)) a.anzahlVorschlaege = n;
-            else { Werkzeugkasten.kandidatMerken(kern, "anzahl", { anzahlVorschlaege: n }); kern.notieren("anzahl_rueckfrage", { anzahl: n }); }
-          }
-        }
+        const nAnz = Werkzeugkasten.anzahlImText(letzteNachricht) || kern.lauf.anzahlGelesen;
+        // Hat das Modell auch beim zweiten Lesen nichts dazu gesagt, fragt der Kern (27.12.2026)
+        if (nAnz && a.anzahlVorschlaege == null && !Werkzeugkasten.erinnertNein(kern, "anzahl")) { Werkzeugkasten.kandidatMerken(kern, "anzahl", { anzahlVorschlaege: nAnz }); kern.notieren("anzahl_rueckfrage", { anzahl: nAnz }); }
+        kern.lauf.anzahlGelesen = null;
         /* Ein beilaeufiges Wort ist keine Entscheidung - aber es zaehlt.
            --------------------------------------------------------------
            Hier wurde jedes Vorkommen von "Hotel" als Festlegung gewertet.
@@ -8475,22 +8604,9 @@ const Werkzeugkasten = {
              jedem Fall festhalten, dass entschieden wurde. */
           /* "auch" nur direkt vor dem Wort (22.11.2026): In "ein Hotel auf
              Malle, auch gern Asien" meint "auch" das Ziel, nicht die Art. */
-          const beides = /\b(beide[sn]?|sowohl)\b/i.test(letzteNachricht)
-            || /\bauch\s+(gern(e)?\s+)?(ein(e|en)?\s+)?(hotels?|ferienwohn\w*|fewo|apartments?|ferienh(a|ä)us\w*)/i.test(letzteNachricht)
-            || /(hotels?|ferienwohn\w*)\s+(oder|und|bzw\.?)\s+(ferienwohn\w*|hotels?)/i.test(letzteNachricht)
-            || (antwortAufArt && /^\s*(egal|alles|beides|ist (mir )?egal)\b/i.test(letzteNachricht));
-          /* Eine Frage nach dem Angebot ist keine Erwaehnung (21.11.2026).
-             Gemeldet: "Erstmal wuerde ich gerne wissen, wie viele Hotels
-             ihr anbietet?" - und spaeter "Du hattest Hotel erwaehnt, soll
-             ich nur nach Hotels suchen?". Gefragt war nach der Groesse des
-             Katalogs, nicht nach der eigenen Reise. Nur diese Fragen sind
-             ausgenommen; "ein Hotel am Strand waere schoen" zaehlt weiter. */
-          // Auch direkt nach der Artfrage, wenn das Modell selbst "Frage" meldet (24.11.2026)
-          const frageNachAngebot = (!antwortAufArt || (a.nachricht_art === "frage" && !["ja", "teilweise"].includes(a.frage_beantwortet))) && (/\b(wie\s*viele|wieviele|anzahl|anbiet\w*|bietet|im angebot)\b/i.test(letzteNachricht) || Werkzeugkasten.istSachfrage(letzteNachricht));
-          const nennt = frageNachAngebot ? null : /\bhotels?\b/i.test(letzteNachricht) ? "hotel"
-            : (/ferienwohnung|ferienhaus|fewo|apartment|appartement/i.test(letzteNachricht) ? "apartment" : null);
+          const { nennt, beides, frageNachAngebot } = Werkzeugkasten.artImText(letzteNachricht, antwortAufArt, a), artNein = Werkzeugkasten.erinnertNein(kern, "art");
           if (nennt && beides) {
-            if (antwortAufArt && Werkzeugkasten.reinerWert(letzteNachricht)) { p.artEgal = true; p.artGenannt = true; delete p.typ; delete p.artErwaehnt; }
+            if (artNein) { /* das Modell hat zweimal gelesen: nicht gemeint */ }
             else if (antwortAufArt) { Werkzeugkasten.kandidatMerken(kern, "art", { artEgal: true, artGenannt: true, typ: null }); kern.notieren("art_rueckfrage", { beides: true }); }
             else p.artErwaehnt = nennt;
           } else if (nennt) {
@@ -8501,28 +8617,22 @@ const Werkzeugkasten = {
                06.10.2026: Auf "Nur Hotels, mit Flug" blieb artEgal stehen
                und typ leer - der Stand sagte "beides", obwohl die Person
                sich gerade entschieden hatte. */
-            /* Nur das einzelne Wort ("Hotel", "eine Ferienwohnung") entscheidet
-               der Kern selbst (28.11.2026). Steht mehr da und schweigt das
-               Modell, fragt er: "Habe ich dich richtig verstanden: ein Hotel?" */
-            if (antwortAufArt && Werkzeugkasten.reinerWert(letzteNachricht)) { setze("typ", nennt); p.artGenannt = true; p.artEgal = false; delete p.artErwaehnt; }
+            /* Hier setzt der Kern nichts mehr (27.12.2026): Schweigt das Modell
+               auch nach der Erinnerung, fragt er: "Habe ich dich richtig
+               verstanden: ein Hotel?" */
+            if (artNein) { /* nicht gemeint */ }
             else if (antwortAufArt) { Werkzeugkasten.kandidatMerken(kern, "art", { typ: nennt, artGenannt: true, artEgal: false }); kern.notieren("art_rueckfrage", { typ: nennt }); }
             else p.artErwaehnt = nennt;
           } else if (antwortAufArt && beides && !frageNachAngebot) {
             // "Beides" allein, ohne das Wort - auch das ist eine Antwort (nur rein, sonst Rueckfrage, 28.11.2026)
-            if (Werkzeugkasten.reinerWert(letzteNachricht)) { p.artEgal = true; p.artGenannt = true; delete p.typ; delete p.artErwaehnt; }
-            else { Werkzeugkasten.kandidatMerken(kern, "art", { artEgal: true, artGenannt: true, typ: null }); kern.notieren("art_rueckfrage", { beides: true }); }
+            if (!artNein) { Werkzeugkasten.kandidatMerken(kern, "art", { artEgal: true, artGenannt: true, typ: null }); kern.notieren("art_rueckfrage", { beides: true }); }
           }
         }
         // "ohne Flug" stand im Satz, kam aber nicht im Stand an - der Agent
         // fragte danach noch einmal nach dem Flug.
         if (a.flug === undefined && p.flug == null) {
-          // Nur der reine Satz gilt sofort (27./28.11.2026), sonst fragt der Kern
-          const nein = /ohne flug|kein flug|nicht fliegen|mit dem auto|fahren wir|selbst anreisen|eigene anreise/i.test(flugNachricht);
-          const ja = /mit flug|flug dazu|fliegen wir|wir fliegen|flug mitbuchen/i.test(flugNachricht);
-          const wert = nein === ja ? null : ja;   // beides oder nichts: offen
-          const reinFl = /^\s*(ja,?\s*)?(ohne\s+flug|kein(en)?\s+flug|mit\s+flug|flug\s+dazu)(\s+bitte)?\s*[.!]?\s*$/i.test(flugNachricht);
-          if (wert !== null && reinFl) a.flug = wert;
-          else if (wert !== null && !(kern.lauf.leseKonflikt && kern.lauf.leseKonflikt.zug === kern.lauf.zugSeit && kern.lauf.leseKonflikt.feld === "flug")) {
+          const { wert } = Werkzeugkasten.flugImText(flugNachricht);   // setzt nichts, der Kern fragt nur (27.12.2026)
+          if (wert !== null && !Werkzeugkasten.erinnertNein(kern, "flug") && !(kern.lauf.leseKonflikt && kern.lauf.leseKonflikt.zug === kern.lauf.zugSeit && kern.lauf.leseKonflikt.feld === "flug")) {
             Werkzeugkasten.kandidatMerken(kern, "flug", { flug: wert });
             kern.notieren("flug_rueckfrage", { wert });
           }
@@ -9952,7 +10062,10 @@ const Werkzeugkasten = {
       const gib = (id) => (typeof getItemById === "function" ? getItemById(id) : null);
       const hfT = Werkzeugkasten.hausfrageJetzt(l);
       let ids = (hfT && hfT.ids.length > 1 ? hfT.ids : Array.isArray(a.ids) && a.ids.length > 1 ? a.ids : (l.letzteVorlage || [])).filter((id) => gib(id));
-      ids = [...new Set(ids)].slice(0, 6);
+      // Spalten wie die Karten, von links nach rechts (27.12.2026): "das zweite" meint dann ueberall dasselbe
+      const platz = Werkzeugkasten.vorlageSichtbar(l), rang = (id) => (platz.includes(id) ? platz.indexOf(id) : 99);
+      ids = [...new Set(ids)].sort((x, y) => rang(x) - rang(y)).slice(0, 6);
+      l.letzterVergleich = { ids: ids.slice(), nutzerN: (l.gespraech || []).filter((n) => n.role === "user").length };
       if (ids.length < 2) return { ergebnis: { fehler: "Zum Vergleichen braucht es mindestens zwei Haeuser.", hinweis: "Sag das in einem Satz und frag, welche Haeuser sie vergleichen moechte." } };
       const items = ids.map(gib);
       const eur = (x) => `${Math.round(x).toLocaleString("de-DE")} €`;
@@ -13351,6 +13464,8 @@ const Werkzeugkasten = {
          dazunehmen koennte. */
       wirkung: {
         [dazu]: (() => {
+          // Hat die Person selbst Regionen gewaehlt, bleibt es bei denen (27.12.2026)
+          if ((p.zieleAuswahl || []).length) return { zieleAuswahl: [...new Set([...p.zieleAuswahl, id])], zielId: null, zielOffen: false, richtung: null, zieleErlaubt: null, zielVorgemerkt: null, zieleVorgemerkt: andere.length ? andere : null };
           const erlaubt = (p.zieleErlaubt || []).filter((x) => x !== id);
           return erlaubt.length
             ? { zieleAuswahl: [...erlaubt, id], zielId: null, zielOffen: false,
@@ -13359,7 +13474,7 @@ const Werkzeugkasten = {
             : { zielId: id, zielOffen: false, richtung: null, zieleErlaubt: null,
               zielVorgemerkt: null, zieleVorgemerkt: andere.length ? andere : null };
         })(),
-        [bleiben]: { zielVorgemerkt: null, zieleVorgemerkt: andere.length ? andere : null },
+        [bleiben]: { ...((p.zieleAuswahl || []).includes(id) && p.zieleAuswahl.length > 1 ? { zieleAuswahl: p.zieleAuswahl.filter((x) => x !== id) } : {}), zielVorgemerkt: null, zieleVorgemerkt: andere.length ? andere : null },
       },
     };
   },
@@ -14205,7 +14320,7 @@ const Werkzeugkasten = {
   },
 
   bestaetigungRueckfrage(p, lauf) {
-    if (!p || !lauf || !(lauf.verworfenWert || lauf.zielKonflikt || lauf.leseKonflikt || lauf.grundlageFrage || lauf.offeneZahl || lauf.reisendeFrage || lauf.kandidatFrage || lauf.ausstattungFrage || lauf.gruppeZuGross || lauf.nurHotelsFrage || lauf.flugWunschKern || lauf.haustierKern || (lauf.ausschlussKern || []).length)) return null;
+    if (!p || !lauf || !(lauf.verworfenWert || lauf.zielKonflikt || lauf.leseKonflikt || lauf.grundlageFrage || lauf.offeneZahl || lauf.reisendeFrage || lauf.kandidatFrage || lauf.ersetzenFrage || lauf.ausstattungFrage || lauf.gruppeZuGross || lauf.nurHotelsFrage || lauf.flugWunschKern || lauf.haustierKern || (lauf.ausschlussKern || []).length)) return null;
     const jetzt = lauf.zugSeit || lauf.runde || true;
     const frisch = (f) => lauf.verworfenWert?.[f] != null && (lauf.verworfenZug || {})[f] === jetzt;
     const schonGefragt = (schl) => !!(lauf.bestaetigtGefragt || {})[schl];
@@ -14299,6 +14414,12 @@ const Werkzeugkasten = {
       return { grund: "bestaetigen", schluessel: `nurhotels:${nh.zahl}`, thema: "art",
         satz: `Ferienwohnungen gibt es auf Voyara nur bis ${this.MAX_REISENDE} Personen. Für ${nh.zahl} Personen kann ich Hotels mit mehreren Zimmern suchen. Soll ich nur nach Hotels suchen?`,
         chips: [JA_H, NEIN_H], wirkung: { [JA_H]: { typ: "hotel", artGenannt: true, artEgal: false }, [NEIN_H]: { personen: null, erwachsene: null, kinder: null, kinderAlter: null } } };
+    }
+    const ef = lauf.ersetzenFrage;
+    if (ef && ef.zug === lauf.zugSeit && ef.bisher.length && !schonGefragt(`ersetzen:${ef.neue.join()}`)) {
+      const N = (ids) => this.aufzaehlung(ids.map((id) => name(id) || id)), nur = `Nur ${N(ef.neue)}`, auch = `Auch ${N(ef.bisher)}`;
+      return { grund: "bestaetigen", schluessel: `ersetzen:${ef.neue.join()}`, thema: "ziel", satz: `Soll ich nur noch nach ${N(ef.neue)} suchen oder weiter auch nach ${N(ef.bisher)}?`, chips: [nur, auch],
+        wirkung: { [nur]: ef.neue.length === 1 ? { zielId: ef.neue[0], zieleAuswahl: [], zielOffen: false } : { zieleAuswahl: ef.neue, zielId: null, zielOffen: false }, [auch]: { zieleAuswahl: [...new Set([...ef.bisher, ...ef.neue])], zielId: null, zielOffen: false } } };
     }
     const kf = lauf.kandidatFrage;
     if (kf && kf.zug === lauf.zugSeit) {
@@ -15998,7 +16119,7 @@ const Werkzeugkasten = {
     const flugAbGefragt = lauf.gefragt === "flugAb" || lauf.zuletztGefragt === "flugAb";
     const naeheFrage = /n(ä|ae)chste[nrs]?\b|am n(ä|ae)chsten|in der n(ä|ae)he/i.test(letzteFrageText)
       && (flugAbGefragt || /flughafen|flughäfen|flughaefen|abflug|fliegen|starten|\bvon\b|\bzu\b/i.test(letzteFrageText));
-    if (naeheFrage && !this.hausfrageJetzt(lauf)) {   // "welches ist am naechsten am Flughafen?" meint die Haeuser, sagt das Modell
+    if (naeheFrage && !this.hausfrageJetzt(lauf) && !(lauf.faqEintrag && lauf.faqEintrag.zug === lauf.zugSeit)) {   // "welches ist am naechsten am Flughafen?" meint die Haeuser, sagt das Modell
       const schluesselN = (lauf.gespraech || []).filter((n) => n.role === "user").length;
       if (lauf.naeheOhneFaq !== schluesselN) { lauf.naeheOhneFaq = schluesselN; lauf.keinZwangFuer = schluesselN; }
       return null;
@@ -16044,9 +16165,7 @@ const Werkzeugkasten = {
            "wochentag" erzwang trotzdem f-flugtage, und die Antwort lautete
            "du kannst an jedem Tag anreisen". Die Stichwortsuche bleibt fuer
            Fragen, die das Modell nicht als Frage erkannt hat (unten). */
-        let treffer = [];
-        if (lauf.artVomModell !== "frage") { try { treffer = faqSuchen(String(nutzer[nutzer.length - 1].content || ""), 1); } catch { treffer = []; } }
-        if (treffer.length) { lauf.faqErzwungenFuer = schluessel; return "faq_nachschlagen"; }
+        // Seit 27.12.2026 erzwingt kein Stichwort mehr das FAQ: Es loest nur die Erinnerung aus (erinnerungen), der Eintrag kommt vom Modell
         /* Eine Frage ohne FAQ-Eintrag: kein Arbeitsmodus (20.11.2026).
            ------------------------------------------------------------
            Ben am 20.11.2026: Fragen aus Allgemeinwissen ("ich wohne in
@@ -16074,28 +16193,6 @@ const Werkzeugkasten = {
         if (lauf.faqErzwungenFuer !== schluessel) { lauf.keinZwangFuer = schluessel; return null; }
       }
       if (lauf.keinZwangFuer && lauf.keinZwangFuer === (lauf.gespraech || []).filter((n) => n.role === "user").length) return null;
-    } else if (typeof faqSuchen === "function" && !["anweisung", "einwand"].includes(lauf.nachrichtArt)
-      && !(lauf.letzteVorlage || []).length) {
-      /* Ein Fragezeichen zaehlt auch (21.11.2026).
-         --------------------------------------------------------------
-         Ben am 21.11.2026: "Erstmal will ich wissen ob ihr auch ueber
-         weinachten fliegt?" - das FAQ hat genau diesen Eintrag, der Agent
-         antwortete trotzdem aus dem Kopf. Das Modell hatte die Nachricht
-         nicht als Frage eingeordnet. Endet sie mit "?", hat mindestens
-         vier Woerter und das FAQ einen Treffer, wird nachgeschlagen. Nur
-         dieser Teil der Regel: Ohne Treffer aendert sich nichts.
-         Nicht bei Anweisung oder Einwand und nicht nach der Vorlage: Die
-         FAQ-Suche ist breit ("Kannst du das erste Haus buchen?" trifft
-         den Eintrag zum Buchungsablauf), dort soll gehandelt werden. */
-      const nutzer = (lauf.gespraech || []).filter((n) => n.role === "user");
-      const schluessel = nutzer.length;
-      const letzte = String(nutzer[nutzer.length - 1]?.content || "").trim();
-      if (schluessel && lauf.faqErzwungenFuer !== schluessel && /\?\s*$/.test(letzte)
-        && letzte.split(/\s+/).length >= 4) {
-        let treffer = [];
-        try { treffer = faqSuchen(letzte, 1); } catch { treffer = []; }
-        if (treffer.length) { lauf.faqErzwungenFuer = schluessel; return "faq_nachschlagen"; }
-      }
     }
     /* Der Monatsvergleich geht allem voran.
        ----------------------------------------------------------------

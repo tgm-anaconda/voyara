@@ -158,7 +158,7 @@ const merke = async (text, args, frage, vor = {}) => {
   const FREI = { richtung: undefined, zielOffen: undefined, zieleErlaubt: undefined };
   for (const [t, a, soll] of [["oder doch lieber Teneriffa und Mallorca", ["teneriffa", "mallorca"], ["mallorca", "teneriffa"]], ["Kreta oder Mallorca", ["kreta", "mallorca"], ["kreta", "mallorca"]],
     ["gerne auch Mallorca und Teneriffa", ["mallorca", "teneriffa"], ["kreta", "mallorca", "teneriffa"]], ["Hotel bitte", ["mallorca", "teneriffa"], ["kreta"]]]) {
-    const r = await zug(t, { zieleAuswahl: a }, "ziel", { ...FREI, zielId: "kreta", monat: 5 }); pruefe(`Nach Kreta: "${t}"`, [...WK.zielListe(r.p)].sort(), soll); }
+    const r = await zug(t, { zieleAuswahl: a, ...(/lieber/.test(t) ? { ziele_ersetzen: true } : {}) }, "ziel", { ...FREI, zielId: "kreta", monat: 5 }); pruefe(`Nach Kreta: "${t}"`, [...WK.zielListe(r.p)].sort(), soll); }
   for (const [t, soll] of [["Hotel, ohne Flug, aber nicht nach Marrakesch und nicht nach Kreta", ["kreta", "marrakesch"]], ["ohne Flug, gerne nach Kreta", []], ["keine Kinder, kein Flug, nicht Wien", ["wien"]], ["Gerne Kreta, aber Mallorca bitte nicht", ["mallorca"]], ["ohne Kinder, nach Kreta, Mallorca nicht", ["mallorca"]]])
     pruefe(`Abgelehnt in "${t}"`, [...KN.ausschlussLesen(t)].sort(), soll);
   // Alltagssaetze (26.12.2026): 19 davon galten faelschlich als Absage an die Region

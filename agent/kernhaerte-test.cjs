@@ -115,7 +115,8 @@ async function lauf(thema, vor, du, args, zusatz = {}) {
   // --- Teil 4b: die Gradfrage ---
   const GR = { ...H, richtung: "warm", zieleErlaubt: ["mallorca", "kreta", "krabi"] };
   for (const [du, soll] of [["19 ist mir zu kalt", null], ["wie warm ist es bei 19 Grad?", null], ["nicht bei 19 bitte", null], ["letztes Jahr hatten wir 19 Grad, das war furchtbar", null], ["auf 19 gehen", 19], ["19 Grad reichen", 19], ["mindestens 25", 25], ["10 Nächte", null], ["bis 150 Euro", null]]) {
-    const r = await lauf("ziel", GR, du, JA, { spanneOffen: { grenze: 22, weiter: 19 } });
+    const altM = ctx.Modell; ctx.Modell = { ...(altM || {}), nachlesen: altM?.nachlesen || (async () => null), erinnern: async (k) => k.gegenprobe };   // das Modell folgt der Erinnerung (27.12.2026)
+    const r = await lauf("ziel", GR, du, JA, { spanneOffen: { grenze: 22, weiter: 19 } }); ctx.Modell = altM;
     werte("grad", (r.p.mindestGrad ?? null) === soll, `"${du}" -> ${r.p.mindestGrad}`);
   }
   // --- Teil 4c: Bezug auf anderes - nur das Modell kennt den Zusammenhang ---

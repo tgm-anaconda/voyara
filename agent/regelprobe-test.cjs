@@ -143,11 +143,12 @@ const merke = async (text, args, frage, vor = {}) => {
   pruefe("G13 Gegenprobe: Modell waehlt Eintrag -> FAQ", fq("kann ich stornieren?", "frage", "f-storno"), "faq_nachschlagen");
 
   /* ---------- G17 Gradfrage ---------- */
-  const grad = async (t, extra = {}) => { const pp = JSON.parse(JSON.stringify({ ...BEN5, mindestGrad: undefined })); const k = kern(pp, t, "ziel"); Object.assign(k.lauf, extra); k.lauf.spanneOffen = { grenze: 22, weiter: 15, stufen: [19, 15] };
-    await WK.werkzeuge.stand_merken.call(WK, { nachricht_art: "antwort", frage_beantwortet: "ja" }, k); return { p: pp, l: k.lauf }; };
+  const grad = async (t, extra = {}, args = {}) => { const pp = JSON.parse(JSON.stringify({ ...BEN5, mindestGrad: undefined })); const k = kern(pp, t, "ziel"); Object.assign(k.lauf, extra); k.lauf.spanneOffen = { grenze: 22, weiter: 15, stufen: [19, 15] };
+    await WK.werkzeuge.stand_merken.call(WK, { nachricht_art: "antwort", frage_beantwortet: "ja", ...args }, k); return { p: pp, l: k.lauf }; };
   pruefe("G17 'schön warm halt' -> einmal enger nachfragen", !!(await grad("schön warm halt")).l.spanneWieder, true);
   pruefe("G17 'egal' -> nicht noch einmal", !!(await grad("egal")).l.spanneWieder, false);
-  pruefe("G17 'ab 15 grad' -> beantwortet", (await grad("ab 15 grad")).l.spanneNeu, 15);
+  pruefe("G17 'ab 15 grad' -> beantwortet", (await grad("ab 15 grad", {}, { mindestGrad: 15 })).l.spanneNeu, 15);
+  { const r = await grad("ab 15 grad"); pruefe("G17 'ab 15 grad', das Modell laesst es aus: Kern setzt nichts, fragt noch einmal", [r.l.spanneNeu ?? null, !!r.l.spanneWieder], [null, true]); }
   pruefe("G17 nach einmal Nachfragen nicht ein drittes Mal", !!(await grad("hmm warm eben", { spanneNochmalGefragt: true })).l.spanneWieder, false);
 
   /* ---------- G18 eine Quelle ---------- */

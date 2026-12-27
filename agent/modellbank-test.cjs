@@ -162,5 +162,8 @@ async function nachspielen(c, args) {
   const richtig = halb.arbeit[0] + halb.kontrolle[0], falsch = halb.arbeit[2] + halb.kontrolle[2] + halb.arbeit[3] + halb.kontrolle[3], drastisch = halb.arbeit[3] + halb.kontrolle[3];
   console.log(`GESAMT ${richtig}/${B.length} richtig, ${falsch} falsch, davon ${drastisch} DRASTISCH`);
   // Bekannt und leicht: "dann das, was drin ist" - das Modell selbst liest Halbpension (Durchlauf 2)
-  if (drastisch || falsch > 1 || richtig < 210) process.exitCode = 1;
+  /* 207 statt 210 seit 27.12.2026: Bei drei Gradantworten liess das Modell die
+     Zahl aus. Frueher trug der Kern sie ein, jetzt fragt er (offen, nicht falsch).
+     Die aufgenommenen Antworten enthalten keine zweite Lesung. */
+  if (drastisch || falsch > 1 || richtig < 207) process.exitCode = 1;
 })();

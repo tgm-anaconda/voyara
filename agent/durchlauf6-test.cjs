@@ -133,7 +133,7 @@ const merke = async (text, args, frage, vor = {}) => {
   pruefe("G17: vage Antwort -> Gradfrage noch einmal", !!fs3.lauf.spanneWieder, true);
   const fs4p = JSON.parse(JSON.stringify({ ...BEN5, mindestGrad: undefined }));
   const fs4 = kern(fs4p, "ab 19", "ziel"); fs4.lauf.spanneOffen = { grenze: 22, weiter: 15, stufen: [19, 15] };
-  await WK.werkzeuge.stand_merken.call(WK, { nachricht_art: "antwort", frage_beantwortet: "ja" }, fs4);
+  await WK.werkzeuge.stand_merken.call(WK, { nachricht_art: "antwort", frage_beantwortet: "ja", mindestGrad: 19 }, fs4);
   pruefe("G17 Gegenprobe: Zahl beantwortet die Frage", [fs4.lauf.spanneWieder ?? null, fs4p.mindestGrad ?? fs4.lauf.spanneNeu ?? null], [null, 19]);
 
   /* G19 Grenze vor der Arbeit; G12 "7" ist kein Preis */

@@ -162,6 +162,26 @@ const Modell = {
     } catch { return null; }
   },
 
+  /* Zweiter Durchlauf mit Erinnerung (27.12.2026, Tom: "Der Kern soll nur
+     quasi das Modell unterstuetzen duerfen"). Dieselbe Nachricht noch einmal,
+     nur mit den Feldern, die fehlen, und dem Hinweis des Kerns. Liefert die
+     Felder oder null (Ausfall). Schaltet den Agenten nie ab. */
+  async erinnern({ nachrichten, werkzeug, stand, gegenprobe = null, text = "" }) {
+    const buch = typeof window !== "undefined" ? window.__voyaraDrehbuch : null;
+    if (buch) {
+      if (buch.erinnern) return buch.erinnern({ nachrichten, werkzeug, stand, gegenprobe, text });
+      const w = gegenprobe && buch.nachlesen ? await buch.nachlesen({ thema: "auswahl", antwort: text, optionen: ["Ja"], gegenprobe: 1 }) : null;
+      return w?.wahl === 1 ? gegenprobe : null;
+    }
+    if (this.aus) return null;
+    try {
+      const r = await fetch(this.PFAD, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ aufgabe: "agent", nachrichten, werkzeuge: [werkzeug], stand, werkzeugPflicht: werkzeug.function.name }) });
+      if (!r.ok) return null;
+      const d = await r.json(), f = d?.ok ? d.tool_calls?.[0]?.function : null;
+      return f ? JSON.parse(f.arguments || "null") : null;
+    } catch { return null; }
+  },
+
   // Nur Text, ohne Werkzeuge - fuer "Warum dieses Haus?" und aehnliche
   // Einzelantworten, die keine Seitenbedienung brauchen.
   async text(nachrichten, stand) {
