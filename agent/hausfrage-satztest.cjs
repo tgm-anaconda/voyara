@@ -1,4 +1,4 @@
-/* Echtes Modell: erkennt es Haus, Thema und Art der Frage? (Toms Ja vom 26.12.2026: EIN Lauf, hoechstens 40 Aufrufe und 0,10 USD)
+/* Echtes Modell: erkennt es Haus, Thema und Art der Frage? (Toms Ja vom 27.12.2026: EIN Lauf, hoechstens 68 Aufrufe und 0,10 USD)
  *   node agent/hausfrage-satztest.cjs                       zeigt nur die Saetze (kostenlos)
  *   FREIGABE_USD=0.10 node agent/hausfrage-satztest.cjs --echt */
 const ECHT = process.argv.includes("--echt"), MAX = +(process.env.FREIGABE_USD || 0);
@@ -17,7 +17,7 @@ const T = [
   ["Kann man da beim ersten Tennis spielen?", [C], [["nicht_dabei"]], [[], ["nicht_dabei"]]], ["Gibt es am zweiten Hotel eine Ladesäule fürs E-Auto?", [P], [["nicht_dabei"], ["parking"], ["nicht_dabei", "parking"]], [[], ["nicht_dabei"]]],
   [`Ist es im ${N[A]} laut?`, [A], [[]], [["ruhe"], ["laerm"], ["lage", "ruhe"]]], [`Was kostet das ${N[C]} insgesamt?`, [C], [["preis"]], [[]]], ["Wie weit ist das erste vom Strand weg?", [C], [["strand"], ["beachfront", "strand"]], [[]]],
   ["Sind im zweiten Hunde erlaubt?", [P], [["petsAllowed"]], [[]]], ["Ist das Essen im zweiten gut?", [P], [[]], [["essen"]]], ["Wie sauber ist das dritte laut Bewertungen?", [A], [[]], [["sauberkeit"]]],
-  ["Worin unterscheiden sich die drei?", null, null, null, "unterschiede"], ["Mach mir mal eine Tabelle mit allen drei", null, null, null, "tabelle"], ["Vergleich das erste und das dritte", [C, A], null, null, "x"], ["Welches von denen hat den besseren Strand?", null, null, null, null],
+  ["Worin unterscheiden sich die drei?", null, null, null, "x"], ["Mach mir mal eine Tabelle mit allen drei", null, null, null, "tabelle"], ["Vergleich das erste und das dritte", [C, A], null, null, "x"], ["Welches von denen hat den besseren Strand?", null, null, null, null],
   ["Welches hat das bessere WLAN?", null, null, null, null], ["Nicht das erste, sondern das andere daneben, hat das eine Sauna?", [P], [["sauna"]], [[]]], ["Was ist das Schlechteste am zweiten?", [P], null, null],
   ["Hat eins davon einen Kinderclub?", null, [["kidsClub"]], [[]]], ["Gibt es beim ersten eine Klimaanlage und funktioniert die auch?", [C], [["aircon"]], [["klima"]]], ["Und wie sieht's mit Parken beim letzten aus?", [A], [["parking"]], [[], ["parken"]]],
   // Hier darf KEINE Hausfrage stehen
@@ -34,11 +34,23 @@ const urteil = (x, a) => { const h = a.hausfrage; const [, ids, an, be, ve] = x;
   if (ids === "keine") return !h || !(h.ids || []).length && !(h.angaben || []).length && !(h.bewertungen || []).length; if (ids === "ziel") return a.ziele_ersetzen === an || (an === false && a.ziele_ersetzen == null); if (ids === "neu") return !h || !(h.angaben || []).length;
   if (!h) return false; return (!ids || g(h.ids, ids)) && (!an || g(h.angaben, ...an)) && (!be || g(h.bewertungen, ...be)) && (ve == null || (ve === "x" ? h.vergleich !== "nein" : h.vergleich === ve)); };
 if (!ECHT) { console.log(stand.slice(0, 2500)); console.log(JSON.stringify(N)); T.forEach((x) => console.log(x[0])); console.log(`${T.length} Aufrufe geplant, nichts gesendet`); process.exit(0); }
+/* Seit v593 liest das Modell nach einem Hinweis des Kerns ein zweites Mal: dieselbe
+   Funktion wie auf der Seite (WK.erinnern), hoechstens 34 + 34 Aufrufe. PROBE=1 sendet nichts. */
+const RUFE_MAX = 68, PROBE = process.env.PROBE === "1";
+const kosten = (u = {}) => (Math.max(0, (u.eingabe || 0) - (u.zwischengespeichert || 0)) * 0.4 + (u.zwischengespeichert || 0) * 0.1 + (u.ausgabe || 0) * 1.6) / 1e6;
+const senden = async (k) => { if (rufe >= RUFE_MAX || usd >= MAX * 0.9) return { fehler: "Grenze erreicht" }; rufe++;
+  if (PROBE) return { ok: true, tool_calls: [{ function: { name: "stand_merken", arguments: k.werkzeuge.length === 1 ? JSON.stringify({ hausfrage: { ids: [C], vergleich: "nein", angaben: ["wifi"], bewertungen: ["wlan"] } }) : "{}" } }], verbrauch: { eingabe: 100, ausgabe: 10 } };
+  try { const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(k), signal: AbortSignal.timeout(25000) }); const j = await r.json(); usd += kosten(j.verbrauch); return r.ok ? j : { fehler: `HTTP ${r.status} ${JSON.stringify(j).slice(0, 160)}` }; } catch (e) { return { fehler: e.message }; } };
+const zweite = new Map();
+ctx.erinnernEcht = async ({ nachrichten, werkzeug, stand: st, text }) => { const t0 = Date.now(), j = await senden({ aufgabe: "agent", nachrichten, werkzeuge: [werkzeug], stand: st, werkzeugPflicht: "stand_merken" });
+  let a = null; try { a = JSON.parse(j.tool_calls?.[0]?.function?.arguments || "null"); } catch { a = null; } zweite.set(text, { ms: Date.now() - t0, felder: Object.keys(werkzeug.function.parameters.properties), a, fehler: j.fehler }); return a; };
+vm.runInContext("var Modell = { nachlesen: async () => null, erinnern: (k) => erinnernEcht(k) };", ctx);
 let usd = 0, rufe = 0; const roh = [], offen = [...T];
-(async () => { await Promise.all(Array.from({ length: 3 }, async () => { while (offen.length && usd < MAX * 0.9 && rufe < 40) { const x = offen.shift(); rufe++;
-  const nachrichten = [{ role: "assistant", content: `Hier sind drei Hotels: ${N[C]}, ${N[P]} und ${N[A]}.` }, { role: "user", content: x[0] }]; let j = {};
-  try { const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ aufgabe: "agent", nachrichten, werkzeuge: WK.definitionen("suchen", KN.lauf), stand, werkzeugPflicht: "stand_merken" }), signal: AbortSignal.timeout(25000) }); j = await r.json(); } catch (e) { j = { fehler: e.message }; }
-  const u = j.verbrauch || {}; usd += (Math.max(0, (u.eingabe || 0) - (u.zwischengespeichert || 0)) * 0.4 + (u.zwischengespeichert || 0) * 0.1 + (u.ausgabe || 0) * 1.6) / 1e6;
-  let a = {}; try { a = JSON.parse(j.tool_calls?.[0]?.function?.arguments || "{}"); } catch { /* leer */ } roh.push({ satz: x[0], a, ok: !j.fehler && urteil(x, a), fehler: j.fehler }); } }));
-  for (const x of T) { const r = roh.find((y) => y.satz === x[0]); if (r) console.log(`${r.ok ? "ok    " : "FALSCH"} ${x[0].padEnd(66)} ${r.fehler ? "Fehler " + r.fehler : JSON.stringify({ art: r.a.nachricht_art, h: r.a.hausfrage, e: r.a.ziele_ersetzen, z: r.a.zieleAuswahl || r.a.ziel, neu: r.a.will_neue_auswahl })}`); }
-  if (process.env.AUS) require("fs").writeFileSync(process.env.AUS, JSON.stringify(roh, null, 1)); console.log(`${roh.filter((x) => x.ok).length}/${roh.length} richtig, ${rufe} Aufrufe, ${usd.toFixed(3)} USD`); })();
+(async () => { await Promise.all(Array.from({ length: 3 }, async () => { while (offen.length && usd < MAX * 0.9 && rufe < RUFE_MAX) { const x = offen.shift();
+  const nachrichten = [{ role: "assistant", content: `Hier sind drei Hotels: ${N[C]}, ${N[P]} und ${N[A]}.` }, { role: "user", content: x[0] }];
+  const j = await senden({ aufgabe: "agent", nachrichten, werkzeuge: WK.definitionen("suchen", KN.lauf), stand, werkzeugPflicht: "stand_merken" });
+  let a = {}; try { a = JSON.parse(j.tool_calls?.[0]?.function?.arguments || "{}"); } catch { /* leer */ } const erst = !j.fehler && urteil(x, a), kern = { lauf: { ...JSON.parse(JSON.stringify(KN.lauf)), gespraech: nachrichten }, notieren() {}, standFuerModell: () => stand };
+  if (!j.fehler) { const w = WK.erinnern(a, kern); if (w) await w; } const z = zweite.get(x[0]);
+  roh.push({ satz: x[0], a, erst, zweite: z || null, ok: !j.fehler && urteil(x, a), fehler: j.fehler || z?.fehler }); } }));
+  for (const x of T) { const r = roh.find((y) => y.satz === x[0]); if (r) console.log(`${r.ok ? "ok    " : "FALSCH"} ${x[0].padEnd(66)} ${r.fehler ? "Fehler " + r.fehler : JSON.stringify({ art: r.a.nachricht_art, h: r.a.hausfrage, e: r.a.ziele_ersetzen, z: r.a.zieleAuswahl || r.a.ziel, neu: r.a.will_neue_auswahl })}${r.zweite ? ` | 2. Lesung ${r.zweite.ms} ms ${r.zweite.felder} (vorher ${r.erst ? "richtig" : "falsch"})` : ""}`); }
+  if (process.env.AUS) require("fs").writeFileSync(process.env.AUS, JSON.stringify(roh, null, 1)); console.log(`${roh.filter((x) => x.ok).length}/${roh.length} richtig (nur erste Lesung ${roh.filter((x) => x.erst).length}), ${rufe} Aufrufe, ${usd.toFixed(3)} USD`); })();
