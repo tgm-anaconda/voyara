@@ -459,6 +459,21 @@ const Absicherung = {
       Object.assign(a, werte);
       kern.notieren("nachgelesen_ersatz", { thema: th, werte });
     };
+    /* Kinder genannt, Anzahl offen (27.12.2026, Tom: "ich meine frau und meine
+       kleinen"). Das Modell las 2 Erwachsene und Kinder, die zweite Lesung fand
+       die Anzahl unklar - und der Kern warf ALLES weg und fragte "Wie viele seid
+       ihr?" und "Sind Kinder dabei?". Jetzt faellt nur die geratene Kinderzahl
+       weg. Dass Kinder mitkommen, bleibt gemerkt, und die Erwachsenen auch, wenn
+       beide Lesungen sie gleich sehen. */
+    if (th === "reisende" && Number(a.kinder) > 0 && p.kinder == null && !frage && (z.unklar === true || z.kinder == null)) {
+      if (Werkzeugkasten.zahlSteht(Number(a.kinder), x.roh)) { kern.notieren("nachgelesen_unklar_uebergangen", { thema: th, grund: "kinderzahl_steht_da" }); return; }
+      const e = ganz(z.erwachsene, 1, 12), bleibt = e != null && e === Number(a.erwachsene);
+      l.kinderErwaehnt = true;
+      kern.notieren("kinder_ohne_zahl", { erwachsene: bleibt ? e : null });
+      raeumen(["kinder", "personenGesamt", "kinderAlter", ...(bleibt ? [] : ["erwachsene"])]);
+      if (bleibt) einig(["erwachsene"]);
+      return;
+    }
     if (z.unklar === true) {
       if (!geliefert || (l.unklarGefragt || {})[th]) return;                          // einmal je Thema, danach gilt die erste Lesung
       /* Kern und Modell haben denselben Wert gelesen (22.12.2026, Tom: "5" auf
@@ -476,6 +491,13 @@ const Absicherung = {
           && Object.entries(kl.werte || {}).some(([f, w]) => w != null && mw(f) != null && Number(mw(f)) === Number(w)))
         || (l.gleichGelesen || []).some((f) => this.GRUPPE[th].includes(f) || (th === "reisende" && f === "personen"));
       if (zweiGleich) { kern.notieren("nachgelesen_unklar_uebergangen", { thema: th }); return; }
+      /* "wir sind 4" (27.12.2026): Die eine Zahl, die dasteht, ist die Gesamtzahl.
+         Unklar ist nur die Aufteilung - also nur die offen lassen. */
+      if (th === "reisende" && a.personenGesamt != null && Werkzeugkasten.einzigeZahl(x.roh) === Number(a.personenGesamt)) {
+        kern.notieren("nachgelesen_unklar_uebergangen", { thema: th, grund: "gesamtzahl_steht_da" });
+        raeumen(["erwachsene", "kinder", "kinderAlter"]);
+        return;
+      }
       const neu = this.GRUPPE[th].some((f) => a[f] != null && JSON.stringify(a[f]) !== JSON.stringify(p[f === "personenGesamt" ? "personen" : f] ?? null));
       if (!neu || Array.isArray(a.monate)) return;
       (l.unklarGefragt ||= {})[th] = true;

@@ -148,7 +148,7 @@
   "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
  },
  "kern:zug": {
-  "muster": 44,
+  "muster": 45,
   "art": "filtert nur den Text des Modells"
  },
  "politik:absicht": {
@@ -418,5 +418,13 @@
  "werkzeugkasten:zwang": {
   "muster": 5,
   "art": "Fahrplan nach den Feldern des Modells; Woerter nur fuer FAQ-Themen und Naehe, dort liest das Modell zweimal"
+ },
+ "werkzeugkasten:eigeneReaktion": {
+  "muster": 2,
+  "art": "liest nur den Text des Modells (Fragezeichen), nie den der Person"
+ },
+ "werkzeugkasten:einzigeZahl": {
+  "muster": 2,
+  "art": "liest Zahlen zum Abgleich mit dem Modellwert, setzt nichts"
  }
 }

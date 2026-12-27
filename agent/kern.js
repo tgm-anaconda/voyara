@@ -3162,7 +3162,11 @@ const Kern = {
           const saetze = Werkzeugkasten.saetze(text);
           const erster = saetze[0] || "";
           const woerter = erster.split(/\s+/).filter(Boolean).length;
-          if (saetze.length > 1 && woerter <= 6
+          /* "Danke fuer das Kompliment." ist keine Quittung (27.12.2026, Tom:
+             "du siehst heute fantastisch aus"). Wurde in diesem Zug nichts
+             aufgenommen, geht der Satz auf die Person ein und bleibt stehen. */
+          const reaktion = !(this.lauf.zuletztGemerkt || []).length && !/(notiert|gemerkt|vermerkt)/i.test(erster);
+          if (saetze.length > 1 && woerter <= 6 && !reaktion
             && /(notiert|gemerkt|vermerkt|verstanden|^danke|^super|^alles klar|^prima|^perfekt)/i.test(erster)
             && !/\?/.test(erster)) {
             text = saetze.slice(1).join(" ");
@@ -3410,6 +3414,11 @@ const Kern = {
                 tippGestellt = true;
                 this.notieren("tippfehler_rueckfrage", { thema: offen, vermutung: tipp.label });
                 fpJetzt = { ...fpJetzt, satzRoh: satzJetzt, satz: tipp.satz, chips: tipp.chips.join(" | "), kernFragt: true };
+              } else if (Werkzeugkasten.eigeneReaktion(text)) {
+                /* Das Modell ist selbst auf die Nachricht eingegangen und fragt
+                   weiter (27.12.2026, Tom: auf ein Kompliment kam "Entschuldige,
+                   das habe ich nicht sicher verstanden"). Dann gilt sein Text. */
+                this.notieren("modell_reagiert", { thema: offen });
               } else {
                 /* Die Rueckfrage tritt vor die Frage, nicht an ihre Stelle.
                    `satzRoh` haelt den Satz ohne diesen Vorspann fest, damit

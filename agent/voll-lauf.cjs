@@ -55,6 +55,7 @@ if (!NUR || NUR === "liste") for (const [ab, n, arm] of [[1, 6], [7, 6], [13, 6]
 /* Jede Kombination bis zur Buchung und eingebaute Buchungsfehler (24.12.2026) */
 // Ganze Gespraeche: Toms Lauf vom 23.12. und 24 erfundene Personen (24.12.2026)
 if (!NUR || NUR === "zufall") {
+  auftraege.push({ name: "zuhoeren", cmd: ["node", ["agent/zuhoeren-lauf.cjs"]], aus: "zuhoeren.txt", art: "zufall" });
   auftraege.push({ name: "zufall toms", cmd: ["node", ["agent/zufall-lauf.cjs", "toms"]], aus: "zufall_toms.txt", art: "zufall" });
   for (let ab = 1; ab <= 24; ab += 6) auftraege.push({ name: `zufall [${ab}-${ab + 5}]`, cmd: ["node", ["agent/zufall-lauf.cjs", String(ab), "6", "--p", "1"]], aus: `zufall_${ab}.txt`, art: "zufall" });
 }

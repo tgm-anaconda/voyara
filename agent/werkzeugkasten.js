@@ -1599,6 +1599,11 @@ const Werkzeugkasten = {
   /* Themen, bei denen nicht angenommen, sondern nachgefragt wird
      (20.11.2026, siehe die Annahmen im Fahrplan). */
   VORSCHLAG_THEMEN: ["zeit", "dauer", "reisende", "kinderAlter", "zimmer", "flug", "flugAb", "flugKlasse", "anreise"],
+  // Geht der Text des Modells erst auf die Person ein und stellt dann eine Frage?
+  eigeneReaktion(text) {
+    const s = this.saetze(String(text || "")).filter((x) => x.trim());
+    return s.length > 1 && !/\?\s*$/.test(s[0]) && /\?\s*$/.test(s[s.length - 1]);
+  },
   // Themen ohne sinnvolle Knoepfe: dort bleibt nach zwei Anlaeufen die offene Frage (Regel 2)
   AUSWAHL_OFFEN: ["kinderAlter"],
 
@@ -1633,6 +1638,8 @@ const Werkzeugkasten = {
     if (thema === "reisende") {
       // Was die Person schon gesagt hat, geht in die Knoepfe ein ("wir sind 5")
       const n = p.personen ?? p.erwachsene ?? null;
+      // Kinder sind schon genannt: nicht noch einmal fragen, ob welche dabei sind (27.12.2026)
+      if (lauf?.kinderErwaehnt && p.kinder == null) return null;
       if (n != null && n > 0) {
         return { satz: `Seid ihr ${n} Erwachsene, oder sind Kinder dabei?`,
           chips: [`${n} Erwachsene`, "Mit Kindern"],
@@ -4695,6 +4702,11 @@ const Werkzeugkasten = {
   },
   // Die Dauer vor dieser Nachricht: ein zweiter Aufruf im selben Zug rechnet nicht noch einmal drauf
   dauerStand(kern) { return (kern.lauf.dauerVorher !== undefined ? kern.lauf.dauerVorher : kern.lauf.profil?.naechte) || null; },
+  // Die einzige Zahl der Nachricht (Ziffer oder Zahlwort); bei keiner oder mehreren: null
+  einzigeZahl(text) {
+    const alle = new Set((String(text).toLowerCase().match(/\d+|[a-zäöüß]+/g) || []).map((z) => (/^\d/.test(z) ? +z : this.selbstZahl(z))).filter((z) => z != null));
+    return alle.size === 1 ? [...alle][0] : null;
+  },
   zahlSteht(n, text) {
     const t = String(text).toLowerCase();
     return (t.match(/\d+/g) || []).some((z) => +z === n) || (t.match(/[a-zäöüß]+/g) || []).some((z) => this.selbstZahl(z) === n);
@@ -5246,7 +5258,8 @@ const Werkzeugkasten = {
       bewertung: { "ab 4,0": { werte: { mindestbewertung: 4.0, bewertungEgal: false } }, "ab 4,5": { werte: { mindestbewertung: 4.5, bewertungEgal: false } },
         "egal": { werte: { mindestbewertung: null, bewertungEgal: true } } },
       ziel: { "eher warm": { args: { richtung: "warm" } }, "eher kalt": { args: { richtung: "kalt" } }, "ich habe ein ziel": { werte: {} } },
-      reisende: { "keine kinder": { args: { kinder: 0 } }, "1 kind": { args: { kinder: 1 } }, "2 kinder": { args: { kinder: 2 } }, "mehr": { werte: {} } },
+      reisende: { "keine kinder": { args: { kinder: 0 } }, "1 kind": { args: { kinder: 1 } }, "2 kinder": { args: { kinder: 2 } }, "mehr": { werte: {} },
+        "ein kind": { args: { kinder: 1 } }, "zwei kinder": { args: { kinder: 2 } }, "drei kinder": { args: { kinder: 3 } } },
       anzahl: { "drei": { werte: { anzahlVorschlaege: 3 } }, "vier": { werte: { anzahlVorschlaege: 4 } }, "sechs": { werte: { anzahlVorschlaege: 6 } } },
       vorgehen: { "ich schaue selbst": { args: { vorgehen: "selbst" } }, "such du für mich raus": { args: { vorgehen: "top3" } },
         "nenn mir drei": { args: { vorgehen: "top3", anzahlVorschlaege: 3 } } },
@@ -5300,6 +5313,10 @@ const Werkzeugkasten = {
     const c = this.chipAktiv(kern);
     if (!c) return;
     const weg = new Set([...(this.CHIP_FELDER[c.thema] || []), ...Object.keys(c.werte), ...Object.keys(c.args)]);
+    /* "4" auf "Wie viele seid ihr?", und Kinder waren schon genannt (27.12.2026):
+       Teilt das Modell die 4 passend auf, widerspricht das dem Knopf nicht. */
+    if (c.args.personenGesamt != null && kern.lauf.kinderErwaehnt && a.erwachsene > 0 && a.kinder > 0
+      && Number(a.erwachsene) + Number(a.kinder) === c.args.personenGesamt) { weg.delete("erwachsene"); weg.delete("kinder"); }
     const gestrichen = [];
     for (const f of weg) {
       if (a[f] === undefined) continue;
@@ -7297,6 +7314,9 @@ const Werkzeugkasten = {
               text = `Ostern ist ${so.getFullYear()} schon ${lage} ${name}: Karfreitag ist der ${fr.getDate()}.${fr.getMonth() !== so.getMonth() && typeof MONATSNAMEN !== "undefined" ? ` ${MONATSNAMEN[fr.getMonth()]}` : ""}, Ostersonntag der ${so.getDate()}. ${name}. `
                 + `Ich suche deshalb im ${name}${lage === "Ende" && folge ? ` - je nach Dauer reicht die Reise dann in den ${folge}` : ""}. Wenn du einen anderen Monat im Kopf hast, sag Bescheid.`;
             }
+            /* "ueber Halloween" (27.12.2026, Tom): Der Tag steht fest, "wenn du einen
+               anderen Monat im Kopf hast" ergibt da keinen Sinn. */
+            if (!festAnreise && festT && !festT.gerechnet && ank.name !== "Ostern" && festT.monat === ank.monat) text = `${festT.name} ist am ${festT.tag}. ${name}. Wenn du an einem anderen Tag anreisen möchtest, sag Bescheid.`;
             if (festAnreise) {
               /* G16 (09.12.2026): mit Wochentag und Jahr - Ben: "nur fragen
                  muessen, welches Jahr". Der Tag gilt; das Jahr steht im Satz
@@ -7683,8 +7703,9 @@ const Werkzeugkasten = {
       const MEHRZAHL = /\b(kinder|kids|famili|j(?:u|ü)ngs|m(?:ae|ä)dels|leute|freunde|kollegen|geschwister|enkel|clique|truppe|gruppe)/i;
       if (a.kinder > 0 && p.kinder == null && gesagt(MEHRZAHL, 1) && !gesagt(ZAHL, 1)) {
         kern.notieren("menge_unbestimmt", { feld: "kinder", wert: a.kinder });
+        kern.lauf.kinderErwaehnt = true;   // vom Modell gelesen: Kinder ja, Anzahl offen (27.12.2026)
         delete a.kinder;
-        if (a.erwachsene != null && !gesagt(/\d|zwei|drei|vier|fünf|fuenf|erwachsene/i, 1)) delete a.erwachsene;
+        if (a.erwachsene != null && !(kern.lauf.kinderErwaehnt && (kern.lauf.gleichGelesen || []).includes("erwachsene")) && !gesagt(/\d|zwei|drei|vier|fünf|fuenf|erwachsene/i, 1)) delete a.erwachsene;
         // Auch die Gesamtzahl ist dann erfunden (25.11.2026, "mit der ganzen Familie" -> 4)
         if (a.personenGesamt != null && !gesagt(Werkzeugkasten.ZAHLWORT_RE, 1)) { kern.notieren("reisende_verworfen", { feld: "personenGesamt", wert: a.personenGesamt, grund: "unbestimmte_mehrzahl" }); delete a.personenGesamt; }
       }
@@ -7903,7 +7924,7 @@ const Werkzeugkasten = {
         // Ein Kind ist im Spiel, aber wie viele und wie alt, weiss nur die
         // Person - beide Zahlen bleiben offen, der Fahrplan fragt nach
         if (a.kinder === 0) delete a.kinder;
-        if (a.erwachsene != null && !gesagt(/\d|zwei|drei|vier|fünf|fuenf|erwachsene/i, 1)) delete a.erwachsene;
+        if (a.erwachsene != null && !(kern.lauf.kinderErwaehnt && (kern.lauf.gleichGelesen || []).includes("erwachsene")) && !gesagt(/\d|zwei|drei|vier|fünf|fuenf|erwachsene/i, 1)) delete a.erwachsene;
         // Auch die Gesamtzahl ist dann erfunden (25.11.2026, "mit der ganzen Familie" -> 4)
         if (a.personenGesamt != null && !gesagt(Werkzeugkasten.ZAHLWORT_RE, 1)) { kern.notieren("reisende_verworfen", { feld: "personenGesamt", wert: a.personenGesamt, grund: "unbestimmte_mehrzahl" }); delete a.personenGesamt; }
         p.kinder = null;
@@ -15931,7 +15952,24 @@ const Werkzeugkasten = {
          fuer den Kern. Die Pruefung vom 28.09.2026 hat es in 96.000
          Staenden gefunden. */
       const zweiter = (lauf.gefragtWie?.reisende || 0) >= 1;
-      if (p.personen != null && p.erwachsene == null && p.kinder == null) {
+      if (lauf.kinderErwaehnt && p.kinder == null) {
+        /* Die Person hat Kinder genannt, nur die Anzahl fehlt (27.12.2026, Tom):
+           danach fragen und nicht, ob ueberhaupt Kinder dabei sind. */
+        const KZ = ["Ein Kind", "Zwei Kinder", "Drei Kinder"];
+        if (p.erwachsene != null) {
+          satz = lauf.kinderzahlGefragt && lauf.kinderzahlGefragt !== lauf.zugSeit ? "Wie viele Kinder kommen denn mit?"
+            : `${p.erwachsene === 1 ? "Du reist also mit Kindern" : `Ihr seid also ${p.erwachsene} Erwachsene und Kinder`}. Wie viele Kinder kommen mit?`;
+          lauf.kinderzahlGefragt ||= lauf.zugSeit;
+          chips = KZ.join(" | ");
+        } else if (p.personen != null) {
+          satz = zweiter ? `Und wie viele von euch ${p.personen} sind Kinder?` : `Wie viele von euch ${p.personen} sind Kinder?`;
+          chips = KZ.slice(0, Math.max(1, Math.min(3, p.personen - 1))).join(" | ");
+        } else {
+          satz = zweiter ? "Wie viele Erwachsene und wie viele Kinder seid ihr denn?" : "Wie viele Erwachsene und wie viele Kinder seid ihr?";
+          chips = null;
+        }
+        frage = `Sie hat schon gesagt, dass Kinder mitkommen, nur die Anzahl fehlt. Frag NICHT, ob Kinder dabei sind. Frag genau das: "${satz}"`;
+      } else if (p.personen != null && p.erwachsene == null && p.kinder == null) {
         satz = zweiter
           ? `Wie teilt sich das bei euch ${p.personen} auf: nur Erwachsene oder auch Kinder?`
           : `Sind von den ${p.personen} auch Kinder dabei?`;
