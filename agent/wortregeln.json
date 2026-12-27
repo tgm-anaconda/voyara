@@ -148,7 +148,7 @@
   "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
  },
  "kern:zug": {
-  "muster": 45,
+  "muster": 47,
   "art": "filtert nur den Text des Modells"
  },
  "politik:absicht": {
@@ -171,6 +171,10 @@
   "muster": 2,
   "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
  },
+ "werkzeugkasten:andereNachlesen": {
+  "muster": 1,
+  "art": "entscheidet nur, ob das Modell ein zweites Mal liest"
+ },
  "werkzeugkasten:anzahl": {
   "muster": 1,
   "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
@@ -190,6 +194,10 @@
  "werkzeugkasten:ausfuehren": {
   "muster": 10,
   "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
+ },
+ "werkzeugkasten:auswahlAnsage": {
+  "muster": 3,
+  "art": "filtert nur den Text des Modells"
  },
  "werkzeugkasten:auswahl_vorlegen": {
   "muster": 1,
@@ -227,9 +235,17 @@
   "muster": 1,
   "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
  },
+ "werkzeugkasten:eigeneReaktion": {
+  "muster": 2,
+  "art": "liest nur den Text des Modells (Fragezeichen), nie den der Person"
+ },
  "werkzeugkasten:eindeutigeAntwort": {
   "muster": 4,
   "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
+ },
+ "werkzeugkasten:einzigeZahl": {
+  "muster": 2,
+  "art": "liest Zahlen zum Abgleich mit dem Modellwert, setzt nichts"
  },
  "werkzeugkasten:fahrplan": {
   "muster": 7,
@@ -418,13 +434,5 @@
  "werkzeugkasten:zwang": {
   "muster": 5,
   "art": "Fahrplan nach den Feldern des Modells; Woerter nur fuer FAQ-Themen und Naehe, dort liest das Modell zweimal"
- },
- "werkzeugkasten:eigeneReaktion": {
-  "muster": 2,
-  "art": "liest nur den Text des Modells (Fragezeichen), nie den der Person"
- },
- "werkzeugkasten:einzigeZahl": {
-  "muster": 2,
-  "art": "liest Zahlen zum Abgleich mit dem Modellwert, setzt nichts"
  }
 }

@@ -348,10 +348,12 @@ const Absicherung = {
     const uhr = new Promise((f) => setTimeout(() => f(null), this.WARTEN_MS));
     for (const [th, prom] of Object.entries(x.je)) {
       const geliefert = this.GRUPPE[th].some((f) => a[f] != null && a[f] !== "" && !(Array.isArray(a[f]) && !a[f].length));
+      // Das Modell nannte eine Dauer, der Kern konnte sie nicht deuten: dann zaehlt die zweite Lesung (27.12.2026)
+      const gestrichen = th === "dauer" && !!kern.lauf.zugSeit && kern.lauf.dauerGestrichen === kern.lauf.zugSeit;
       const kernHat = this.GRUPPE[th].some((f) => (kern.lauf.selbstGelesen || []).includes(f === "personenGesamt" ? "personen" : f));
       /* Was der Kern aus freiem Text mitlas, ist keine zweite Stimme: Aus "zwei
          Wochen, minus zwei Tage" lasen Kern und Modell beide 14. */
-      if (kernHat || (!geliefert && x.gefragt !== th)) continue;
+      if (kernHat || (!geliefert && !gestrichen && x.gefragt !== th)) continue;
       /* Steht fuer dieses Thema schon eine Rueckfrage (22.12.2026, Tom: "1,
          5wochen" - Kern 35, Modell 10, gefragt "10 oder 35?", und die zweite
          Lesung trug trotzdem 11 ein: "11 Naechte merke ich mir"), entscheidet

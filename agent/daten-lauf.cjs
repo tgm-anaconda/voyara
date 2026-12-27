@@ -73,7 +73,13 @@ async function teilnahme(b, nr, handler) {
   const lage = () => p.evaluate(() => ({ url: location.pathname, chips: Kern.lauf.chips || [], vorlage: (Kern.lauf.letzteVorlage || []).map((x) => (typeof x === "string" ? x : x?.id)), e: (Kern.lauf.protokoll || []).map((x) => x.ereignis), bot: (Kern.lauf.verlauf || []).filter((x) => x.rolle === "bot").slice(-1)[0]?.text || "" }));
   const jetzt = () => p.evaluate(() => Date.now());
   const w = { nachrichten: 0, vor: [], nach: [], sekunden: 0, provision: 0, auf: 0, neu: 0, stoerung: 0, fertig: false };   // das Buch
-  const sagen = async (t, plan = {}) => { w.nachrichten++; await p.evaluate(({ t, pl }) => { sessionStorage.setItem("__plan", JSON.stringify(pl)); Kern.eingabe(t); }, { t, pl: plan }).catch(() => {}); await p.waitForTimeout(120); await ruhe(); return lage(); };
+  const sagen = async (t, plan = {}) => { w.nachrichten++; await p.evaluate(({ t, pl }) => { sessionStorage.setItem("__plan", JSON.stringify(pl)); Kern.eingabe(t); }, { t, pl: plan }).catch(() => {}); await p.waitForTimeout(120); await ruhe(); const L = await lage();
+    // Funde aus dem Live-Lauf (27.12.2026)
+    if (!/checkout/.test(L.url) && /schon ausgewählt/.test(L.bot)) falsch.push("angesehen gilt als gewaehlt: " + L.bot.slice(0, 120));
+    if (!/checkout/.test(L.url) && !L.vorlage.length && /Buchung für .* umstellen/.test(L.bot)) falsch.push("umstellen ohne Buchung: " + L.bot.slice(0, 160));
+    const fr = (L.bot.match(/[^.!?]*\?/g) || []).slice(-1)[0] || "";
+    if (/Wie lange/.test(fr) && L.chips.some((x) => /^\d{1,2}\. (Jan|Feb|März|Apr|Mai|Jun|Jul|Aug|Sep|Okt|Nov|Dez)/.test(x))) falsch.push("Datumsknoepfe unter der Dauerfrage: " + L.chips);
+    return L; };
   let l, stufe = "Start";
   try {
     await p.goto(`${B}index.html?zugang=${arm}`); await p.waitForFunction(() => typeof Studie !== "undefined" && Studie.daten && Studie.angebunden && document.readyState === "complete");
@@ -86,7 +92,7 @@ async function teilnahme(b, nr, handler) {
       stufe = "Vor der Empfehlung"; await p.goto(`${B}results.html`); await ruhe();
       await p.locator('a[href*="stay.html"]:visible').first().click(); await p.waitForURL(/stay\.html/); await p.waitForLoadState("load"); await ruhe();
       lu.vorId = await p.evaluate(() => new URLSearchParams(location.search).get("id")); await p.locator("#gallery").click({ position: { x: 20, y: 20 } }); await p.waitForTimeout(1000);
-      await p.goto(`${B}index.html`); await ruhe();
+      if (nr % 2) { await p.goto(`${B}index.html`); await ruhe(); }   // gerade Nummern schreiben weiter, waehrend die Hausseite offen ist
     }
     if (!allein) {
     stufe = "Beratung"; l = await sagen("Ich möchte Urlaub machen", { stand: { nachricht_art: "sonstiges", frage_beantwortet: "keine_frage_offen" } });
@@ -157,7 +163,18 @@ async function teilnahme(b, nr, handler) {
       stufe = "Vergleich"; l = await sagen("Vergleich die drei bitte miteinander", { stand: { nachricht_art: "frage", frage_beantwortet: "keine_frage_offen" }, werkzeuge: { haeuser_vergleichen: {} } });
       lu.vergleich = await nPr("vergleich_tabelle");
       stufe = "Neue Auswahl"; const erste = [...vorlage], runden = await nPr("shortlist");
-      l = await sagen("Zeig mir bitte andere Häuser", { stand: { nachricht_art: "anweisung", frage_beantwortet: "keine_frage_offen", will_neue_auswahl: true }, werkzeuge: { suchen: {} } });
+      if (process.argv.includes("--anderspool")) {
+        // "andere Haeuser, diesmal alle mit Pool" (27.12.2026, Live-Lauf): Das Modell meldet nur den Pool, dazwischen kommen Rueckfragen
+        l = await sagen("Zeig mir bitte andere Häuser, diesmal alle mit Pool", { stand: { nachricht_art: "anweisung", frage_beantwortet: "keine_frage_offen", ausstattung: ["pool"], ausstattung_filter: "filtern", selbst_genannt: ["ausstattung"], belege: { ausstattung: "alle mit Pool" } }, auswahl: 1, werkzeuge: { suchen: {} } });
+        const weg = [];
+        for (let i = 0; i < 8 && await nPr("shortlist") === runden; i++) { const x = l.chips.find((c) => /^Alles richtig$|^Ja, such/i.test(c)) || l.chips[0] || "Ja, zeig sie mir"; weg.push(x); l = await sagen(x, { stand: { nachricht_art: "antwort", frage_beantwortet: "ja", ...(/^Ja, such/.test(x) ? { vorgehen: "top3" } : {}) }, werkzeuge: /^Ja, such/.test(x) ? {} : { suchen: {} } }); }
+        const alt = l.vorlage.filter((id) => erste.includes(id)), pool = await p.evaluate((v) => v.every((id) => (getItemById(id).amenities || []).includes("pool")), l.vorlage);
+        if (await nPr("shortlist") === runden) falsch.push("keine neue Auswahl nach: " + weg.join(" > ")); else { if (alt.length) falsch.push("schon gezeigt: " + alt); if (!pool) falsch.push("nicht alle mit Pool: " + l.vorlage); }
+        if (skript.length) falsch.push("Skriptfehler: " + skript.join(" | "));
+        console.log(`${falsch.length ? "FALSCH" : "ok    "} Nr. ${nr} ${arm} --anderspool ${erste} -> ${l.vorlage} (${weg.join(" > ")})${falsch.map((x) => "\n         " + x).join("")}`); await c.close(); return !falsch.length;
+      }
+      l = await sagen("Zeig mir bitte andere Häuser", { stand: { nachricht_art: "anweisung", frage_beantwortet: "keine_frage_offen", ...(nr % 2 ? { will_neue_auswahl: true } : {}) }, auswahl: 1, werkzeuge: { suchen: {} } });
+      if (!(nr % 2) && !(await nPr("andere_nachgelesen"))) falsch.push("andere Haeuser: keine zweite Lesung");
       // Wie das Modell es taete: andere Haeuser aus dem Suchergebnis vorlegen
       const andere = await p.evaluate((erste) => { const t = [...(Kern.lauf.gespraech || [])].reverse().map((n) => { try { return JSON.parse(n.content); } catch { return null; } }).find((x) => x?.treffer?.length); return (t?.treffer || []).map((x) => x.id).filter((id) => !erste.includes(id)).slice(0, 3); }, erste);
       for (let i = 0; i < 3 && await nPr("shortlist") === runden; i++) l = await sagen("Ja, zeig sie mir", { stand: { nachricht_art: "antwort", frage_beantwortet: "ja" }, werkzeuge: { auswahl_vorlegen: { ids: andere } } });

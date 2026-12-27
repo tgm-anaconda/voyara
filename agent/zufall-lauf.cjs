@@ -99,7 +99,7 @@ const SEITE_VORBEREITEN = ({ F, start, versatz }) => {
       if (!f && /Ruf suchen/.test(e.alsNaechstes || "") && !gerufen.includes("suchen") && !/stay|checkout/.test(location.pathname)) return ruf("suchen", {});
       return { text: f ? f[1] : pl.text || "Alles klar.", chips: [], tool_calls: [] };
     },
-    async nachlesen(k) { const pl = plan(); if (k?.thema === "auswahl") return pl.haeuser ? { wahl: (k.optionen || []).length } : k.gegenprobe ? { wahl: k.gegenprobe } : null; return null; },
+    async nachlesen(k) { const pl = plan(); if (k?.thema === "auswahl" && pl.auswahl) return { wahl: pl.auswahl }; if (k?.thema === "auswahl") return pl.haeuser ? { wahl: (k.optionen || []).length } : k.gegenprobe ? { wahl: k.gegenprobe } : null; return null; },
     async text() { return { text: "", chips: [] }; },
   };
 };

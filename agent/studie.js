@@ -1938,8 +1938,6 @@ const Studie = {
         [p + "argumenteRepariert"]: zaehle(protokoll, "argumente_repariert"),
         [p + "hausKorrigiert"]: zaehle(protokoll, "haus_unklar"),
         [p + "falscheSeite"]: zaehle(protokoll, "falsche_hausseite") + zaehle(protokoll, "falsche_buchungsseite"),
-        [p + "spracheGenutzt"]: zaehle(protokoll, "sprache_start"),
-        [p + "spracheSekunden"]: protokoll.filter((e) => e.ereignis === "sprache_ende").reduce((s2, e) => s2 + (e.sekunden || 0), 0),
         [p + "themaZweimalGefragt"]: protokoll.filter((e) => e.ereignis === "thema_gefragt" && (e.mal || 1) > 1).length,
         /* Wenn der Agent eine Antwort nicht lesen konnte.
            --------------------------------------------------------------

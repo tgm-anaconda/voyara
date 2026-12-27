@@ -50,6 +50,9 @@ const F=[
 // Betraege in Umgangssprache, Kinder und Gruppen (27.12.2026)
 ["2k",{budgetGesamt:2000},g("budgetGesamt",2000),PR],["maximal 2,5k",{budgetGesamt:2500},g("budgetGesamt",2500),PR],["2 Riesen",{budgetGesamt:2000},g("budgetGesamt",2000),PR],["so 3 tausend Euro",{budgetGesamt:3000},g("budgetGesamt",3000),PR],
 ["3 Hunnis die Nacht",{maxPreis:300},g("maxPreis",300),PR],["1.500 €",{budgetGesamt:1500},g("budgetGesamt",1500),PR],["150 die Nacht",{maxPreis:150},g("maxPreis",150),PR],["höchstens 250 pro Nacht, Anreise am 10. Januar",{maxPreis:250},g("maxPreis",250),PR],
+// Dauer in Naechten gesagt, vom Modell in Wochen gemeldet (27.12.2026, Live-Lauf)
+["wir sind zwei Erwachsene und bleiben 7 Nächte",{erwachsene:2,wochen:1},(r)=>r.p.erwachsene===2&&r.p.naechte===7,{gefragt:"anreise",bot:"An welchem Tag wollt ihr anreisen?",profil:{monat:6}}],
+["14 Tage wären schön",{wochen:2},g("naechte",14),O],["10 Nächte",{wochen:1.43},g("naechte",10),D],
 ["wir reisen ohne Kinder, nur mein Mann und ich",{erwachsene:2,kinder:0},(r)=>r.p.erwachsene===2&&!(r.p.kinder>0),W],["mein Mann, ich und die Kinder",{erwachsene:2},(r)=>r.p.erwachsene===2&&r.p.kinder==null,W],
 ];
 // Erfunden: Das darf nicht ungefragt im Stand landen
@@ -73,6 +76,30 @@ const FELD = { ziel: "zielId", personenGesamt: "personen" };
     if (da.length) { rot++; console.log(`FALSCH erfunden und uebernommen "${du}": ${da}`); }
     else if (process.env.ZEIGEN) console.log(`abgewehrt "${du}" -> ${r.frage}`);
   }
+  /* Funde aus dem Live-Lauf vom 27.12.2026 */
+  const soll = (name, ok, was = "") => { n++; if (!ok) { rot++; console.log(`FALSCH ${name}: ${was}`); } };
+  for (const du of ["wir sind zwei Erwachsene", "am 7. Juni", "Zimmer 7 bitte"]) { const r = await lauf(du, { wochen: 1 }, { gefragt: "reisende", bot: "Wer reist mit?" }); soll(`erfundene Woche "${du}"`, r.p.naechte == null, r.p.naechte); }
+  // Kann der Kern die Dauer nicht deuten, zaehlt die zweite Lesung, auch wenn nach etwas anderem gefragt war
+  ctx.AB.lesung = { roh: "zu zweit, 10 Tage", frage: "An welchem Tag?", gefragt: "anreise", je: { dauer: Promise.resolve({ naechte: 10, wochen: null, unklar: false }) } };
+  let r = await lauf("zu zweit, 10 Tage", { erwachsene: 2, wochen: 1 }, { gefragt: "anreise", bot: "An welchem Tag?" }); ctx.AB.lesung = null;
+  soll("zweite Lesung der Dauer", r.p.naechte === 10, r.p.naechte);
+  const A = (t, f) => WK.auswahlAnsage(t, f), P = ["\\bpool\\b"];
+  for (const [t, w] of [["Ich habe dir drei Hotels mit Pool und Frühstück rausgesucht, die in dein Budget passen. Welches möchtest du sehen?", "Ich habe dir drei Hotels mit Frühstück rausgesucht, die in dein Budget passen. Welches möchtest du sehen?"],
+    ["Ich habe drei Hotels mit Frühstück und Pool gefunden.", "Ich habe drei Hotels mit Frühstück gefunden."], ["Ich habe drei Hotels mit Frühstück, Pool und Sauna gefunden.", "Ich habe drei Hotels mit Frühstück und Sauna gefunden."],
+    ["Ich habe dir drei Hotels mit Pool rausgesucht.", "Ich habe dir drei Hotels rausgesucht."], ["Ich habe drei Hotels rausgesucht, nur die Finca hat einen Pool.", null], ["Das Hotel hat keinen Pool.", null], ["Soll ich nur Hotels mit Pool suchen?", null]])
+    soll("Ansage der Auswahl", A(t, P) === (w ?? t), A(t, P));
+  soll("Ansage ohne Fehlendes", A("Drei Hotels mit Pool\ngefunden.", []) === "Drei Hotels mit Pool\ngefunden.");
+  // Andere Haeuser: Das Wort loest nur die zweite Lesung aus, sie entscheidet
+  const echt = ctx.AB.auswahlLesen; let gelesen = 0;
+  const andere = async (du, a, liest, vorlage = ["h03", "h14", "h24"]) => { gelesen = 0; ctx.AB.auswahlLesen = async () => { gelesen++; return liest; };
+    const k = { lauf: { gespraech: [{ role: "user", content: du }], letzteVorlage: vorlage, zugSeit: 5 }, notieren() {} }, x = { ...a }; await WK.andereNachlesen(x, k); return x.will_neue_auswahl === true; };
+  for (const du of ["Zeig mir bitte andere Häuser, diesmal alle mit Pool", "hast du noch weitere Vorschläge, aber günstiger?", "noch drei Hotels bitte, mit Meerblick", "gibts was anderes am Strand", "zeig mir mal neue schöne Ferienwohnungen", "Alternativen?"]) {
+    soll(`andere "${du}"`, await andere(du, {}, "andere") && gelesen === 1, `Lesungen ${gelesen}`);
+    soll(`andere, Lesung sagt nein "${du}"`, !(await andere(du, {}, "gezeigte")) && !(await andere(du, {}, null)));
+  }
+  for (const du of ["Hat das Petit Hotel einen Pool?", "vergleich die drei bitte", "das zweite gefällt mir", "doch lieber mit Halbpension", "ich möchte mehr Ruhe"]) { await andere(du, {}, "andere"); soll(`keine Lesung "${du}"`, gelesen === 0); }
+  await andere("andere Häuser", {}, "andere", []); soll("ohne Auswahl keine Lesung", gelesen === 0);
+  ctx.AB.auswahlLesen = echt;
   console.log(`${n - rot} richtig, ${rot} falsch`);
   process.exit(rot ? 1 : 0);
 })();

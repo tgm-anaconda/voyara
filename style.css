@@ -481,23 +481,6 @@ img, svg { max-width: 100%; }
   width: 36px; height: 36px; padding: 0; border-radius: 50%;
   display: grid; place-items: center; flex-shrink: 0;
 }
-.agent-input .agent-mikro {
-  width: 36px; height: 36px; padding: 0; border-radius: 50%;
-  display: grid; place-items: center; flex-shrink: 0;
-  background: none; border: none; color: rgba(255,255,255,.5);
-}
-.agent-input .agent-mikro:hover { background: rgba(255,255,255,.1); color: #fff; }
-/* Sprechen statt tippen. Der Knopf ist nur da, wo der Browser die
-   Spracherkennung kann; waehrend der Aufnahme pulsiert er rot. */
-.agent-mikro {
-  border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.10); color: #fff;
-  border-radius: 10px; padding: 10px 12px; cursor: pointer; display: grid; place-items: center;
-  transition: background .15s ease, color .15s ease;
-}
-.agent-mikro:hover { background: rgba(255,255,255,.18); }
-.agent-mikro.hoert { background: #c0392b; border-color: #c0392b; animation: mikro-puls 1.3s ease-in-out infinite; }
-@keyframes mikro-puls { 0%, 100% { box-shadow: 0 0 0 0 rgba(192,57,43,.55); } 50% { box-shadow: 0 0 0 7px rgba(192,57,43,0); } }
-@media (prefers-reduced-motion: reduce) { .agent-mikro.hoert { animation: none; } }
 .agent-foot { font-size: .72rem; color: rgba(255,255,255,.44); padding: 9px 16px 13px; margin: 0; background: none; }
 
 /* Eingeklappter Zustand */
@@ -2370,13 +2353,12 @@ body.agent-schublade .agent-input { padding-bottom: 12px; }
   body.agent-schublade .eckdaten-chip { flex-shrink: 0; }
 
   /* Beruehrungsziele: gemessen waren Schliessen 30x30, Fragezeichen
-     30x31, Mikrofon und Senden 36x36. Unter 44 trifft man auf einem
+     30x31, Senden 36x36. Unter 44 trifft man auf einem
      Telefon daneben - und Schliessen ist der einzige Ausgang. */
   body.agent-schublade .agent-head .icon-btn,
   body.agent-schublade #agentCollapse.agent-zu { min-width: 44px; min-height: 44px; }
   body.agent-schublade .freigabe-info { min-width: 44px; min-height: 44px; }
-  body.agent-schublade .agent-input .btn,
-  body.agent-schublade .agent-input .agent-mikro { width: 44px; height: 44px; }
+  body.agent-schublade .agent-input .btn { width: 44px; height: 44px; }
 
   /* Der Home-Balken des iPhones. safe-area kam im Stylesheet bisher
      keinmal vor; Eingabe und Fusszeile stiessen daran. */

@@ -234,7 +234,7 @@ const Werkzeugkasten = {
             properties: Werkzeugkasten.hausfrageFelder() },
           vorgaben_weg: { type: "array", items: { type: "string", enum: ["sterne", "preis", "bewertung", "strand"] }, description: "Zusammen mit ausweiten=ja, wenn die Person SELBST sagt, welche Vorgaben fallen sollen ('lass die Sterne und den Preis offen' = sterne, preis). Sonst weglassen." },
           ziele_ersetzen: { type: "boolean", description: "Nur wenn du ziel oder zieleAuswahl eintraegst und vorher schon Regionen feststanden: true, wenn die neuen Regionen die bisherigen ersetzen ('doch lieber Kreta', 'nur noch Mallorca', 'statt Krabi'). false, wenn sie dazukommen ('auch Kreta', 'nimm Sardinien noch mit rein')." },
-          will_neue_auswahl: { type: "boolean", description: "true, wenn die Person andere oder weitere Haeuser sehen will als die gerade vorgelegten (z. B. 'such mir nochmal 3 Ferienwohnungen raus', 'zeig mir was anderes', 'neu suchen') - auch wenn sie gerade auf einer Hausseite oder in der Kasse steht. Nicht bei Fragen zu den vorgelegten Haeusern." },
+          will_neue_auswahl: { type: "boolean", description: "true, wenn die Person andere oder weitere Haeuser sehen will als die gerade vorgelegten (z. B. 'such mir nochmal 3 Ferienwohnungen raus', 'zeig mir was anderes', 'neu suchen', 'andere Haeuser, diesmal mit Pool') - auch wenn sie gerade auf einer Hausseite oder in der Kasse steht. Nicht bei Fragen zu den vorgelegten Haeusern." },
           gezeigte_erlaubt: { type: "boolean", description: "NUR true, wenn die Person ausdruecklich sagt, dass schon gezeigte Haeuser wieder dabei sein duerfen oder noch einmal gezeigt werden sollen ('die alten koennen ruhig dabei sein', 'dann zeig mir die bisherigen'). Sonst weglassen." },
           bestaetigt: { type: "boolean", description: "Nur wenn deine letzte Nachricht eine Rueckfrage oder ein Vorschlag war ('Kurz zur Sicherheit: ...', 'Meinst du ...?', 'Stimmt das?'): true, wenn die Person zustimmt - in welcher Form auch immer (ja, genau, korrekt, stimmt so, passt, richtig, so ist es, jep). false, wenn sie widerspricht oder etwas anderes sagt. Sonst weglassen." },
           frage_beantwortet: { type: "string", enum: ["ja", "teilweise", "nein_klaert_noch", "nein", "keine_frage_offen"],
@@ -4642,6 +4642,23 @@ const Werkzeugkasten = {
     delete a[mf];
   },
 
+  /* Die Ansage der Auswahl ("drei Hotels mit Pool und Fruehstueck
+     rausgesucht") nennt nur, was jedes gezeigte Haus hat. Andere Saetze
+     ("nur die Finca hat einen Pool") bleiben unberuehrt. */
+  auswahlAnsage(text, fehlend) {
+    if (!(fehlend || []).length) return text;
+    const alt = this.saetze(text);
+    const neu = alt.map((s) => {
+      if (!/(raus|heraus)gesucht|gefunden|zusammengestellt|ausgesucht/i.test(s) || /\?\s*$/.test(s) || /(?<![a-zäöüß])(nur|kein\w*|ohne|eins|eines|davon|teils|teilweise)(?![a-zäöüß])/i.test(s)) return s;
+      let x = s;
+      for (const w of fehlend) {
+        const m = `(?:einem |eigenem |gro(?:ß|ss)em )?(?:${w})(?![a-zäöüß])`;
+        x = x.replace(new RegExp(`(\\bmit )${m}(?:, | und | sowie )`, "i"), "$1").replace(new RegExp(`(?:, | und | sowie )${m}`, "i"), "").replace(new RegExp(` mit ${m}`, "i"), "");
+      }
+      return x;
+    });
+    return neu.every((x, i) => x === alt[i]) ? text : neu.join(" ");
+  },
   /* DAUER - das Modell sagt, was gemeint ist, der Kern rechnet (23.12.2026)
      ==================================================================
      Beide Lesungen melden Wochen als Wochen (wochen). Hier, und nur hier,
@@ -4663,7 +4680,13 @@ const Werkzeugkasten = {
     const w = zahl(x?.wochen);
     if (w == null || w <= 0) return ohne;
     const t = String(text).toLowerCase(), WOCHE = /woche(?!nend)|week(?!end)|\d\s*(wo|wch|wk)(?![a-zäöüß])/;   // auch "2 wo" (26.12.2026, echter Lauf)
-    if (!WOCHE.test(t) && (!WOCHE.test(String(frage).toLowerCase()) || /wochenend|tag|n(ä|ae)cht/.test(t))) return ohne;
+    if (!WOCHE.test(t) && (!WOCHE.test(String(frage).toLowerCase()) || /wochenend|tag|n(ä|ae)cht/.test(t))) {
+      /* "bleiben 7 Naechte", das Modell meldet 1 Woche (27.12.2026, Live-Lauf):
+         richtig gelesen, nur umgerechnet. Der Kern strich es still. Steht die
+         Zahl der Naechte in der Nachricht, gilt sie. */
+      const k = n == null && /(?<![a-zäöüß])(tage?n?|n(ä|ae)chte?n?)(?![a-zäöüß])/.test(t) ? [Math.floor(w * 7), Math.ceil(w * 7)].find((z) => z >= 1 && this.zahlSteht(z, t)) : null;
+      return k ? { naechte: k } : ohne;
+    }
     if (stand && /(?<![a-zäöüß])(mehr|weniger|l(ä|ae)nger|k(ü|ue)rzer|dranh(ä|ae)ng\w*|verl(ä|ae)nger\w*|verk(ü|ue)rz\w*)(?![a-zäöüß])(?!\s+als)/.test(t)) return ohne;
     const roh = Math.round(w * 700) / 100;
     if (roh < 1) return ohne;
@@ -4757,6 +4780,7 @@ const Werkzeugkasten = {
     kern.notieren("kern_rechnet_dauer", { wochen: angabe.wochen ?? null, ...(angabe.dauer_aenderung ? { aenderung: angabe.dauer_aenderung, vorher: this.dauerStand(kern) } : {}), naechte: angabe.naechte ?? null, ergebnis: r });
     if (r?.naechte) { a.naechte = r.naechte; return; }
     delete a.naechte;
+    if (!r) kern.lauf.dauerGestrichen = kern.lauf.zugSeit;   // dann zaehlt die zweite Lesung (Absicherung.nachlesenAbwarten)
     if (!r || kern.lauf.chipFest || a.nachricht_art === "frage" || /\?\s*$/.test(text)) return;   // eine Frage legt nichts fest
     this.dauerFragen(kern, r);
   },
@@ -6366,6 +6390,21 @@ const Werkzeugkasten = {
     l.vorgehenFuer = null;      // der Fahrplan verlangt damit die Suche
     kern.notieren("andere_haeuser", { ausgenommen: l.nichtNochmal.slice() });
   },
+  /* "Zeig mir andere Haeuser, diesmal alle mit Pool" (27.12.2026, Live-Lauf):
+     Das Modell meldete nur den Pool, und ein schon gezeigtes Haus kam wieder.
+     Klingt die Nachricht nach anderen Haeusern, liest das Modell ein zweites
+     Mal. Das Wortmuster loest nur die Lesung aus, entscheiden tut sie. */
+  ANDERE_WORT: /(?<![a-zäöüß])(andere[nrs]?|weitere[nrs]?|neue[nrs]?|mehr|noch\s+(?:mal\s+)?(?:ein\w*|zwei|drei|\d))\s+(?:\S+\s+){0,2}?(h(ä|ae)us\w*|hotels?|unterk(ü|ue)nft\w*|ferienwohnung\w*|wohnung\w*|apartments?|vorschl(ä|ae)g\w*|auswahl|optionen|alternativen?)(?![a-zäöüß])|(?<![a-zäöüß])(was|etwas)\s+ander(e)?s(?![a-zäöüß])|(?<![a-zäöüß])alternativen?(?![a-zäöüß])/i,
+  andereNachlesen(a, kern) {
+    const l = kern.lauf, du = String([...(l.gespraech || [])].reverse().find((n) => n.role === "user")?.content || "");
+    if (a.will_neue_auswahl === true || a.gezeigte_erlaubt === true || l.chipFest || !(l.letzteVorlage || []).length || l.andereZug === l.zugSeit
+      || l.andereGelesen === l.zugSeit || !this.ANDERE_WORT.test(du) || typeof Absicherung === "undefined" || !Absicherung.auswahlLesen) return null;
+    l.andereGelesen = l.zugSeit;
+    return Absicherung.auswahlLesen(kern, du, [{ key: "andere", label: "Sie will andere oder weitere Haeuser sehen als die gezeigten" }, { key: "gezeigte", label: "Es geht um die gezeigten Haeuser oder um etwas anderes" }]).then((w) => {
+      kern.notieren("andere_nachgelesen", { zweite: w });
+      if (w === "andere") a.will_neue_auswahl = true;
+    });
+  },
   gezeigteErlauben(kern) {
     const l = kern.lauf;
     if (!(l.nichtNochmal || []).length) return;
@@ -6393,6 +6432,8 @@ const Werkzeugkasten = {
          weil in "Ja, genau" keine Zahl steht. Die Bestaetigung erkennt das
          Modell (Feld bestaetigt); der Kern setzt den gefragten Wert, bevor
          irgendeine Pruefung laeuft, und laesst das Feld fuer den Rest aus. */
+      const andere = Werkzeugkasten.andereNachlesen(a, kern);
+      if (andere) await andere;
       if (a.will_neue_auswahl === true) { kern.lauf.neuSuchen = true; kern.notieren("neue_auswahl_gewuenscht", { durch: "modell" }); }
       if (a.gezeigte_erlaubt === true) Werkzeugkasten.gezeigteErlauben(kern);
       else if (a.will_neue_auswahl === true) Werkzeugkasten.andereVerlangt(kern);
@@ -9414,11 +9455,15 @@ const Werkzeugkasten = {
           ? `Mit den urspruenglichen Vorgaben war nichts frei. Sag in einem Satz, dass du ${gelockert.join(" und ")} gelockert hast, damit ueberhaupt etwas da ist - als Ansage, nicht als Frage. `
           : "";
         const vs = Werkzeugkasten.vorlageSchluessel(p);
-        if (kern.lauf.vorlageFuer === vs && kern.lauf.letzteVorlage?.length) {
+        /* setOffen: zusammengestellt, aber noch nicht gezeigt (27.12.2026). Kam vor
+           dem Zeigen eine Rueckfrage (Region lockern, "3 Hotels - passt das?"),
+           galt die neue Auswahl als "schon vorgelegt", und es blieb bei der alten. */
+        if (kern.lauf.vorlageFuer === vs && kern.lauf.letzteVorlage?.length && kern.lauf.setOffen !== vs) {
           return { ...basis, treffer: treffer(auswahl), bereitsVorgelegt: kern.lauf.letzteVorlage,
             hinweis: "Diese Haeuser hast du mit denselben Vorgaben schon vorgelegt. Nichts wiederholen - geh auf die Frage der Person ein. Will sie die Vorschlagsansicht wiedersehen, ruf auswahl_vorlegen mit genau diesen ids." };
         }
         kern.lauf.vorlageFuer = vs;
+        kern.lauf.setOffen = vs;
         const wieViele = Math.max(2, Math.min(6, p.anzahlVorschlaege || 3));
         /* Das Vergleichsset: aehnliche Preise, Note im Gleichlauf.
            --------------------------------------------------------------
@@ -11540,6 +11585,7 @@ const Werkzeugkasten = {
       if (i < 0 || i >= liste.length || i === jetzt) i = jetzt - 1;   // sonst die davor
       const e = liste[i];
       l.letzteVorlage = e.ids.slice();
+      l.setOffen = null;
       l.partnerId = e.partnerId || l.partnerId;
       const p = (l.profil ||= {});
       if (e.typ) { p.typ = e.typ; p.artEgal = false; } else if (e.artEgal) { delete p.typ; p.artEgal = true; }

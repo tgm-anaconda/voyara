@@ -981,6 +981,7 @@ const Kern = {
     if (seite !== "stay" || this.lauf.agentAufSeite !== id) this.lauf.agentAufSeite = null;
     if (seite !== "stay" && seite !== "checkout") return;
     const p = (this.lauf.profil ||= {});
+    let nurAngesehen = false;
     const neu = [];
 
     const item = id && typeof getItemById === "function" ? getItemById(id) : null;
@@ -988,7 +989,11 @@ const Kern = {
       const ausVorlage = (this.lauf.letzteVorlage || []).includes(id);
       this.lauf.gewaehlt = id;
       this.notieren("selbst_geoeffnet", { id, ausVorlage, seite });
-      neu.push(ausVorlage ? `${item.name} aus meiner Auswahl` : item.name);
+      /* Eine Hausseite ansehen ist keine Wahl (27.12.2026, Live-Lauf: "Du hast
+         Finca Es Pinaret schon ausgewaehlt" nach einem Blick auf die Seite).
+         Gewaehlt ist erst, wer damit in der Buchung steht. */
+      if (seite === "checkout") neu.push(ausVorlage ? `${item.name} aus meiner Auswahl` : item.name);
+      else nurAngesehen = true;
     }
 
     /* Nur Daten, die wirklich gesetzt sind.
@@ -1061,7 +1066,7 @@ const Kern = {
       } catch { /* Seite ohne Flugmodul */ }
     }
 
-    if (!neu.length) return;
+    if (!neu.length) { if (nurAngesehen) { this.standAnzeigen?.(); this.sichern(); } return; }
     this.notieren("seitenstand_uebernommen", { teile: neu, seite });
     /* Nur die letzte Uebernahme zaehlt.
        ------------------------------------------------------------------
@@ -3114,6 +3119,14 @@ const Kern = {
             if (haeuser.length && haeuser.every((h) => pruefen(h))) continue;
             offen.push(re);
           }
+          /* "drei Hotels mit Pool und Fruehstueck", aber zwei haben keinen
+             (27.12.2026, Live-Lauf). Gewuenscht heisst nicht vorhanden: Aus der
+             Ansage der Auswahl faellt das Merkmal, der Rest bleibt stehen. */
+          if (haeuser.length) {
+            const fehlend = Object.entries(AUSSTATTUNG_WORT).filter(([, pruefen]) => !haeuser.every((h) => pruefen(h))).map(([w]) => w);
+            const neu = Werkzeugkasten.auswahlAnsage(text, fehlend);
+            if (neu !== text) { this.notieren("ansage_merkmal_gestrichen", { vorher: text.slice(0, 160) }); text = neu; nachricht.content = text; }
+          }
           if (offen.length) {
             const saetze = Werkzeugkasten.saetze(text);
             const rest = saetze.filter((x) => /\?\s*$/.test(x) || !offen.some((re) => re.test(x)));
@@ -4121,7 +4134,9 @@ const Kern = {
              nach dem Anreisetag, werden sie verworfen statt gezeigt. */
           if (this.lauf.anreiseChips?.length) {
             const passtNoch = /anreise|anreisetag|welchen tag|welcher tag|ankommen|losfliegen|abflug|datum|\btag\b/i.test(text)
-              && /\?/.test(text);
+              && /\?/.test(text)
+              // Steht der Tag fest, zaehlt nur noch die Frage selbst: "Anreise am 12. merke ich mir. Wie lange ...?" (27.12.2026)
+              && (!this.lauf.profil?.anreise || Werkzeugkasten.saetze(text).some((s) => /\?\s*$/.test(s) && /anreise|welche[nr] tag|ankommen|losfliegen|abflug|datum/i.test(s)));
             if (passtNoch) antwort.chips = this.lauf.anreiseChips;
             else this.notieren("chips_verworfen", { grund: "anreise", text: String(text).slice(0, 80) });
             this.lauf.anreiseChips = null;
@@ -4635,6 +4650,7 @@ const Kern = {
 
     this.lauf.kandidaten = kandidaten;
     this.lauf.letzteVorlage = kandidaten.map((k) => k.id);
+    this.lauf.setOffen = null;   // gezeigt (siehe suchen, setOffen)
     /* Jede Auswahl wird gemerkt, mit ihrem Partnerhaus (06.12.2026), damit
        die Person zu einer frueheren zurueck kann (fruehere_auswahl_zeigen). */
     {
@@ -6213,6 +6229,10 @@ const Kern = {
     const l = this.lauf, p = l.profil || {};
     const id = this.hausAufSeite();
     if (!id || !l.standVorher) return null;
+    /* Vor der ersten Auswahl gibt es nichts umzustellen (27.12.2026): Wer bei
+       den ersten Fragen nebenbei eine Hausseite offen hat, bekam "Soll ich die
+       Buchung fuer Finca Es Pinaret so umstellen?". */
+    if (!(l.letzteVorlage || []).length && Werkzeuge.seite() !== "checkout") return null;
     let vorher; try { vorher = JSON.parse(l.standVorher); } catch { return null; }
     const gleich = (f) => JSON.stringify(vorher[f] ?? null) === JSON.stringify(p[f] ?? null);
     const FILTER = ["typ", "zielId", "zieleAuswahl", "richtung", "mindestGrad", "maxPreis", "budgetGesamt", "ausstattung", "mindestbewertung", "maxStrand", "mindestSterne"];
@@ -6229,7 +6249,7 @@ const Kern = {
     if (buchung.includes("naechte") && p.naechte) teile.push(`die Reise dauert ${p.naechte} Nächte`);
     if (buchung.some((f) => ["monat", "anreise", "von", "bis"].includes(f))) {
       const an = p.anreise || p.von;
-      teile.push(an ? `die Anreise ist am ${Werkzeugkasten.wertWort("anreise", an)}` : `es geht im ${typeof MONATSNAMEN !== "undefined" && p.monat ? MONATSNAMEN[p.monat - 1] : "neuen Monat"} los`);
+      teile.push(an ? `die Anreise ist am ${String(Werkzeugkasten.wertWort("anreise", an)).replace(/^Anreise am /, "")}` : `es geht im ${typeof MONATSNAMEN !== "undefined" && p.monat ? MONATSNAMEN[p.monat - 1] : "neuen Monat"} los`);
     }
     if (buchung.includes("flug") || buchung.includes("flugAb")) teile.push(p.flug ? `mit Flug${p.flugAb ? ` ab ${p.flugAb}` : ""}` : "ohne Flug");
     if (buchung.includes("flugKlasse") && p.flugKlasse) teile.push(`in der ${Werkzeugkasten.wertWort("flugKlasse", p.flugKlasse)}`);
