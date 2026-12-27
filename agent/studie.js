@@ -488,14 +488,8 @@ const Studie = {
       return `
         <p class="einstieg-etikett">Deine Aufgabe</p>
         <h1>Such dir eine Reise aus</h1>
-        <p class="einstieg-vorspann">Keine Vorgaben von uns. Such auf Voyara eine Reise,
-          die du dir wirklich vorstellen könntest, und buche sie.</p>
-        <div class="aufgabe-vorgaben">
-          <ul>
-            <li>Wohin, wann, wie lange und mit wem entscheidest du</li>
-            <li>Nimm etwas, das du zu Hause auch buchen würdest</li>
-          </ul>
-        </div>`;
+        <p class="einstieg-vorspann">Such auf Voyara eine Reise, die du wirklich machen würdest,
+          und buche sie. Wohin, wann und wie lange entscheidest du.</p>`;
     }
     /* Die freie Aufgabe mit Eckpunkten zeigt, was die Person selbst
        angegeben hat. */
@@ -624,6 +618,16 @@ const Studie = {
   // Steht im Aufgabenblatt und im Reiter "Aufgabe", woertlich gleich (23.12.2026, Tom)
   ASSISTENT_SATZ: "Starte deine Suche mit dem Reise-Assistenten links im Chat. Du kannst dich auch selbst auf der Seite umsehen. Welche Unterkunft du buchst, entscheidest du.",
 
+  /* Aufgabenblatt mit einer Reihenfolge statt drei gleich lauter Kaesten (27.12.2026, Tom).
+     Kein fester Betrag mehr (vorher 5.000 €): Er begrenzte Gruppen und lange Reisen, und
+     fuer eine Person war er eine Einladung zum Ausgeben. Die beiden Saetze stehen woertlich
+     gleich im Reiter "Aufgabe". */
+  WER_SATZ: "Du kannst allein reisen oder mit anderen. Plane die Reise für so viele Personen, wie du möchtest.",
+  PREIS_SATZ: "Einen Preisrahmen geben wir dir nicht vor. Such so, als würdest du die Reise wirklich selbst bezahlen. In der Studie bezahlst du nichts.",
+  aufgabeZeilen(zeilen) {
+    return `<dl class="aufgabe-zeilen">${zeilen.map(([t, s]) => `<div><dt>${t}</dt><dd>${s}</dd></div>`).join("")}</dl>`;
+  },
+
   aufgabeZeigen() {
     /* Freie Aufgabe ohne Eckpunkte: erst die drei Fragen - sofern der
        Bildschirm ueberhaupt noch vorgesehen ist (STELLSCHRAUBEN.eckpunkte). */
@@ -637,18 +641,21 @@ const Studie = {
     const gezeigt = Date.now();
 
     const k = this.daten?.konto || STUDIE.beispielkonto || {};
-    const budget = Number(STUDIE.reisebudget || 0);
+    const frei = this.daten?.reihenfolge?.[this.daten.aktuelle] === "frei" && !this.daten?.eckpunkte;
     const el = this.blatt("aufgabe", `
       ${this.aufgabeHtml(a, nummer)}
+      ${frei ? this.aufgabeZeilen([
+        ["Wer mitreist", this.WER_SATZ],
+        ["Dein Budget", this.PREIS_SATZ],
+        ["So startest du", this.ASSISTENT_SATZ],
+        ["Dein Konto", `Du bist schon als ${k.vorname || "Max"} ${k.nachname || "Mustermann"} angemeldet und musst nichts Eigenes angeben.`],
+      ]) : `
       <div class="einstieg-merker">
         <span class="einstieg-merker-symbol">${Startbildschirm.SYMBOL.hinweis}</span>
         <span>
           <strong>Du bist bei Voyara schon angemeldet</strong>, mit einem Beispielkonto
           (${k.vorname || "Max"} ${k.nachname || "Mustermann"}). Beim Buchen werden diese Daten
           eingetragen, du musst nichts Eigenes angeben.
-          ${budget ? `<br><strong>Für diese Reise kannst du bis zu ${budget.toLocaleString("de-DE")} € ausgeben</strong>,
-          Unterkunft und Flug zusammen. Das ist eine Obergrenze, kein Ziel: Wenn dir eine
-          günstigere Reise lieber ist, ist das genauso richtig.` : ""}
         </span>
       </div>
       <div class="einstieg-merker">
@@ -659,9 +666,10 @@ const Studie = {
           Aufgabe kannst du jederzeit über den Reiter <strong>"Aufgabe"</strong> am
           rechten Rand wieder öffnen.
         </span>
-      </div>
+      </div>`}
       <div class="einstieg-fuss">
         <button type="button" class="einstieg-knopf" data-weiter>Zur Buchungsseite</button>
+        ${frei ? `<p class="aufgabe-zeilen-fuss">Es gibt kein Zeitlimit. Die Aufgabe findest du jederzeit rechts im Reiter "Aufgabe".</p>` : ""}
       </div>`);
 
     el.querySelector("[data-weiter]").addEventListener("click", () => {
@@ -734,9 +742,8 @@ const Studie = {
        Punkte). Das Blatt am Anfang (aufgabeZeigen) bleibt unveraendert. */
     const frei = this.daten?.reihenfolge?.[this.daten.aktuelle] === "frei" && !this.daten?.eckpunkte;
     const inhalt = frei
-      ? `<p>Such dir eine Reise aus, die du wirklich machen würdest, und buche sie.</p>
-         <p>Ziel, Zeitraum und Mitreisende wählst du selbst.</p>
-         <p>${this.ASSISTENT_SATZ}</p>`
+      ? `<p>Such auf Voyara eine Reise, die du wirklich machen würdest, und buche sie. Wohin, wann und wie lange entscheidest du.</p>
+         ${this.aufgabeZeilen([["Wer mitreist", this.WER_SATZ], ["Dein Budget", this.PREIS_SATZ], ["So startest du", this.ASSISTENT_SATZ]])}`
       : `${this.aufgabeHtml(a, this.daten.aktuelle + 1)}<p>${this.ASSISTENT_SATZ}</p>`;
     /* Studie abbrechen (23.12.2026, Tom): Wer schon eine Empfehlung gesehen
        hat, kann den Fragebogen auch ohne Buchung sinnvoll beantworten.

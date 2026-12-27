@@ -2099,6 +2099,16 @@ body.startschirm-offen { overflow: hidden; }
 
 /* Aufgabe */
 .aufgabe-szene { text-align: left; max-width: none; }
+/* Aufgabenblatt und Reiter "Aufgabe": Angaben als ruhige Zeilen (27.12.2026) */
+.einstieg-aufgabe .einstieg-vorspann { max-width: none; margin: 0 0 20px; font-size: 1rem; }
+.aufgabe-zeilen { margin: 0 0 24px; border-top: 1px solid var(--line); }
+.aufgabe-zeilen > div { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 16px; padding: 13px 0; border-bottom: 1px solid var(--line); font-size: .88rem; line-height: 1.55; }
+.aufgabe-zeilen dt { font-weight: 600; color: var(--brand-900); }
+.aufgabe-zeilen dd { margin: 0; color: var(--ink-700); }
+.aufgabe-fenster .aufgabe-zeilen { margin: 16px 0 0; }
+.aufgabe-fenster .aufgabe-zeilen > div:last-child { border-bottom: 0; }
+.aufgabe-zeilen-fuss { margin: 14px 0 0; font-size: .8rem; line-height: 1.5; color: var(--ink-700); text-align: center; }
+@media (max-width: 640px) { .aufgabe-zeilen > div { grid-template-columns: 1fr; gap: 3px; } }
 .aufgabe-vorgaben {
   background: var(--brand-50); border-radius: 12px; padding: 18px 20px 16px; margin: 0 0 16px;
 }
