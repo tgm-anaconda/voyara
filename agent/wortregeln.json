@@ -204,7 +204,7 @@
   "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
  },
  "werkzeugkasten:betragAusText": {
-  "muster": 7,
+  "muster": 9,
   "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
  },
  "werkzeugkasten:buchung_vorbereiten": {

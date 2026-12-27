@@ -3830,7 +3830,11 @@ const Werkzeugkasten = {
     const t = String(text == null ? "" : text).toLowerCase();
     const MON = "januar|jan|februar|feb|märz|maerz|mär|april|apr|mai|juni|jun|juli|jul|august|aug|september|sept|sep|oktober|okt|november|nov|dezember|dez";
     const kand = [];
-    for (const m of t.matchAll(/(\d{1,3}(?:[.\s]\d{3})+(?![.\d])|\d+)/g)) {
+    /* "2k", "2,5 tausend", "2 Riesen" (27.12.2026): Die 2 allein ist kein Betrag -
+       daraus wurden 2 € pro Nacht, obwohl das Modell 2.000 € gelesen hatte. */
+    const EINH = /(\d+(?:[.,]\d{1,2})?)\s*(k\b|t\b|tsd\b|tausend(?:er)?\b|mille\b|riesen\b|hundert(?:er)?\b|hunnis?\b)/g;
+    for (const m of t.matchAll(EINH)) kand.push({ n: Math.round(parseFloat(m[1].replace(",", ".")) * (/^hun/.test(m[2]) ? 100 : 1000)), bezug: true });
+    for (const m of t.replace(EINH, (x) => " ".repeat(x.length)).matchAll(/(\d{1,3}(?:[.\s]\d{3})+(?![.\d])|\d+)/g)) {
       const n = parseInt(String(m[1]).replace(/[^\d]/g, ""), 10);
       if (!Number.isFinite(n) || n <= 0) continue;
       const vor = t.slice(Math.max(0, m.index - 28), m.index), nach = t.slice(m.index + m[1].length, m.index + m[1].length + 24);
@@ -5022,7 +5026,7 @@ const Werkzeugkasten = {
     const teile = Object.entries(werte || {}).filter(([f, w]) => w != null && !AUS.includes(f) && !(/Egal$/.test(f) && !w))
       .map(([f, w]) => this.wertWort(f, w)).filter((x) => x && !/^(true|false|null|undefined|\[object)/.test(x))
       .map((x) => x.replace(/^(Ab|Bis|Mit|Ohne|Ein|Eine|Nur|Im|Nach|Keine|Auch|Der|Die) /, (y) => y.toLowerCase()));
-    if (!teile.length) return null;
+    if (!teile.length) return werte?.zielOffen === true && Object.keys(werte).length === 1 ? "beim Reiseziel bist du offen" : null;
     return teile.length > 1 ? `${teile.slice(0, -1).join(", ")} und ${teile[teile.length - 1]}` : teile[0];
   },
 
@@ -5037,6 +5041,9 @@ const Werkzeugkasten = {
       case "monate": return (Array.isArray(w) ? w : [w]).map((m) => (typeof MONATSNAMEN !== "undefined" ? MONATSNAMEN[m - 1] : `Monat ${m}`)).join(" oder ");
       case "jahreszeit": return `Im ${{ fruehling: "Frühling", sommer: "Sommer", herbst: "Herbst", winter: "Winter" }[w] || w}`;
       case "preisEgal": return w ? "Der Preis ist dir egal" : "";
+      case "bewertungEgal": return w ? "Die Bewertung ist dir egal" : "";
+      case "ausstattungEgal": return w ? "Die Ausstattung ist dir egal" : "";
+      case "strandEgal": return w ? "Die Nähe zum Strand ist dir egal" : "";
       case "verpflegungEgal": return w ? "Die Verpflegung ist dir egal" : "";
       case "flugStopps": return w === "direkt" ? "Nur Direktflüge" : "Auch mit Umstieg";
       case "flugKoffer": return w ? "Mit Koffer" : "Nur Handgepäck";
@@ -5544,7 +5551,10 @@ const Werkzeugkasten = {
     }
     // Flug: "wir fliegen nicht", "ohne Flug", "mit dem Auto" -> das Modell setzt flug true
     if (a.flug === true) {
-      const neinFlug = /ohne flug|kein(en)? flug|nicht (fliegen|mit dem flug)|fliegen (wir |ich )?nicht|mit dem auto|mit der bahn|mit dem zug|fahren (wir|ich) (selbst|mit)/i.test(text)
+      /* "Nicht mit dem Auto, lieber fliegen" (27.12.2026): Verneint ist das Auto,
+         nicht der Flug - das faellt vor dem Vergleich heraus. */
+      const ohneAuto = text.replace(/\b(nicht|kein\w*|statt|ungern)\s+(\w+\s+)?(mit\s+)?(dem|der|das)?\s*(auto|bahn|zug)\b/gi, " ");
+      const neinFlug = /ohne flug|kein(en)? flug|nicht (fliegen|mit dem flug)|fliegen (wir |ich )?nicht|mit dem auto|mit der bahn|mit dem zug|fahren (wir|ich) (selbst|mit)/i.test(ohneAuto)
         && !/mit flug|flug (dazu|bitte)|doch fliegen|wollen fliegen/i.test(text);
       if (neinFlug) {
         if (!(l.leseKonflikt && l.leseKonflikt.zug === l.zugSeit)) l.leseKonflikt = { feld: "flug", thema: "flug", kern: false, modell: true, zug: l.zugSeit };
@@ -6538,13 +6548,25 @@ const Werkzeugkasten = {
         else a.mindestbewertung = n;
       }
       const gesagt = (muster, letzte = 3) => kern.lauf.gespraech.filter((n) => n.role === "user").slice(-letzte).some((n) => muster.test(String(n.content)));
+      /* Ist dies der einzige Wert, den das Modell gemeldet hat, geht es in der
+         Nachricht darum - dann wird gefragt statt verworfen (27.12.2026). Faellt
+         er neben anderen ab, hat das Modell ihn meist nur ergaenzt. */
+      const letzteFuerFrage = String(kern.lauf.gespraech.filter((n) => n.role === "user").slice(-1)[0]?.content || "");
+      const BEIWERK = ["nachricht_art", "frage_beantwortet", "selbst_genannt", "belege", "unsicher", "artGenannt", "bestaetigt"];
+      const werteImZug = Object.keys(a).filter((f) => !BEIWERK.includes(f) && a[f] != null && a[f] !== false && a[f] !== "" && !(Array.isArray(a[f]) && !a[f].length));
+      const nurDas = (f) => werteImZug.length === 1 && werteImZug[0] === f && a.nachricht_art !== "frage" && !Werkzeugkasten.inhaltsleer(letzteFuerFrage);
       /* Abgelehnt ist nicht gewaehlt (25.11.2026): Auf "Hauptsache nicht All
          Inclusive" trug das Modell Halbpension ein. Wird eine Verpflegung nur
          verneint, gilt keine andere, die nicht dasteht. */
       if (a.verpflegung && a.verpflegung !== "ohne" && !Werkzeugkasten.ausChip(kern, "verpflegung")
-        && gesagt(/\b(nicht|kein|keine|keinen|blo(ß|ss) nicht|au(ß|ss)er)\b[^.!?]{0,25}(all[\s-]?in|halbpension|vollpension|fr(ü|ue)hst(ü|ue)ck)/i, 1)) {
+        && gesagt(/\b(nicht(?! nur)|kein|keine|keinen|blo(ß|ss) nicht|au(ß|ss)er)\b[^.!?]{0,25}(all[\s-]?in|halbpension|vollpension|fr(ü|ue)hst(ü|ue)ck)/i, 1)) {
         const W = { ai: /(?:^|[^a-z])(?<!nicht |kein |keine |keinen )all[\s-]?in/i, halb: /(?<!nicht |kein |keine )halbpension/i, voll: /(?<!nicht |kein |keine )vollpension/i, fruehstueck: /(?<!nicht |kein |keine |keinen )fr(ü|ue)hst(ü|ue)ck/i };
-        if (!W[a.verpflegung] || !gesagt(W[a.verpflegung], 1)) { kern.notieren("verpflegung_verworfen", { wert: a.verpflegung }); delete a.verpflegung; }
+        if (!W[a.verpflegung] || !gesagt(W[a.verpflegung], 1)) {
+          // Nicht mehr still loeschen (27.12.2026): "kein All Inclusive, morgens und abends reicht" ist Halbpension
+          kern.notieren("verpflegung_verworfen", { wert: a.verpflegung });
+          if (a.nachricht_art !== "frage" && !(W[a.verpflegung] && Werkzeugkasten.wortVerneint(letzteFuerFrage, W[a.verpflegung]))) Werkzeugkasten.kandidatMerken(kern, "verpflegung", { verpflegung: a.verpflegung });
+          delete a.verpflegung;
+        }
       }
       /* Die Unterkunftsart nicht erfinden (25.11.2026): "im August zwei Wochen
          Mallorca" - das Modell trug Hotel ein, niemand hatte davon gesprochen.
@@ -6555,7 +6577,7 @@ const Werkzeugkasten = {
         kern.notieren("art_verworfen", { typ: a.typ, grund: "nicht_genannt" });
         /* Fragen statt still verwerfen (Tom, 26.12.2026): Meldet das Modell, die
            Person habe die Art selbst genannt, kennt nur das Muster das Wort nicht. */
-        if ((a.selbst_genannt || []).includes?.("typ") && a.nachricht_art !== "frage" && ["hotel", "apartment"].includes(a.typ)) Werkzeugkasten.kandidatMerken(kern, "art", { typ: a.typ, artGenannt: true });
+        if (((a.selbst_genannt || []).includes?.("typ") || nurDas("typ")) && a.nachricht_art !== "frage" && ["hotel", "apartment"].includes(a.typ)) Werkzeugkasten.kandidatMerken(kern, "art", { typ: a.typ, artGenannt: true });
         delete a.typ;
       }
       /* Wer fuer eine Angabe einsteht (09.11.2026)
@@ -7091,7 +7113,10 @@ const Werkzeugkasten = {
       for (const f of ["zielOffen", "artEgal", "preisEgal", "ausstattungEgal", "bewertungEgal", "strandEgal", "verpflegungEgal"]) {
         const EGAL_THEMA = { zielOffen: ["ziel"], artEgal: ["art"], preisEgal: ["preis"], ausstattungEgal: ["ausstattung", "gewichtung"], verpflegungEgal: ["verpflegung"], bewertungEgal: ["bewertung"], strandEgal: [] };
         if (kern.lauf.egalBestaetigt?.feld === f && kern.lauf.egalBestaetigt.zug === kern.lauf.zugSeit) continue;
-        if (a[f] === true && !offenGesagt && !steht(f, ...EGAL_THEMA[f]) && !Werkzeugkasten.ausChip(kern, f) && !(f === "artEgal" && (Werkzeugkasten.belegGilt(kern, "artEgal", true, a.belege) || gesagt(/(ferienwohnung|fewo|apartment|appartement|hotel)\w*.*\b(auch|ok|okay)\b|\bauch\b.*(ferienwohnung|fewo|apartment|appartement|hotel)/i, 1)))) { delete a[f]; verworfen.push(f); }
+        if (a[f] === true && !offenGesagt && !steht(f, ...EGAL_THEMA[f]) && !Werkzeugkasten.ausChip(kern, f) && !(f === "artEgal" && (Werkzeugkasten.belegGilt(kern, "artEgal", true, a.belege) || gesagt(/(ferienwohnung|fewo|apartment|appartement|hotel)\w*.*\b(auch|ok|okay)\b|\bauch\b.*(ferienwohnung|fewo|apartment|appartement|hotel)/i, 1)))) {
+          if (nurDas(f)) Werkzeugkasten.kandidatMerken(kern, EGAL_THEMA[f][0] || "ausstattung", { [f]: true });
+          delete a[f]; verworfen.push(f);
+        }
       }
       // Antworten auf die Frage "schauen oder klaeren" und "selbst oder drei"
       // zaehlen nur, wenn die letzte Nachricht so etwas sagt - auf "Hotel"
@@ -7700,14 +7725,24 @@ const Werkzeugkasten = {
          faellt kein Wort ueber Kinder. */
       /* Ohne Wortgrenze am Ende: "mit den KindernN" ist derselbe Fall wie
          "mit den Kinder", und `\bkinder\b` traf die gebeugte Form nicht. */
+      /* Kinder sind dabei, die Anzahl fehlt: Was gilt dann noch? Bis zum
+         27.12.2026 stand das zweimal fast gleich hier und weiter unten. Die
+         Erwachsenen bleiben, wenn beide Lesungen sie gleich sehen oder das
+         Modell nur die Kinderzahl offen liess. Aus "die ganze Familie" folgt
+         keine Zahl. */
+      const kinderzahlOffen = (modellLiessOffen = false) => {
+        const bleibt = (kern.lauf.kinderErwaehnt && (kern.lauf.gleichGelesen || []).includes("erwachsene"))
+          || (modellLiessOffen && !Werkzeugkasten.UNGEZAEHLT.reisende.test(letzteFuerFrage) && !/\bfamilie/i.test(letzteFuerFrage));
+        if (a.erwachsene != null && !bleibt && !gesagt(/\d|zwei|drei|vier|fünf|fuenf|erwachsene/i, 1)) delete a.erwachsene;
+        // Auch die Gesamtzahl ist dann erfunden (25.11.2026, "mit der ganzen Familie" -> 4)
+        if (a.personenGesamt != null && !gesagt(Werkzeugkasten.ZAHLWORT_RE, 1)) { kern.notieren("reisende_verworfen", { feld: "personenGesamt", wert: a.personenGesamt, grund: "unbestimmte_mehrzahl" }); delete a.personenGesamt; }
+      };
       const MEHRZAHL = /\b(kinder|kids|famili|j(?:u|ü)ngs|m(?:ae|ä)dels|leute|freunde|kollegen|geschwister|enkel|clique|truppe|gruppe)/i;
       if (a.kinder > 0 && p.kinder == null && gesagt(MEHRZAHL, 1) && !gesagt(ZAHL, 1)) {
         kern.notieren("menge_unbestimmt", { feld: "kinder", wert: a.kinder });
         kern.lauf.kinderErwaehnt = true;   // vom Modell gelesen: Kinder ja, Anzahl offen (27.12.2026)
         delete a.kinder;
-        if (a.erwachsene != null && !(kern.lauf.kinderErwaehnt && (kern.lauf.gleichGelesen || []).includes("erwachsene")) && !gesagt(/\d|zwei|drei|vier|fünf|fuenf|erwachsene/i, 1)) delete a.erwachsene;
-        // Auch die Gesamtzahl ist dann erfunden (25.11.2026, "mit der ganzen Familie" -> 4)
-        if (a.personenGesamt != null && !gesagt(Werkzeugkasten.ZAHLWORT_RE, 1)) { kern.notieren("reisende_verworfen", { feld: "personenGesamt", wert: a.personenGesamt, grund: "unbestimmte_mehrzahl" }); delete a.personenGesamt; }
+        kinderzahlOffen();
       }
       /* "4 oder mehr" ist keine Vier.
          ----------------------------------------------------------------
@@ -7923,10 +7958,9 @@ const Werkzeugkasten = {
       if (kindGesagt && p.kinder == null && !(a.kinder > 0)) {
         // Ein Kind ist im Spiel, aber wie viele und wie alt, weiss nur die
         // Person - beide Zahlen bleiben offen, der Fahrplan fragt nach
+        const offenGelassen = a.kinder == null;
         if (a.kinder === 0) delete a.kinder;
-        if (a.erwachsene != null && !(kern.lauf.kinderErwaehnt && (kern.lauf.gleichGelesen || []).includes("erwachsene")) && !gesagt(/\d|zwei|drei|vier|fünf|fuenf|erwachsene/i, 1)) delete a.erwachsene;
-        // Auch die Gesamtzahl ist dann erfunden (25.11.2026, "mit der ganzen Familie" -> 4)
-        if (a.personenGesamt != null && !gesagt(Werkzeugkasten.ZAHLWORT_RE, 1)) { kern.notieren("reisende_verworfen", { feld: "personenGesamt", wert: a.personenGesamt, grund: "unbestimmte_mehrzahl" }); delete a.personenGesamt; }
+        kinderzahlOffen(offenGelassen);
         p.kinder = null;
         kern.notieren("kind_erkannt", {});
       }
@@ -8019,7 +8053,15 @@ const Werkzeugkasten = {
           && Werkzeugkasten.GESAMT_WORT.test(letzteTexte) && !Werkzeugkasten.PRO_PERSON_WORT.test(letzteTexte) && Werkzeugkasten.zahlGenannt("preis", letzteTexte);
         const wert = !letzteTexte ? null : inWorten ? Number(a.maxPreis) : Werkzeugkasten.betragAusText(letzteTexte);
         const deutung = wert ? Werkzeugkasten.preisDeutung(wert, letzteTexte, p) : null;
-        if (wert && deutung) {
+        /* Liest der Kern eine andere Zahl als das Modell, entscheidet die Person
+           (27.12.2026). Bis dahin ueberschrieb der Kern den Betrag still. */
+        const vomModell = Number(a.budgetGesamt || a.maxPreis);
+        if (wert && deutung && vomModell !== wert && !Werkzeugkasten.PRO_PERSON_WORT.test(letzteTexte)) {
+          const feld = Werkzeugkasten.preisDeutung(vomModell, letzteTexte, p)?.feld || deutung.feld;
+          kern.notieren("kern_gegen_modell", { feld, kern: wert, modell: vomModell });
+          if (!(kern.lauf.leseKonflikt && kern.lauf.leseKonflikt.zug === kern.lauf.zugSeit)) kern.lauf.leseKonflikt = { feld, thema: "preis", kern: wert, modell: vomModell, zug: kern.lauf.zugSeit };
+          delete a.maxPreis; delete a.budgetGesamt;
+        } else if (wert && deutung) {
           const anders = deutung.feld === "budgetGesamt" ? !!a.maxPreis : !!a.budgetGesamt;
           const zahlAnders = (a[deutung.feld] || null) !== wert;
           if (anders || zahlAnders) {
@@ -8094,6 +8136,7 @@ const Werkzeugkasten = {
       if (a.anreise && !gesagt(Werkzeugkasten.TAG) && !beantwortet("anreise") && !festGesagt && !Werkzeugkasten.tagAusText(letzteRoh)
         && !Werkzeugkasten.belegGilt(kern, "anreise", a.anreise, a.belege)) {
         kern.notieren("anreise_verworfen", { anreise: a.anreise });
+        if (nurDas("anreise") || (kern.lauf.gefragtVorher === "anreise" && a.nachricht_art !== "frage")) kern.lauf.anreiseVorlegen = kern.lauf.zugSeit;
         Werkzeugkasten.merkeVerworfen(kern, "anreise", a.anreise);
         delete a.anreise;
       }
@@ -14549,7 +14592,7 @@ const Werkzeugkasten = {
         if (r) return r;
       }
     }
-    if (frisch("anreise") && !p.anreise && (hatZahl || this.festerTag(letzte))) {
+    if (frisch("anreise") && !p.anreise && (hatZahl || (lauf.anreiseVorlegen && lauf.anreiseVorlegen === lauf.zugSeit) || this.festerTag(letzte))) {
       const m = String(lauf.verworfenWert.anreise).match(/^\d{4}-(\d{2})-(\d{2})$/);
       const fw = this.flexWahl(p);
       if (m && fw && Number(m[1]) === p.monat) {
