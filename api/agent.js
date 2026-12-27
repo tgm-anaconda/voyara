@@ -29,7 +29,13 @@ const ZEITGRENZE_MS = 20000;
    aber gueltige Antwort wird so nie abgeschnitten, und ein Haenger kostet
    rund 5 statt 22 s. Der Preis: bei solchen Aufrufen zwei Anfragen. */
 const NACHZUEGLER_MS = 4000;
-const MAX_ZEICHEN_EINGABE = 60000;    // ganzes Gespraech plus Werkzeugergebnisse
+/* Gespraech und Werkzeugliste getrennt (27.12.2026). Vorher galten 60.000
+   Zeichen fuer beides zusammen. Die Werkzeugliste waechst mit jeder Funktion
+   und belegte zuletzt 52.000 - fuer das Gespraech blieben 8.000, dann kam 413
+   und der Agent war stumm (Toms Lauf). Der Browser schickt hoechstens rund
+   45.000 Zeichen Gespraech (Kern.gespraechFuerModell). */
+const MAX_ZEICHEN_GESPRAECH = 80000;
+const MAX_ZEICHEN_WERKZEUGE = 120000;
 const MAX_TOKEN_ANTWORT = 600;
 const MAX_NACHRICHTEN = 60;
 
@@ -312,8 +318,7 @@ export default async function handler(req, res) {
 
   const verlauf = nachrichtenPruefen(nachrichten);
   if (!verlauf) return fehler(res, 400, "Nachrichten fehlen oder sind fehlerhaft.");
-  const groesse = JSON.stringify(verlauf).length + JSON.stringify(werkzeuge || []).length;
-  if (groesse > MAX_ZEICHEN_EINGABE) return fehler(res, 413, "Gespräch zu lang.");
+  if (JSON.stringify(verlauf).length > MAX_ZEICHEN_GESPRAECH || JSON.stringify(werkzeuge || []).length > MAX_ZEICHEN_WERKZEUGE) return fehler(res, 413, "Gespräch zu lang.");
 
   const system = [{ role: "system", content: ROLLE }];
   if (typeof stand === "string" && stand.trim()) system.push({ role: "system", content: stand.slice(0, 6000) });

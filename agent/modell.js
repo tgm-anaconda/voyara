@@ -113,6 +113,8 @@ const Modell = {
         if (uhr) clearTimeout(uhr);
       }
       this.letzterStatus = status;
+      // Zu lang: dieselbe Anfrage noch einmal hilft nicht, agent() kuerzt und versucht es neu (27.12.2026)
+      if (status === 413 && !koerper.gekuerzt) return null;
       if (status === "zeitgrenze") { this.merkeFehler("Zeitgrenze"); return null; }
       // Voruebergehend: kurz warten und noch einmal, bevor ein Fehler
       // gezaehlt wird. 0,6 s, dann 1,8 s.
@@ -124,6 +126,13 @@ const Modell = {
       return null;
     }
     return null;
+  },
+
+  // Die letzten Nachrichten ab einer Nachricht der Person; Aufruf und Ergebnis eines Werkzeugs bleiben zusammen
+  letzterTeil(nachrichten) {
+    const kurz = (n) => (typeof n.content === "string" && n.content.length > 800 ? { ...n, content: `${n.content.slice(0, 800)} … (gekuerzt)` } : n);
+    const personen = nachrichten.map((n, i) => (n.role === "user" ? i : -1)).filter((i) => i >= 0);
+    return nachrichten.slice(personen.length ? personen[Math.max(0, personen.length - 2)] : 0).map(kurz);
   },
 
   /* Ein Zug des Agenten.
@@ -143,7 +152,9 @@ const Modell = {
     if (typeof window !== "undefined" && window.__voyaraDrehbuch?.agent) {
       return window.__voyaraDrehbuch.agent(nachrichten, werkzeuge, stand, werkzeugPflicht);
     }
-    const d = await this.ruf({ aufgabe: "agent", nachrichten, werkzeuge, stand, werkzeugPflicht });
+    let d = await this.ruf({ aufgabe: "agent", nachrichten, werkzeuge, stand, werkzeugPflicht });
+    // Sicherheitsnetz: Gespraech zu lang - mit den letzten Nachrichten weiter, der Stand steht ohnehin extra dabei
+    if (!d && this.letzterStatus === 413) d = await this.ruf({ aufgabe: "agent", nachrichten: this.letzterTeil(nachrichten), werkzeuge, stand, werkzeugPflicht, gekuerzt: true });
     if (!d) return null;
     return { text: d.text || "", chips: d.chips || [], tool_calls: d.tool_calls || [], verbrauch: d.verbrauch || null, dauer: d.dauer || null };
   },

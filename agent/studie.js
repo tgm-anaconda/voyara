@@ -1405,7 +1405,7 @@ const Studie = {
       const text = (e.clipboardData || window.clipboardData)?.getData("text") || "";
       if (!text.trim()) return;
       const a = this.aufgabe();
-      const quelle = a ? [a.szene, ...a.vorgaben, a.wuensche].join(" ").toLowerCase() : "";
+      const quelle = a ? [a.szene, ...(a.vorgaben || []), a.wuensche].filter(Boolean).join(" ").toLowerCase() : "";
       const woerter = text.toLowerCase().split(/\s+/).filter((w) => w.length > 4);
       const getroffen = woerter.filter((w) => quelle.includes(w)).length;
       this.notieren("einfuegen", {

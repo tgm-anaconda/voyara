@@ -109,6 +109,10 @@ async function gespraech(b, nr, toms) {
   const c = await b.newContext({ viewport: { width: 1440, height: 900 } });
   await c.route("**/api/**", (x) => x.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await c.addInitScript(SEITE_VORBEREITEN, { F: TEMPO, start: Date.now(), versatz: VERSATZ });
+  /* Jede Anfrage ans Modell geht zusaetzlich durch den echten Server-Code (27.12.2026) */
+  const server = await require("./server-probe.cjs")(); let laengste = 0;
+  await c.exposeFunction("__serverProbe", async (text) => { const k = JSON.parse(text), { status, daten } = await server(k); laengste = Math.max(laengste, JSON.stringify(k.nachrichten).length); if (status !== 200) verstoss.push(`Server lehnt ab: ${status} ${daten?.fehler} (Gespraech ${JSON.stringify(k.nachrichten).length} Zeichen)`); });
+  await c.addInitScript(() => { const d = window.__voyaraDrehbuch, alt = d.agent.bind(d); d.agent = async (nachrichten, werkzeuge, stand, werkzeugPflicht) => { await window.__serverProbe(JSON.stringify({ aufgabe: "agent", nachrichten, werkzeuge, stand, werkzeugPflicht })); return alt(nachrichten, werkzeuge, stand, werkzeugPflicht); }; });
   const p = await c.newPage(); p.setDefaultTimeout(15000); p.on("pageerror", (e) => fehler.push(e.message.slice(0, 200)));
   p.on("console", (x) => { if (x.text().startsWith("GRUNDSATZ ")) verstoss.push(x.text().slice(0, 260)); });
   const start = () => p.evaluate(() => { document.querySelector(".einstieg")?.remove(); document.body.classList.remove("startschirm-offen"); }).catch(() => {});
@@ -197,7 +201,7 @@ async function gespraech(b, nr, toms) {
   if (/undefined|\bNaN\b|\[object/.test((l?.chat || []).join())) verstoss.push("undefined im Chat");
   if (fehler.length) verstoss.push("Skriptfehler: " + [...new Set(fehler)].join(" | "));
   const v = [...new Set(verstoss)];
-  console.log(`${v.length ? "FALSCH" : "ok    "} Nr. ${nr} ${m.art}/${m.verpflegung}/${m.flug ? "Flug" : "kein Flug"}/${m.ziel} ${m.erwachsene}+${m.kinder}, ${weg.length} Nachrichten (${arm})${v.length ? ": " + v.join(" / ") : ""}`);
+  console.log(`${v.length ? "FALSCH" : "ok    "} Nr. ${nr} ${m.art}/${m.verpflegung}/${m.flug ? "Flug" : "kein Flug"}/${m.ziel} ${m.erwachsene}+${m.kinder}, ${weg.length} Nachrichten, laengste Anfrage ${laengste} Zeichen (${arm})${v.length ? ": " + v.join(" / ") : ""}`);
   if ((v.length || process.env.ZEIGEN) && l) console.log(l.chat.slice(-(process.env.LANG_CHAT || 14)).map((x) => "     " + x.slice(0, 240)).join("\n") + "\n     " + l.e.slice(-(process.env.EREIGNISSE || 14)).join(","));
   await c.close(); return !v.length;
 }

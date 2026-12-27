@@ -2605,6 +2605,8 @@ const Kern = {
       const c = String(n.content || "");
       return c.length <= grenze ? n : { ...n, content: `${c.slice(0, grenze)} … (gekuerzt)` };
     }).reverse();
+    // Eine einzelne eingefuegte Riesennachricht darf den Zug nicht sprengen (27.12.2026)
+    liste = liste.map((n) => (n.role !== "tool" && typeof n.content === "string" && n.content.length > 6000 ? { ...n, content: `${n.content.slice(0, 6000)} … (gekuerzt)` } : n));
     // Notbremse: passt es immer noch nicht, fallen die aeltesten Nachrichten weg
     while (liste.length > 6 && JSON.stringify(liste).length > 45000) {
       liste = liste.slice(1);
