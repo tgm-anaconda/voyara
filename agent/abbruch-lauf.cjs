@@ -23,7 +23,7 @@ const einer = async (b, arm, art) => {
   await p.goto(`${B}index.html?zugang=${arm}`); await bereit(p);
   await p.click("#einstiegHaken"); await p.click("[data-weiter]"); await p.waitForTimeout(200);
   const blatt = glatt(await p.locator(".einstieg-blatt").innerText());
-  pruefe(n + "Satz im Aufgabenblatt an seiner Stelle", blatt.includes(`und buche sie - so, wie du es zu Hause tun würdest. ${SATZ} Es gibt kein Zeitlimit`), true);
+  pruefe(n + "Satz im Aufgabenblatt an seiner Stelle", [blatt.split(SATZ).length - 1, blatt.indexOf(SATZ) < blatt.indexOf("Es gibt kein Zeitlimit")], [1, true]);
   await p.click("[data-weiter]"); await p.waitForTimeout(400);
   if (art !== "ohne") await p.evaluate(() => {
     Kern.notieren("partner_vorgelegt", { id: "h12", rang: "beste" }); Kern.notieren("shortlist", { runde: 0, ids: ["h12", "h19"], partnerId: "h12" });

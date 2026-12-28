@@ -315,11 +315,14 @@ function zimmerFuerGruppe(item, g) {
   return passend[0] || null;
 }
 
-// Gewuenschte Verpflegung als Schluessel - nur wenn es genau eine ist
-function verpflegungDerGruppe(g) {
+// Gewuenschte Verpflegung als Schluessel. Bei mehreren (Halb- ODER Vollpension) die
+// guenstigste davon, die das Haus hat - vorher galt dann keine (28.12.2026)
+function verpflegungDerGruppe(g, item = null) {
   if (!g || !g.verpflegung) return null;
   const v = Array.isArray(g.verpflegung) ? g.verpflegung : [g.verpflegung];
-  return v.length === 1 ? v[0] : null;
+  if (v.length < 2) return v[0] || null;
+  const da = ((item && item.boards) || []).filter((b) => v.includes(b.key)).sort((a, b) => (a.priceDelta || 0) - (b.priceDelta || 0));
+  return da[0] ? da[0].key : null;
 }
 
 function nachtpreisGruppe(item, monat, g = null) {
@@ -329,7 +332,7 @@ function nachtpreisGruppe(item, monat, g = null) {
   const zimmer = zimmerFuerGruppe(item, g);
   const zimmerZahl = zimmerZahlFuer(item, g);
   const raum = (basis + (zimmer ? zimmer.priceDelta || 0 : 0)) * zimmerZahl;
-  const vk = verpflegungDerGruppe(g);
+  const vk = verpflegungDerGruppe(g, item);
   const board = vk ? (item.boards || []).find((b) => b.key === vk) : null;
   return raum + (board ? (board.priceDelta || 0) * Math.max(1, personenDerGruppe(g)) : 0);
 }
@@ -351,7 +354,7 @@ function aufenthaltKosten(item, monat, g, naechte, wahl = {}) {
   const zimmerZahl = zimmerZahlFuer(item, g);
   const personen = Math.max(1, personenDerGruppe(g) || 2);
   const zimmer = wahl.zimmer || zimmerFuerGruppe(item, g) || (item.rooms || [])[0] || null;
-  const vk = wahl.board || verpflegungDerGruppe(g);
+  const vk = wahl.board || verpflegungDerGruppe(g, item);
   const board = (item.boards || []).find((b) => b.key === vk) || (item.boards || [])[0] || null;
   const zimmerProNacht = basis + (zimmer ? zimmer.priceDelta || 0 : 0);
   const verpflegungProPerson = board ? board.priceDelta || 0 : 0;

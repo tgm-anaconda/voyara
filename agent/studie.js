@@ -419,6 +419,9 @@ const Studie = {
       case "abgebrochen":
         this.abbruchZeigen();
         return true;
+      case "fertig":
+        this.fertigZeigen();
+        return true;
       default:
         return false;
     }
@@ -441,10 +444,12 @@ const Studie = {
     this.fertigZeigen();
   },
 
+  /* Die Schlussseite bleibt stehen (Tom, 28.12.2026): Vorher war es nur ein
+     schmaler Hinweis unten, die Seite und der Assistent dahinter liefen weiter. */
   fertigZeigen() {
     if (document.querySelector(".studie-fertig")) return;
-    document.body.insertAdjacentHTML("beforeend",
-      `<div class="studie-fertig">Die Studie ist abgeschlossen. Du kannst dieses Fenster schließen.</div>`);
+    this.blatt("aufloesung studie-fertig", `<h1>Die Studie ist abgeschlossen.</h1>
+      <p class="einstieg-vorspann">Du kannst dieses Fenster schließen.</p>`);
   },
 
   /* ==================================================================
@@ -1160,8 +1165,6 @@ const Studie = {
     el.querySelector("[data-fertig]").addEventListener("click", () => {
       this.phaseSetzen("fertig");
       this.sichern();
-      el.remove();
-      document.body.classList.remove("startschirm-offen");
       this.fertigZeigen();
     });
   },

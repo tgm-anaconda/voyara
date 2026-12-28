@@ -76,7 +76,7 @@ const SZENEN = {
     await p.evaluate(() => { Studie.daten.fragebogen = { m_k1: 5 }; Studie.daten.beendet = Date.now(); Studie.sichern(); Studie.phaseSetzen("aufloesung"); Studie.aufloesungZeigen(); });
     pruefe("nach dem Ende bleibt nur die Markierung", await p.evaluate(() => Object.keys(localStorage).filter((k) => /^voyara_/.test(k)).map((k) => k + "=" + localStorage.getItem(k))), ["voyara_teilnahmen=1"]);
     await kommen(q);
-    pruefe("Tab B zeigt nur noch das Ende", await q.evaluate(() => { let n = 0; Studie.post = async () => { n++; return true; }; Studie.senden("aufgabe1"); return [Studie.daten.phase, !!document.querySelector(".studie-fertig"), !!document.querySelector(".einstieg"), n, localStorage.getItem(Teilnahme.META)]; }), ["fertig", true, false, 0, null]);
+    pruefe("Tab B zeigt nur noch das Ende", await q.evaluate(() => { let n = 0; Studie.post = async () => { n++; return true; }; Studie.senden("aufgabe1"); return [Studie.daten.phase, !!document.querySelector(".studie-fertig"), !!document.querySelector(".einstieg:not(.studie-fertig)"), n, localStorage.getItem(Teilnahme.META)]; }), ["fertig", true, false, 0, null]);
     pruefe("Schlussseite in A bleibt beim Neuladen", await (async () => { await p.reload(); return (await stand(p)).phase; })(), "aufloesung");
     await c.close();
   },
@@ -100,7 +100,9 @@ const SZENEN = {
     pruefe("zweiteTeilnahme und leerer Merkzettel", await q.evaluate(() => [Studie.auswertung("t").zweiteTeilnahme, Wishlist.count(), Kern.lauf.verlauf.filter((n) => n.rolle === "user").length]), [1, 0, 0]);
     await q.close();
     await p.click("[data-fertig]"); pruefe("erste Teilnahme zaehlt als erste", await p.evaluate(() => Studie.auswertung("t").zweiteTeilnahme), 0);
-    await p.click('a[href="index.html"]').catch(() => {}); await bereit(p);
+    pruefe("Schlussseite steht und hat keinen Knopf", await p.evaluate(() => [!!document.querySelector(".studie-fertig"), document.querySelectorAll(".studie-fertig button").length]), [true, 0]);
+    await p.reload(); await bereit(p); pruefe("Schlussseite bleibt nach dem Neuladen", await p.evaluate(() => !!document.querySelector(".studie-fertig")), true);
+    await p.evaluate(() => document.querySelector('a[href="index.html"]').click()).catch(() => {}); await p.waitForTimeout(800); await bereit(p);
     pruefe("im selben Tab weitergeklickt: bleibt beendet", (await stand(p)).phase, "fertig");
     await p.goto(B + "index.html"); const s2 = await stand(p);
     pruefe("im selben Tab von aussen neu: neue Teilnahme", [s2.id !== s0.id, s2.hinweis, await p.evaluate(() => Studie.auswertung("t").zweiteTeilnahme)], [true, true, 1]);

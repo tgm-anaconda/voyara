@@ -410,7 +410,7 @@ const Fluege = {
     });
     const fl = this.filterKurz();
     const r = this.daten.reise || {};
-    const filterText = fl ? ` Filter: Abflug ${({ frueh: "morgens", mittag: "mittags", abend: "abends" })[fl.zeit] || "-"}, ${fl.stopps === "direkt" ? "nur direkt" : "auch mit Umstieg"}, ${fl.klasse}, ${fl.koffer ? "mit Koffer" : "nur Handgepaeck"}.` : "";
+    const filterText = fl ? ` Filter: Abflug ${({ frueh: "morgens", mittag: "mittags", abend: "abends" })[fl.zeit] || "-"}, ${fl.stopps === "direkt" ? "nur direkt" : fl.stopps === "umstieg" ? "nur mit Umstieg" : "auch mit Umstieg"}, ${fl.klasse}, ${fl.koffer ? "mit Koffer" : "nur Handgepaeck"}.` : "";
     const tage = r.hin ? ` Hinflug am ${r.hin}, Rueckflug am ${r.rueck}.` : "";
     return `OFFENES FLUGFENSTER (${this.daten.modus === "karten" ? "deine Empfehlungen" : "Liste"}, ${kand.length} Verbindungen, so wie die Person sie sieht, Preise fuer Hin- und Rueckflug).${tage}${filterText}\n${zeilen.join("\n")}\n`
       + "Fragt die Person nach diesen Fluegen, antworte NUR mit diesen Angaben und erfinde nichts dazu (keine Sitzplaetze, kein Essen an Bord, keine anderen Zeiten). "

@@ -1752,7 +1752,7 @@ const Kern = {
     if (p.flug != null) teile.push(p.flug ? `mit Flug${p.flugAb ? ` ab ${p.flugAb}` : ""}${p.flugKlasse ? `, ${p.flugKlasse}` : ""}`
       + `${p.flugKoffer != null ? (p.flugKoffer ? ", mit Koffer" : ", nur Handgepaeck") : ""}`
       + `${p.flugZeit ? `, Abflug ${({ frueh: "morgens", mittag: "mittags", abend: "abends" })[p.flugZeit]}` : (p.flugZeitEgal ? ", Abflugzeit egal" : "")}`
-      + `${p.flugStopps ? (p.flugStopps === "direkt" ? ", nur direkt" : ", auch mit Umstieg") : ""}`
+      + `${p.flugStopps ? (p.flugStopps === "direkt" ? ", nur direkt" : p.flugStopps === "umstieg" ? ", nur mit Umstieg" : ", auch mit Umstieg") : ""}`
       + " (Flug wird erst in der Kasse gewaehlt)" : "nur Unterkunft");
     return teile.length ? teile.join("; ") : "noch nichts";
   },
@@ -1867,7 +1867,7 @@ const Kern = {
     // vertroestete das Modell sie "auf die Kasse"
     if (seite === "checkout" && typeof Kasse !== "undefined") {
       const st = Kasse.stand?.();
-      bloecke.push(`KASSE: Die Person IST im Buchungsformular${st?.id ? ` von ${getItemById?.(st.id)?.name || st.id}` : ""} (Schritt ${st?.schritt || 1}). Schick sie nicht in die Kasse und frag nicht, welches Haus. Der Flug wird genau hier gewaehlt. Bittet sie dich, den Flug herauszusuchen oder das Formular zu uebernehmen, ruf ${this.darf("vorbereiten") ? "" : "freigabe_aendern (vorbereiten) und dann "}buchung_vorbereiten.`);
+      bloecke.push(`KASSE: Die Person IST im Buchungsformular${st?.id ? ` von ${getItemById?.(st.id)?.name || st.id}` : ""} (Schritt ${st?.schritt || 1}). ${Werkzeugkasten.flugLage?.(typeof getItemById === "function" ? getItemById(st?.id) : null, this.lauf.profil || {}) || ""}Schick sie nicht in die Kasse und frag nicht, welches Haus. Der Flug wird genau hier gewaehlt. Bittet sie dich, den Flug herauszusuchen oder das Formular zu uebernehmen, ruf ${this.darf("vorbereiten") ? "" : "freigabe_aendern (vorbereiten) und dann "}buchung_vorbereiten.`);
     }
     if (this.darf("vorbereiten")) {
       const autonom = this.darf("buchen");
@@ -2839,24 +2839,22 @@ const Kern = {
           if (nf.gestrichen) { this.notieren("flughafen_naehe_gestrichen", { saetze: nf.gestrichen }); text = nf.text; antwort.text = nf.text; nachricht.content = nf.text || null; }
           /* Eine Zahl Haeuser, die nicht stimmt (03.10.2026): Vorgelegt
              waren drei, das Modell schrieb "Ich habe dir vier passende
-             Hotels gefunden". Der Satz faellt weg. */
-          const n = this.lauf.letzteVorlage?.length || 0;
-          if (n && text) {
-            const WZ = { ein: 1, eine: 1, zwei: 2, drei: 3, vier: 4, "fünf": 5, fuenf: 5, sechs: 6 };
+             Hotels gefunden". Seit 28.12.2026 erinnert der Kern nur noch
+             (textBedenken); gestrichen wird nur im Zwischentext vor einem
+             Werkzeug, den niemand neu schreibt. */
+          const falsch = nachricht.tool_calls ? this.anzahlFalsch(text) : [];
+          if (falsch.length) {
             const saetze = Werkzeugkasten.saetze(text);
-            const bleiben = saetze.filter((x) => {
-              const m = x.match(/\b(\d|zwei|drei|vier|f(ü|ue)nf|sechs)\s+(passende[nr]?\s+|schöne[nr]?\s+)?(hotels|häuser|haeuser|unterkünfte|unterkuenfte|vorschläge|vorschlaege|optionen)\b/i);
-              if (!m) return true;
-              const zahl = WZ[m[1].toLowerCase()] ?? parseInt(m[1], 10);
-              return zahl === n;
-            });
-            if (bleiben.length < saetze.length) {
-              this.notieren("anzahl_gestrichen", { vorgelegt: n, saetze: saetze.length - bleiben.length });
+            const bleiben = saetze.filter((x) => !falsch.includes(x));
+            {
+              this.notieren("anzahl_gestrichen", { vorgelegt: this.lauf.letzteVorlage?.length || 0, saetze: saetze.length - bleiben.length });
               text = bleiben.join(" ").trim(); antwort.text = text; nachricht.content = text || null;
             }
           }
         }
+        let textErinnert = false;
         if (text && !nachricht.tool_calls) {
+          textErinnert = true;
           // Zwei Leitplanken, je einmal neu schreiben lassen: Zahlen, die
           // nirgends belegt sind, und mehr als eine Frage in einer Nachricht
           const fremd = Modell.fremdeZahlen(text, this.belege());
@@ -2866,6 +2864,10 @@ const Kern = {
           if (fremd.length) { this.notieren("zahl_ungedeckt", { zahlen: fremd }); hinweis = `Deine letzte Antwort enthielt die Zahl ${fremd.join(" und ")}, die in keinem Werkzeugergebnis und keiner Nachricht der Person vorkommt. Schreib die Antwort neu: nur belegte Zahlen, oder lass die Zahl weg. Wenn du die Zahl brauchst, ruf das passende Werkzeug.`; }
           else if (fragen > 1) { this.notieren("zwei_fragen", { fragen }); hinweis = `Deine letzte Antwort enthielt ${fragen} Fragen. Schreib sie neu mit genau einer Frage - die wichtigste zuerst, die andere kommt spaeter. Behalte alles andere, was du geschrieben hast (Antworten, Erklaerungen), vollstaendig. Chips nur zu dieser einen Frage.`; }
           else if (thema) { this.notieren("thema_verfehlt", { thema: thema.id }); hinweis = `Deine Frage passt nicht zum Thema, das laut FAHRPLAN dran ist: ${thema.id}. ${thema.frage} Schreib die Antwort neu - erst die Antwort auf das, was die Person gesagt oder gefragt hat, dann genau diese eine Frage.`; }
+          else {
+            const b = this.textBedenken(text);
+            if (b.length) { this.notieren("text_erinnert", { arten: b.map((x) => x.art) }); hinweis = `Pruef deine letzte Antwort noch einmal. ${b.map((x) => x.hinweis).join(" ")} Schreib die Antwort neu oder ruf das passende Werkzeug. Was stimmt und belegt ist, bleibt vollstaendig stehen; du entscheidest.`; }
+          }
           if (hinweis) {
             const zweiter = await Modell.agent(
               [...this.gespraechFuerModell(), { role: "assistant", content: text },
@@ -2984,12 +2986,10 @@ const Kern = {
            weil noch keine Suche gelaufen war, und der Kern fuellte die
            Luecke still mit demselben FAQ-Text. Doppelte Arbeit, und genau
            das stille Einspringen, das Ben nicht wollte. */
-        const nutzerJetzt = (this.lauf.gespraech || []).filter((n) => n.role === "user").length;
-        const faqBelegt = this.lauf.faqBelegtFuer === nutzerJetzt;
         // Ein Monatsvergleich in diesem Zug ist auch nachgesehen (10.12.2026,
-        // Bens siebter Lauf: "Dazu muss ich erst nachsehen" direkt nach dem Vergleich)
-        const vergleichBelegt = this.lauf.rechercheBelegtFuer === nutzerJetzt;
-        if (text && !this.lauf.gesuchtMit && !faqBelegt && !vergleichBelegt) {
+        // Bens siebter Lauf: "Dazu muss ich erst nachsehen" direkt nach dem Vergleich).
+        // Seit 28.12.2026 nur noch der Rueckfall hinter der Erinnerung (textBedenken)
+        if (text && this.angebotUnbelegt()) {
           const saetze = Werkzeugkasten.saetze(text);
           const rest = saetze.filter((x) => /\?\s*$/.test(x) || !Kern.UEBER_DIE_SEITE.test(x));
           if (rest.length !== saetze.length) {
@@ -3074,19 +3074,11 @@ const Kern = {
            Bewertungen der engeren Auswahl (lauf.gelesen); wird ein anderes
            Haus gelobt oder getadelt, faellt der Satz weg. */
         if (text) {
-          const gelesen = this.lauf.gelesen || {};
-          const bekannt = [...(this.lauf.letzteVorlage || []), ...Object.keys(gelesen), this.lauf.gewaehlt]
-            .filter(Boolean).map((id) => ({ id, name: getItemById?.(id)?.name })).filter((x) => x.name);
-          const ungelesen = bekannt.filter((x) => !gelesen[x.id] && text.includes(x.name));
-          if (ungelesen.length) {
-            const saetze = Werkzeugkasten.saetze(text);
-            const rest = saetze.filter((x) => /\?\s*$/.test(x)
-              || !ungelesen.some((u) => x.includes(u.name)) || !Kern.URTEIL.test(x));
-            if (rest.length !== saetze.length) {
-              this.notieren("urteil_ohne_bewertungen", { haeuser: ungelesen.map((u) => u.id).slice(0, 3) });
-              text = rest.join(" ").trim();
-              nachricht.content = text;
-            }
+          const u = this.urteilUngelesen(text);   // Rueckfall, wenn die Erinnerung nichts geaendert hat
+          if (u.saetze.length) {
+            this.notieren("urteil_ohne_bewertungen", { haeuser: u.haeuser.slice(0, 3) });
+            text = Werkzeugkasten.saetze(text).filter((x) => !u.saetze.includes(x)).join(" ").trim();
+            nachricht.content = text;
           }
         }
 
@@ -3102,23 +3094,11 @@ const Kern = {
            wenn sie als Wunsch oder Filter im Stand steht, oder wenn jedes
            Haus, ueber das gerade gesprochen wird, sie wirklich hat. */
         if (text && typeof AUSSTATTUNG_WORT !== "undefined") {
-          const p2 = this.lauf.profil || {};
-          const gesagt = this.lauf.gespraech.filter((n) => n.role === "user").map((n) => String(n.content)).join(" ").toLowerCase()
-            + " " + [...(p2.wuensche || []), ...(p2.kriterien || []).map((k) => k.id), ...(p2.ausstattung || [])].join(" ").toLowerCase();
           const haeuser = (this.lauf.letzteVorlage || []).map((id) => getItemById?.(id)).filter(Boolean);
-          /* Was er in diesem Zug in Bewertungen gelesen hat, darf er sagen
-             (24.12.2026): "Die Sauna war geschlossen" fiel sonst weg. */
-          const g = this.lauf.gespraech, ab = g.map((n) => n.role).lastIndexOf("user");
-          const gelesenJetzt = g.slice(ab + 1).filter((n) => n.role === "tool" && /"stimmen"/.test(String(n.content))).map((n) => String(n.content)).join(" ");
-          const offen = [];
-          for (const [wort, pruefen] of Object.entries(AUSSTATTUNG_WORT)) {
-            const re = new RegExp(wort, "i");
-            if (!re.test(text)) continue;
-            if (re.test(gesagt)) continue;
-            if (gelesenJetzt && re.test(gelesenJetzt)) continue;
-            if (haeuser.length && haeuser.every((h) => pruefen(h))) continue;
-            offen.push(re);
-          }
+          /* Seit 28.12.2026 nur noch im Zwischentext vor einem Werkzeug. Eine fertige
+             Antwort (auch aus dem FAQ, da fielen Saetze weg) schreibt das Modell nach
+             der Erinnerung selbst neu, und die gilt (textBedenken). */
+          const offen = textErinnert ? [] : this.eigenschaftenOffen(text);
           /* "drei Hotels mit Pool und Fruehstueck", aber zwei haben keinen
              (27.12.2026, Live-Lauf). Gewuenscht heisst nicht vorhanden: Aus der
              Ansage der Auswahl faellt das Merkmal, der Rest bleibt stehen. */
@@ -4389,6 +4369,67 @@ const Kern = {
   },
 
   // Alles, was Zahlen belegt: Werkzeugergebnisse, Nachrichten der Person, Stand
+  /* Bedenken gegen eine fertige Antwort (28.12.2026, Tom: "diese ganzen alten
+     Kernregeln, die wirklich nicht mehr gelten sollen"; "der Kern erinnert das
+     Modell"). Bis dahin strich der Kern Saetze, die er fuer falsch hielt - auch
+     richtige aus dem FAQ. Jetzt bekommt das Modell einmal den Hinweis und schreibt
+     selbst neu; danach gilt sein Text. Nur bei Angebot ohne Suche und Urteil ohne
+     gelesene Bewertungen greift dahinter noch die alte Sperre. */
+  textBedenken(text) {
+    const raus = [], kurz = (x) => `"${String(x).slice(0, 140)}"`, saetze = Werkzeugkasten.saetze(text);
+    const falsch = this.anzahlFalsch(text);
+    if (falsch.length) raus.push({ art: "anzahl", hinweis: `Vorgelegt hast du ${this.lauf.letzteVorlage.length} Haeuser, du schreibst aber: ${kurz(falsch[0])}.` });
+    const offen = this.eigenschaftenOffen(text), satz = offen.length ? saetze.find((x) => !/\?\s*$/.test(x) && offen.some((re) => re.test(x))) : null;
+    if (satz) raus.push({ art: "eigenschaft", hinweis: `Fuer diese Aussage gibt es bisher keinen Beleg aus einem Werkzeug: ${kurz(satz)}. Sieh nach (haus_details, faq_nachschlagen) oder lass nur das Unbelegte weg.` });
+    if (this.angebotUnbelegt()) {
+      const s = saetze.find((x) => !/\?\s*$/.test(x) && Kern.UEBER_DIE_SEITE.test(x));
+      if (s) raus.push({ art: "angebot", hinweis: `Du hast noch nicht nachgesehen, behauptest aber etwas ueber das Angebot der Seite: ${kurz(s)}. Ruf faq_nachschlagen oder suchen, oder lass die Aussage weg.` });
+    }
+    const u = this.urteilUngelesen(text);
+    if (u.saetze.length) raus.push({ art: "urteil", hinweis: `Du beurteilst ein Haus, dessen Bewertungen du nicht gelesen hast: ${kurz(u.saetze[0])}. Ruf bewertungen_lesen fuer ${u.haeuser.join(", ")} oder lass das Urteil weg.` });
+    return raus;
+  },
+  // Werkzeugergebnisse dieses Zuges ohne die Regieanweisungen darin
+  ergebnisseJetzt() {
+    const g = this.lauf.gespraech || [], ab = g.map((n) => n.role).lastIndexOf("user");
+    const ohne = (x) => (Array.isArray(x) ? x.map(ohne) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).filter(([k]) => !/^(hinweis|zuerst|alsNaechstes|frage|fahrplan)$/i.test(k)).map(([k, v]) => [k, ohne(v)])) : x);
+    return g.slice(ab + 1).filter((n) => n.role === "tool").map((n) => { try { return JSON.stringify(ohne(JSON.parse(n.content))); } catch { return String(n.content || ""); } }).join(" ");
+  },
+  // Saetze, die eine andere Zahl vorgelegter Haeuser nennen
+  anzahlFalsch(text) {
+    const n = this.lauf.letzteVorlage?.length || 0;
+    if (!n) return [];
+    const WZ = { zwei: 2, drei: 3, vier: 4, "fünf": 5, fuenf: 5, sechs: 6 }, jetzt = this.ergebnisseJetzt();
+    return Werkzeugkasten.saetze(text).filter((x) => {
+      const m = x.match(/\b(\d|zwei|drei|vier|f(ü|ue)nf|sechs)\s+(passende[nr]?\s+|schöne[nr]?\s+)?(hotels|häuser|haeuser|unterkünfte|unterkuenfte|vorschläge|vorschlaege|optionen)\b/i);
+      if (!m || /\b(noch|weitere|insgesamt|es gibt|davon|von den|ohne)\b/i.test(x)) return false;
+      const zahl = WZ[m[1].toLowerCase()] ?? parseInt(m[1], 10);
+      return zahl !== n && !new RegExp(`(^|\\D)${zahl}(\\D|$)`).test(jetzt);
+    });
+  },
+  // Ausstattung im Text, die weder die Person noch ein Werkzeug noch die Haeuser hergeben
+  eigenschaftenOffen(text) {
+    if (typeof AUSSTATTUNG_WORT === "undefined") return [];
+    const p = this.lauf.profil || {}, da = this.ergebnisseJetzt();
+    const gesagt = this.lauf.gespraech.filter((n) => n.role === "user").map((n) => String(n.content)).join(" ").toLowerCase()
+      + " " + [...(p.wuensche || []), ...(p.kriterien || []).map((k) => k.id), ...(p.ausstattung || [])].join(" ").toLowerCase();
+    const haeuser = (this.lauf.letzteVorlage || []).map((id) => getItemById?.(id)).filter(Boolean);
+    return Object.entries(AUSSTATTUNG_WORT).filter(([wort, pruefen]) => { const re = new RegExp(wort, "i");
+      return re.test(text) && !re.test(gesagt) && !re.test(da) && !(haeuser.length && haeuser.every((h) => pruefen(h))); }).map(([wort]) => new RegExp(wort, "i"));
+  },
+  // Noch keine Suche, kein FAQ und kein Vergleich in diesem Zug
+  angebotUnbelegt() {
+    const n = (this.lauf.gespraech || []).filter((x) => x.role === "user").length;
+    return !this.lauf.gesuchtMit && this.lauf.faqBelegtFuer !== n && this.lauf.rechercheBelegtFuer !== n;
+  },
+  urteilUngelesen(text) {
+    const gelesen = this.lauf.gelesen || {};
+    const bekannt = [...new Set([...(this.lauf.letzteVorlage || []), ...Object.keys(gelesen), this.lauf.gewaehlt])].filter(Boolean).map((id) => ({ id, name: getItemById?.(id)?.name })).filter((x) => x.name);
+    const offen = bekannt.filter((x) => !gelesen[x.id] && text.includes(x.name));
+    const saetze = offen.length ? Werkzeugkasten.saetze(text).filter((x) => !/\?\s*$/.test(x) && offen.some((u) => x.includes(u.name)) && Kern.URTEIL.test(x)) : [];
+    return { saetze, haeuser: offen.filter((u) => saetze.some((x) => x.includes(u.name))).map((u) => u.id) };
+  },
+
   belege() {
     return [
       ...this.lauf.gespraech.filter((n) => n.role === "tool" || n.role === "user").map((n) => n.content),
@@ -4663,6 +4704,7 @@ const Kern = {
     this.lauf.letzteVorlage = kandidaten.map((k) => k.id);
     this.lauf.setOffen = null;   // gezeigt (siehe suchen, setOffen)
     this.lauf.gezeigtWunsch = Werkzeugkasten.wunschSchluessel(p); this.lauf.gezeigteOk = false;   // siehe ohneGezeigte
+    this.lauf.preisRichtung = null;   // erfuellt (siehe vorratEingrenzen)
     /* Jede Auswahl wird gemerkt, mit ihrem Partnerhaus (06.12.2026), damit
        die Person zu einer frueheren zurueck kann (fruehere_auswahl_zeigen). */
     {
@@ -5162,8 +5204,9 @@ const Kern = {
 
   /* Andere Haeuser verlangt, aber keine zwei vergleichbaren mehr uebrig
      (24.12.2026): ehrlich sagen statt alte oder unvergleichbare zu zeigen. */
-  keineAnderenMehr(uebrig) {
-    const satz = "Weitere Unterkünfte, die zu deinen Vorgaben passen und preislich vergleichbar sind, habe ich leider nicht mehr. Soll ich dir die bisherigen noch einmal zeigen, oder möchtest du an deinen Vorgaben etwas ändern?";
+  // richtung: "teurer" oder "guenstiger", wenn die Person genau solche wollte (28.12.2026)
+  keineAnderenMehr(uebrig, richtung = null) {
+    const satz = `${Werkzeugkasten.ANDERS[richtung]?.wort || "Weitere"} Unterkünfte, die zu deinen Vorgaben passen und preislich vergleichbar sind, habe ich leider nicht mehr. Soll ich dir die bisherigen noch einmal zeigen, oder möchtest du an deinen Vorgaben etwas ändern?`;
     this.sagen(satz);
     this.gespraechPush({ role: "assistant", content: satz });
     this.lauf.chipWirkung = null;
@@ -5171,7 +5214,7 @@ const Kern = {
     this.lauf.chips = ["Bisherige Vorschläge zeigen", "Vorgaben ändern"];
     AgentPanel.setSuggestions(this.lauf.chips);
     this.lauf.kernWartet = true;
-    this.notieren("keine_anderen_mehr", { uebrig });
+    this.notieren("keine_anderen_mehr", { uebrig, ...(richtung ? { richtung } : {}) });
     this.sichern();
     return { ergebnis: { nichtVorgelegt: true, grund: "keine weiteren Haeuser",
       hinweis: "Der Chat hat gesagt, dass es keine weiteren vergleichbaren Haeuser gibt, und gefragt, wie es weitergeht. Ruf KEIN Werkzeug und schreib nichts dazu." } };
@@ -6113,8 +6156,7 @@ const Kern = {
     const item = typeof getItemById === "function" ? getItemById(Kasse.stand()?.id) : null;
     if (!item) return false;
     const satz = String(t || "").toLowerCase();
-    if (/direkt|ohne (umstieg|zwischenstopp|stopp)/.test(satz)) p.flugStopps = "direkt";
-    else if (/umstieg|stopp/.test(satz) && /auch|egal|ok|okay/.test(satz)) p.flugStopps = "egal";
+    if (/umst(ie|ei)g|stopp|direkt/.test(satz)) p.flugStopps = /(ohne|kein\w*|nicht) (\w+ )?(umst|zwischenst|stopp)|direkt/.test(satz) && !/nicht direkt|kein\w* direkt/.test(satz) ? "direkt" : /auch|egal|ok|okay/.test(satz) ? "egal" : "umstieg";
     const zeiten = [/morgens|fr(ü|ue)h|vormittag/.test(satz) ? "frueh" : null, /mittags|mittag\b/.test(satz) ? "mittag" : null, /abends|abend|sp(ä|ae)t/.test(satz) ? "abend" : null].filter(Boolean);
     if (zeiten.length) { p.flugZeit = zeiten.join(","); p.flugZeitEgal = false; }
     if (!opts.gezeigt) this.sagen(t, "user");
@@ -6373,6 +6415,7 @@ const Kern = {
       return false;
     }
     if (ab.flug) {
+      Werkzeugkasten.flugVorherMerken(this);
       delete p.flugId;
       try { Flug.set({ flugId: null }); } catch { /* ohne Flugmodul */ }
       /* Ohne Flugempfehlung (16.12.2026): Die Kasse wuerde sofort wieder
@@ -7872,13 +7915,15 @@ const Kern = {
       ? [{ key: "weiter", label: "Die Buchung doch abschliessen", sinn: "ich soll die Buchung doch abschließen", chip: "Doch buchen" },
         { key: "nichtBuchen", label: "Nicht buchen", sinn: "ich soll nicht buchen", chip: "Nicht buchen" },
         { key: "aendern", label: "Vorher noch etwas aendern", sinn: "du möchtest vorher noch etwas ändern", chip: "Ich möchte etwas ändern" },
+        { key: "wunsch", label: "Die Person nennt schon, was anders sein soll, oder einen neuen Wunsch", sinn: "du hast einen neuen Wunsch", chip: null },
         { key: "selbst", label: "Der Assistent soll aufhoeren; die Person macht ab jetzt selbst weiter", sinn: "du machst selbst weiter", chip: null }]
       /* Beschreibungen aus Sicht des Assistenten (Satztest 08.12.2026): Mit
          "Der Agent soll weitermachen" / "Die Person sucht selbst weiter"
          vertauschte das Modell "zieh das durch" und "ab hier kuemmere ich mich". */
       : [{ key: "weiter", label: "Der Assistent soll mit seiner Arbeit weitermachen", sinn: "ich soll weitermachen", chip: "Weitermachen" },
         { key: "selbst", label: "Der Assistent soll aufhoeren; die Person macht ab jetzt selbst weiter", sinn: "du suchst selbst weiter", chip: "Ich suche selbst weiter" },
-        { key: "aendern", label: "Die Person will etwas aendern, sagt aber noch nicht, was", sinn: "du möchtest etwas ändern", chip: "Ich möchte etwas ändern" }];
+        { key: "aendern", label: "Die Person will etwas aendern, sagt aber noch nicht, was", sinn: "du möchtest etwas ändern", chip: "Ich möchte etwas ändern" },
+        { key: "wunsch", label: "Die Person nennt schon, was anders sein soll, oder einen neuen Wunsch (z. B. worauf noch geachtet werden soll)", sinn: "du hast einen neuen Wunsch", chip: null }];
   },
 
   async anhaltAntwort(t, opts = {}) {
@@ -7915,11 +7960,13 @@ const Kern = {
       this.sichern();
       return true;
     }
+    // Mitten im Rundgang: was ab jetzt neu gewuenscht ist, liest er in den Haeusern nach (haeuser_ansehen)
+    if (this.lauf.rundgang) this.lauf.rundgang.wunschVorStopp = (this.lauf.profil?.kriterien || []).map((k) => k.id);
     /* Eine getippte Aenderung ("lieber nach Kreta") geht ans Modell, das sie
        umsetzt oder nachfragt (Satztest 08.12.2026). Den festen Satz "Sag mir,
        was ich anders machen soll" gibt es nur zum Knopf. */
     const knopf = optionen.some((o) => o.chip && o.chip.trim().toLowerCase() === String(t).trim().toLowerCase());
-    if (wahl === "aendern" && !knopf) {
+    if ((wahl === "aendern" || wahl === "wunsch") && !knopf) {
       this.notieren("anhalt_aendern_frei", { werkzeug: h?.werkzeug || null });
       this.lauf.phase = "gespraech";
       return false;

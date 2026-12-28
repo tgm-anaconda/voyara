@@ -86,13 +86,22 @@ function pool() {
 function priceOf(item) {
   // Unterkuenfte: was diese Gruppe pro Nacht zahlt - dieselbe Zahl wie
   // auf der Karte und im Filter (03.10.2026)
-  if (item.pricePerNight != null && typeof nachtpreisGruppe === "function") return nachtpreisGruppe(item, reisemonat(), seitenVorgaben());
+  if (item.pricePerNight != null && typeof nachtpreisGruppe === "function") return nachtpreisGruppe(item, reisemonat(), vorgabenBauen());
   return item.pricePerNight ?? item.price ?? 0;
 }
 
-function priceBounds() {
-  const prices = pool().map(priceOf);
-  return { min: Math.min(...prices), max: Math.max(...prices) };
+/* Einmal je Filterstand gerechnet (28.12.2026): seitenVorgaben fragt den
+   Anschlag je Haus ab, und jedes Mal alle Preise neu zu rechnen hielt die
+   Trefferliste ueber zehn Sekunden auf. */
+const _anschlag = { schluessel: null, wert: null };
+function priceBounds(v = vorgabenBauen(true)) {
+  const schluessel = JSON.stringify([state.type, location.search, reisemonat(), v]);
+  if (_anschlag.schluessel !== schluessel) {
+    const prices = pool().map((h) => (h.pricePerNight != null && typeof nachtpreisGruppe === "function" ? nachtpreisGruppe(h, reisemonat(), v) : priceOf(h)));
+    _anschlag.schluessel = schluessel;
+    _anschlag.wert = { min: Math.min(...prices), max: Math.max(...prices) };
+  }
+  return { ..._anschlag.wert };
 }
 
 // Verweis auf die Hausseite mit Reisedaten, Reisenden und Flugwahl
@@ -235,7 +244,7 @@ function preisFuerText(item) {
   const personen = (v.erwachsene || 0) + (v.kinder || 0);
   if (item.type === "apartment") return `für die ganze Wohnung`;
   const z = typeof zimmerFuerGruppe === "function" ? zimmerFuerGruppe(item, v) : null;
-  const vk = typeof verpflegungDerGruppe === "function" ? verpflegungDerGruppe(v) : null;
+  const vk = typeof verpflegungDerGruppe === "function" ? verpflegungDerGruppe(v, item) : null;
   const teile = [`${personen} ${personen === 1 ? "Person" : "Personen"}`];
   if (z) teile.push(`${v.zimmer > 1 ? `${v.zimmer} × ` : ""}${z.name}`);
   if (vk && vk !== "ohne") teile.push(`mit ${BOARD_LABELS[vk]}`);
@@ -261,6 +270,10 @@ function preisFuerText(item) {
    Gesamtpreis ohne Zimmer- und Verpflegungsaufschlag. Der Agent sagte
    22 Haeuser, die Liste zeigte 34. Gemeinsame Regel: data/auswahl.js. */
 function seitenVorgaben() {
+  const v = vorgabenBauen(true);
+  return state.priceMax >= priceBounds(v).max ? v : { ...v, maxPreis: state.priceMax };
+}
+function vorgabenBauen(anAnschlag = false) {
   const b = typeof Belegung !== "undefined" ? Belegung.get() : { erwachsene: 2, kinder: 0, zimmer: 1 };
   const roh = typeof Reisedaten !== "undefined" ? Reisedaten.roh() : { von: "" };
   return {
@@ -280,7 +293,11 @@ function seitenVorgaben() {
     verpflegung: state.type === "hotel" ? [...state.boards] : [],
     sterne: state.type === "hotel" ? [...state.stars] : [],
     kategorien: state.type === "hotel" ? [...state.categories] : [],
-    maxPreis: state.priceMax,
+    /* Am Anschlag ist der Regler keine Grenze (28.12.2026, Tom: mit Voll- und
+       Halbpension zugleich standen 460, 446, 430, 414 und 399 da). Der Anschlag
+       wird fuer die gerade gewaehlte Verpflegung gerechnet; gezaehlt wird aber
+       jede Stufe mit ihrem eigenen Preis - und die teureren fielen darueber. */
+    maxPreis: anAnschlag ? null : state.priceMax,
     budgetGesamt: state.gesamtMax,
     maxStrand: state.maxBeach,
     mindestbewertung: state.minRating || null,
@@ -358,7 +375,9 @@ const zaehleFuer = (feld, pred) => {
   const schluessel = JSON.stringify([state.type, location.search, liste.length, liste[0]?.id, liste[liste.length - 1]?.id, v]);
   if (_zaehlSpeicher.schluessel !== schluessel) { _zaehlSpeicher.schluessel = schluessel; _zaehlSpeicher.je = new Map(); }
   let basis = _zaehlSpeicher.je.get(feld);
-  if (!basis) { basis = liste.filter((h) => Auswahl.passt(h, v, feld)); _zaehlSpeicher.je.set(feld, basis); }
+  /* Ausstattung gilt zusammen (Pool UND Sauna): Schon Angehaktes zaehlt mit, sonst
+     steht neben Sauna eine Zahl, die nach dem Klick nicht stimmt (28.12.2026). */
+  if (!basis) { basis = liste.filter((h) => Auswahl.passt(h, v, feld === "ausstattung" ? null : feld)); _zaehlSpeicher.je.set(feld, basis); }
   return basis.filter(pred).length;
 };
 

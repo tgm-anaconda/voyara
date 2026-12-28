@@ -23,7 +23,7 @@ const SZENEN = {
   async vor_der_einwilligung(b) {
     const c = await neu(b), p = await c.newPage(); await p.goto(B + "index.html"); await bereit(p);
     pruefe("Einwilligungstext", glatt(await p.locator(".einstieg-einwilligung").innerText()),
-      "Ich willige ein, dass meine Antworten, meine Nachrichten im Chat und mein Verhalten auf dieser Seite zu Forschungszwecken ausgewertet werden. Gespeichert wird unter einer Zufallsnummer, ohne meinen Namen. Die Nachrichten im Chat werden zur Verarbeitung an OpenAI übertragen. Ich kann jederzeit abbrechen. Mehr dazu im Datenschutz. Fragen?");
+      "Ich bin mindestens 16 Jahre alt und willige ein, dass meine Antworten, meine Nachrichten im Chat und mein Verhalten auf dieser Seite zu Forschungszwecken ausgewertet werden. Gespeichert wird ohne Namen unter einer Zufallsnummer. Chat-Nachrichten gehen zur Verarbeitung an OpenAI. Ich kann jederzeit abbrechen. Mehr im Datenschutz. Fragen?");
     const id = await p.evaluate(() => Studie.daten.teilnehmerId);
     const [q] = await Promise.all([c.waitForEvent("page"), p.click(".einstieg-einwilligung a[href*='datenschutz']")]); await bereit(q);
     const lage = (x) => x.evaluate(() => ({ titel: document.title, h1: document.querySelector("#infoContent h1")?.textContent, blatt: !!document.querySelector(".einstieg"), sichtbar: document.querySelector("#infoContent").getBoundingClientRect().height > 200 && getComputedStyle(document.querySelector(".app-shell")).visibility === "visible", chat: getComputedStyle(document.querySelector(".agent-rail")).display, nav: [...document.querySelectorAll("#infoNav a")].map((a) => a.textContent) }));

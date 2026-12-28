@@ -184,10 +184,10 @@ const Startbildschirm = {
         <div class="einstieg-einwilligung">
           <label>
             <input type="checkbox" id="einstiegHaken">
-            <span>Ich willige ein, dass meine Antworten, meine Nachrichten im Chat und mein
-              Verhalten auf dieser Seite zu Forschungszwecken ausgewertet werden. Gespeichert
-              wird unter einer Zufallsnummer, ohne meinen Namen. Die Nachrichten im Chat werden
-              zur Verarbeitung an OpenAI übertragen. Ich kann jederzeit abbrechen. Mehr dazu im
+            <span>Ich bin mindestens 16 Jahre alt und willige ein, dass meine Antworten, meine
+              Nachrichten im Chat und mein Verhalten auf dieser Seite zu Forschungszwecken
+              ausgewertet werden. Gespeichert wird ohne Namen unter einer Zufallsnummer.
+              Chat-Nachrichten gehen zur Verarbeitung an OpenAI. Ich kann jederzeit abbrechen. Mehr im
               <a href="info.html?p=datenschutz" target="_blank" rel="noopener">Datenschutz</a>.${STUDIE.kontakt ? ` <a href="mailto:${STUDIE.kontakt}">Fragen?</a>` : ""}</span>
           </label>
         </div>

@@ -149,9 +149,9 @@ const FRAGEBOGEN = [
       { id: "p_geschlecht", text: "Geschlecht", art: "wahl",
         optionen: ["Weiblich", "Männlich", "Divers", "Keine Angabe"] },
       { id: "reisen_online", text: "Wie oft buchst du Reisen oder Unterkünfte online?", art: "wahl",
-        optionen: ["Seltener als einmal im Jahr", "1-2-mal im Jahr", "3-5-mal im Jahr", "Öfter"] },
+        optionen: ["Nie", "Seltener als einmal im Jahr", "1-2-mal im Jahr", "3-5-mal im Jahr", "Mehr als 5-mal im Jahr"] },
       { id: "ki_nutzung", text: "Wie oft nutzt du KI-Chatbots oder KI-Assistenten, zum Beispiel in Apps, Suchmaschinen oder Onlineshops?", art: "wahl",
-        optionen: ["Nie", "Seltener als monatlich", "Monatlich", "Wöchentlich", "Täglich"] },
+        optionen: ["Nie", "Seltener als einmal im Monat", "1-3-mal im Monat", "1-2-mal pro Woche", "3-6-mal pro Woche", "Einmal täglich", "Mehrmals täglich"] },
       { id: "p_taetigkeit", text: "Was machst du hauptsächlich?", art: "wahl",
         optionen: ["Schule, Studium oder Ausbildung", "Angestellt", "Selbständig",
           "Zurzeit nicht berufstätig", "Etwas anderes"] },
@@ -294,7 +294,8 @@ const Fragebogen = {
       if (f.art === "zahl") {
         return `<div class="fb-frage" data-id="${f.id}">
           <p class="fb-text">${tx}</p>
-          <input class="fb-zahl" type="number" name="${f.id}" min="${f.min}" max="${f.max}" inputmode="numeric">
+          <input class="fb-zahl" type="number" name="${f.id}" min="${f.min}" max="${f.max}" inputmode="numeric" oninput="if(this.value.length>${String(f.max).length})this.value=this.value.slice(0,${String(f.max).length})">
+          <p class="fb-zahl-hinweis">Bitte gib eine Zahl von ${f.min} bis ${f.max} ein.</p>
         </div>`;
       }
       if (f.art === "mehrfach") {
@@ -342,7 +343,9 @@ const Fragebogen = {
     for (const f of fragen) {
       let wert = null;
       if (f.art === "text") wert = form.querySelector(`[name="${f.id}"]`)?.value.trim() || null;
-      else if (f.art === "zahl") { const v = form.querySelector(`[name="${f.id}"]`)?.value; wert = v ? +v : null; }
+      else if (f.art === "zahl") { const v = form.querySelector(`[name="${f.id}"]`)?.value; wert = v ? +v : null;
+        // Unmoegliche Angaben (102 Jahre) gelten als nicht beantwortet (28.12.2026)
+        if (wert != null && (!Number.isInteger(wert) || wert < f.min || wert > f.max)) wert = null; }
       else if (f.art === "mehrfach") {
         const an = [...form.querySelectorAll(`[name="${f.id}"]:checked`)].map((e) => +e.value).sort((a, b) => a - b);
         wert = an.length ? an.join(",") : null;

@@ -31,6 +31,10 @@
   "muster": 1,
   "art": "nur ob ein Fenster offen bleibt, aendert keinen Wert"
  },
+ "kern:anzahlFalsch": {
+  "muster": 2,
+  "art": "erinnert das Modell an eine unbelegte Aussage; das Modell schreibt selbst neu"
+ },
  "kern:argumenteLesen": {
   "muster": 1,
   "art": "repariert die Werkzeugform des Modells, liest keine Person"
@@ -72,7 +76,7 @@
   "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
  },
  "kern:flugHilfeGeben": {
-  "muster": 6,
+  "muster": 7,
   "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
  },
  "kern:flugNachfrageAntwort": {
@@ -135,9 +139,17 @@
   "muster": 4,
   "art": "nur wenn keine Antwort kam: Auffangsatz oder offene Frage wiederholen"
  },
+ "kern:textBedenken": {
+  "muster": 3,
+  "art": "erinnert das Modell an eine unbelegte Aussage; das Modell schreibt selbst neu"
+ },
  "kern:themaVerfehlt": {
   "muster": 1,
   "art": "filtert nur den Text des Modells"
+ },
+ "kern:urteilUngelesen": {
+  "muster": 2,
+  "art": "erinnert das Modell an eine unbelegte Aussage; das Modell schreibt selbst neu"
  },
  "kern:welchesHausKandidaten": {
   "muster": 2,
@@ -172,7 +184,7 @@
   "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
  },
  "werkzeugkasten:andereNachlesen": {
-  "muster": 1,
+  "muster": 4,
   "art": "entscheidet nur, ob das Modell ein zweites Mal liest"
  },
  "werkzeugkasten:anzahl": {
@@ -295,8 +307,7 @@
   "muster": 16,
   "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
  },
- "werkzeugkasten:zielAnhalt": {"muster": 17, "art": "entscheidet nur, ob das Modell ein zweites Mal liest"},
-  "werkzeugkasten:gruppeOhneZahl": {
+ "werkzeugkasten:gruppeOhneZahl": {
   "muster": 4,
   "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
  },
@@ -403,6 +414,10 @@
  "werkzeugkasten:zeit": {
   "muster": 1,
   "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
+ },
+ "werkzeugkasten:zielAnhalt": {
+  "muster": 17,
+  "art": "entscheidet nur, ob das Modell ein zweites Mal liest"
  },
  "werkzeugkasten:zielDazunehmen": {
   "muster": 1,

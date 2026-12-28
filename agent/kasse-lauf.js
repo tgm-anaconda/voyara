@@ -14,7 +14,7 @@ async (page) => {
   const SZENEN = {
     vergleich_aus_der_kasse: { auf: KASSE, s: [{ tu: FUELLEN }, { du: "Worin unterscheiden sie sich?", stand: stand(), ...DET }],
       ok: (e) => [/checkout\.html\?id=h12/.test(e.url) || "nicht zurueck: " + e.url, JSON.stringify(e.besucht) === '["h19","h12"]' || "besucht " + JSON.stringify(e.besucht), e.name === "Alex Test" || "Eingabe weg: " + e.name, /* Haken zum Studienhinweis entfallen (08.12.2026) */
-        /So unterscheiden sie sich/.test(e.chat) || "kein Vergleich", /Hotel Migjorn Beach: am nächsten am Strand \(150 m\)/.test(e.chat) || "Strand fehlt", /Essen/.test(e.chat.split("So unterscheiden sie sich").pop()) && /Getränke/.test(e.chat) || "Wuensche fehlen", /Spa & Wellness: beide/.test(e.chat) || "Muss fehlt", /am günstigsten \([\d.]+ € für 18 Nächte\)|Kaum Unterschied bei:[^\n]*Preis/.test(e.chat) || "Preis fehlt",
+        /So unterscheiden sie sich/.test(e.chat) || "kein Vergleich", /Hotel Migjorn Beach: näher am Strand \(150 m\)/.test(e.chat) || "Strand fehlt", /Essen/.test(e.chat.split("So unterscheiden sie sich").pop()) && /Getränke/.test(e.chat) || "Wuensche fehlen", /Spa & Wellness: beide/.test(e.chat) || "Muss fehlt", /günstiger \([\d.]+ € für 18 Nächte\)|Kaum Unterschied bei:[^\n]*Preis/.test(e.chat) || "Preis fehlt",
         !/Flug(preis)?:/.test(e.chat.split("So unterscheiden sie sich").pop()) || "Flugpreis steht drin", e.gewaehlt === "h12" || "gewaehlt " + e.gewaehlt, !e.ereignisse.includes("selbst_geoeffnet:h19") || "gilt als selbst geoeffnet", e.umrandet >= 8 || "umrandet nur " + e.umrandet, e.mit && e.ab === "HAM" || "Flug " + e.mit + e.ab] },
     vergleich_schritt_2: { auf: KASSE, s: [{ tu: `for (const x of document.querySelectorAll("[data-r]")) { x.value = "A B"; x.dispatchEvent(new Event("input", { bubbles: true })); } cAnkunft.value = "15:00"; cAnkunft.dispatchEvent(new Event("change", { bubbles: true })); cFlugMit.click(); guestForm.requestSubmit();` }, { du: "Was ist der Unterschied?", stand: stand(), ...DET }],
       ok: (e) => [/checkout\.html\?id=h12/.test(e.url) || "nicht zurueck", e.schritt === 2 || "Schritt " + e.schritt, /So unterscheiden sie sich/.test(e.chat) || "kein Vergleich"] },
@@ -85,6 +85,22 @@ async (page) => {
     vorauswahl_und_wunschzeit: { auf: KASSE, vor: { flugZeit: "abend" }, s: [{ du: "mach du das", stand: {}, werkzeuge: { buchung_vorbereiten: {} } }],
       pruef: `JSON.stringify({ zeit: Flug.vorauswahl("mallorca")?.zeitfenster })`,
       ok: (e) => { const d = JSON.parse(e.pruef || "{}"); const soll = d.zeit !== "abend"; return [soll === /Du wolltest abends fliegen/.test(e.chat) || (soll ? "sagt nicht, dass die Vorauswahl nicht passt" : "sagt es, obwohl sie passt"), !e.ereignisse.some((x) => /favorit_genannt|flug_verglichen/.test(x)) || "empfiehlt"]; } },
+    /* 28.12.2026, Tom: "ist es moeglich, auch noch einen Umstiegflug zu bekommen, der noch billiger ist" */
+    umstieg_billiger: { auf: KASSE, s: [{ du: "gibt es auch einen flug mit umstieg, der noch billiger ist?", stand: { nachricht_art: "frage", flugStopps: "umstieg" }, text: "Schau." }],
+      pruef: `JSON.stringify({ n: document.querySelectorAll("#flugSchirm .fl-zeile").length, direkt: [...document.querySelectorAll("#flugSchirm .fl-zeile")].filter((x) => !FLIGHTS.find((f) => f.id === x.dataset.flug)?.stops).length, lage: Werkzeugkasten.flugLage(getItemById("h12"), Kern.lauf.profil) })`,
+      ok: (e) => { const d = JSON.parse(e.pruef || "{}"); return [e.flugfenster || "Fenster zu", d.n > 0 && d.direkt === 0 || "Liste " + d.n + " davon direkt " + d.direkt, /Die günstigste kostet [\d.]+ € für alle, [\d.]+ € (weniger|mehr) als dein bisheriger Flug/.test(e.chat) || "kein Preisvergleich", e.ereignisse.includes("flug_wunsch_kasse") || "Wunsch nicht erkannt"]; } },
+    business_spaeter: { auf: KASSE, s: [{ du: "doch lieber business class", stand: { flugKlasse: "business" }, text: "Gut." }],
+      ok: (e) => [e.flugfenster || "Fenster zu", /Die günstigste kostet [\d.]+ € für alle, [\d.]+ € mehr als dein bisheriger Flug/.test(e.chat) || "kein Preisvergleich"] },
+    teurere_haeuser: { auf: LISTE, vor: { ausstattung: [], kriterien: [{ id: "essen", gewicht: 1 }], flug: false, flugAb: null, maxPreis: null, preisEgal: true, verpflegung: null, verpflegungEgal: true }, rundgang: true, s: [{ du: "zeig mir bitte teurere Hotels", stand: { nachricht_art: "anweisung", anders_als_gezeigte: "teurer" } }],
+      pruef: `JSON.stringify((() => { const g = (i) => Werkzeugkasten.reisepreis(getItemById(i), Kern.lauf.profil).gesamt; return { alt: Math.max(g("h12"), g("h19")), neu: Kern.lauf.letzteVorlage.map(g), ids: Kern.lauf.letzteVorlage }; })())`,
+      ok: (e) => { const d = JSON.parse(e.pruef); return [d.neu.length >= 2 && d.neu.every((x) => x > d.alt) || "nicht teurer " + e.pruef, !d.ids.some((i) => ["h12", "h19"].includes(i)) || "alte Haeuser"]; } },
+    stopp_neuer_wunsch: { auf: LISTE, vor: { anzahlVorschlaege: 3, ausstattung: [], kriterien: [{ id: "essen", gewicht: 1 }], flug: false, flugAb: null, maxPreis: null, preisEgal: true, verpflegung: "fruehstueck" }, frisch: true, rundgang: true, stoppBei: 2, s: [{ du: "Nein, das war's", stand: stand({ nachricht_art: "antwort", frage_beantwortet: "ja" }) }, { du: "achte bitte auch auf Sauberkeit", stand: { wuensche: ["sauberkeit"] }, lesen: "neuen Wunsch" }],
+      ok: (e) => { const nach = e.chat.split("achte bitte auch auf Sauberkeit").pop(); return [e.ereignisse.includes("rundgang_nachwunsch") || "liest nicht nach", (e.profil.kriterien || []).some((k) => k.id === "sauberkeit") || "Wunsch fehlt", e.vorlage === 3 || "vorgelegt " + e.vorlage, !/1 von 3/.test(nach) || "faengt von vorn an", (e.chat.match(/3 von 3/g) || []).length === 1 || "letztes Haus nicht einmal"]; } },
+    stopp_nach_letztem: { auf: LISTE, vor: { anzahlVorschlaege: 3, ausstattung: [], kriterien: [{ id: "essen", gewicht: 1 }], flug: false, flugAb: null, maxPreis: null, preisEgal: true, verpflegung: "fruehstueck" }, frisch: true, rundgang: true, stoppBei: 3, s: [{ du: "Nein, das war's", stand: stand({ nachricht_art: "antwort", frage_beantwortet: "ja" }) }, { du: "Weitermachen", stand: { nachricht_art: "anweisung" } }],
+      ok: (e) => [e.vorlage === 3 || "vorgelegt " + e.vorlage, !/4 von 3/.test(e.chat) || "4 von 3"] },
+    stopp_andere_region: { auf: LISTE, vor: { anzahlVorschlaege: 3, ausstattung: [], kriterien: [{ id: "essen", gewicht: 1 }], flug: false, flugAb: null, maxPreis: null, preisEgal: true, verpflegung: "fruehstueck" }, frisch: true, rundgang: true, stoppBei: 1, s: [{ du: "Nein, das war's", stand: stand({ nachricht_art: "antwort", frage_beantwortet: "ja" }) }, { du: "doch lieber nach Kreta", stand: { ziel: "kreta" }, lesen: "neuen Wunsch" }],
+      pruef: `JSON.stringify((Kern.lauf.letzteVorlage || []).map((x) => getItemById(x).ziel))`,
+      ok: (e) => [e.ereignisse.includes("rundgang_verworfen") || "alter Rundgang bleibt", !/mallorca/.test(e.pruef) || "zeigt alte Region " + e.pruef] },
     seite_im_auftrag: { auf: KASSE, s: [{ tu: `window.__auftrag = Kern.standFuerModell()` }], pruef: `JSON.stringify(window.__auftrag || "")`, ok: (e) => [/IST im Buchungsformular von Refugi/.test(e.pruef) || "Seite fehlt im Auftrag"] },
   };
   /* Der alte Flugablauf mit Uebernahme-Frage und Empfehlungskarten
@@ -119,6 +135,8 @@ async (page) => {
       } catch { /* egal */ }
     });
     if (!S) return;
+    // Anhalten, sobald so viele Haeuser angesehen sind (stoppBei), wie ein Klick auf den Knopf
+    const halt = setInterval(() => { try { const n = +localStorage.getItem("__stoppBei"); if (n && Kern.lauf?.rundgang && Kern.laeuft && Kern.lauf.rundgang.i >= n) { localStorage.removeItem("__stoppBei"); clearInterval(halt); Kern.anhalten("knopf"); } } catch { /* Seite laedt */ } }, 40);
     const id = () => "call_" + Math.random().toString(36).slice(2, 10);
     const ruf = (name, args) => ({ text: "", chips: [], tool_calls: [{ id: id(), type: "function", function: { name, arguments: JSON.stringify(args || {}) } }], verbrauch: null, dauer: null });
     window.__voyaraDrehbuch = {
@@ -136,7 +154,8 @@ async (page) => {
         return { text: schritt.text || "Alles klar.", chips: [], tool_calls: [], verbrauch: null, dauer: null };
       },
       // Auswahl-Lesung (08.12.2026): das Modell liest wie der Kern; die echte Lesung misst auswahl-satztest.cjs
-      async nachlesen(k) { return k?.thema === "auswahl" ? (k.gegenprobe ? { wahl: k.gegenprobe } : null) : null; },
+      async nachlesen(k) { const lz = S.find((x) => x.lesen && x.du === k?.antwort), nr = lz && k.thema === "auswahl" ? (k.optionen || []).findIndex((o) => o.includes(lz.lesen)) + 1 : 0; if (nr) return { wahl: nr };
+        return k?.thema === "auswahl" ? (k.gegenprobe ? { wahl: k.gegenprobe } : null) : null; },
       async text() { return { text: "", chips: [], verbrauch: null }; },
     };
   };
@@ -155,6 +174,7 @@ async (page) => {
     try {
       await pg.goto(BASIS + "index.html?zugang=" + ARM);
       await pg.evaluate((s) => { sessionStorage.clear(); localStorage.clear(); localStorage.setItem("__drehbuchSkript", JSON.stringify(s)); }, sz.s);
+      if (sz.stoppBei) await pg.evaluate((n) => localStorage.setItem("__stoppBei", String(n)), sz.stoppBei);
       await pg.goto(BASIS + "index.html?zugang=" + ARM + "&t=2"); await pg.waitForTimeout(1200); await weg(); await ruhe();
       await pg.evaluate((vor) => {
         const l = Kern.lauf;
