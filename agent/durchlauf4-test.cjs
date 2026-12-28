@@ -147,6 +147,10 @@ const letzteFrage = () => [...gesagt].reverse().find((x) => x.wer === "bot")?.s 
   frisch({ letzteVorlage: ["h35", "h219", "h177"], favoritId: "h35", profil: { naechte: 7, erwachsene: 2, kinder: 0, monat: 6, kriterien: [{ id: "essen", gewicht: 1 }] } });
   let tabelle = null;
   KN.sagen = (s, wer, l, extra) => { gesagt.push({ s, wer: wer || "bot" }); if (extra?.tabelle) tabelle = extra; };
+  // Zahlen gibt es erst fuer Haeuser einer Auswahl (28.12.2026)
+  await WK.werkzeuge.haeuser_vergleichen.call(WK, {}, KN);
+  pruefe("Vergleich ohne Auswahl: keine Teilnote", tabelle.tabelle.zeilen.some((z) => z[0] === "Essen"), false);
+  vm.runInContext('Teilnoten.angleichen(["h35", "h219", "h177"], "h35", ["essen"])', ctx);
   const v = await WK.werkzeuge.haeuser_vergleichen.call(WK, {}, KN);
   pruefe("Vergleich: gesagt", v.ergebnis.gesagt, true);
   pruefe("Vergleich: Spalten = Haeuser", tabelle.tabelle.kopf.length, 4);

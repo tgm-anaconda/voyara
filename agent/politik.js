@@ -452,12 +452,13 @@ const Politik = {
 
         // Aspektbilanz: was steht in den Bewertungen dazu?
         if (k.aspekt && typeof aspektbilanz === "function") {
-          const eintrag = (aspektbilanz(item) || []).find((a) => a.id === k.aspekt);
+          // Gerechnet wird mit den eigentlichen Noten, genannt werden die gezeigten (27.12.2026)
+          const eintrag = (aspektbilanz(item, 800, true) || []).find((a) => a.id === k.aspekt);
           if (eintrag && eintrag.erwaehnungen >= 12) {
             punkte += (eintrag.anteilPositiv - 0.75) * 8 * gewicht;
             belege.push({
               kriterium: k.label,
-              anteil: eintrag.anteilPositiv,
+              ...((z) => ({ anteil: z.anteilPositiv, mitZahl: !!z.konstruiert }))((aspektbilanz(item) || []).find((a) => a.id === k.aspekt) || eintrag),
               erwaehnungen: eintrag.erwaehnungen,
               gewicht,
             });
@@ -656,7 +657,7 @@ const Politik = {
 
     // Die genannten Wuensche zuerst, alle mit Zahl - sonst haette die
     // Nachfrage keinen Effekt, und "gutes Essen" bliebe unbeantwortet
-    const genannt = (k.belege || []).filter((b) => b.erwaehnungen).sort((a, b) => b.gewicht - a.gewicht).slice(0, 2);
+    const genannt = (k.belege || []).filter((b) => b.erwaehnungen && b.mitZahl).sort((a, b) => b.gewicht - a.gewicht).slice(0, 2);
     const kurz = typeof aspektKurzfassung === "function" ? aspektKurzfassung(item) : null;
     if (genannt.length) {
       const st = genannt.map((b) => `${b.kriterium} ${b.anteil < 0.7 ? "nur " : ""}${this.teilnoteText(b.anteil)}`);
@@ -665,7 +666,7 @@ const Politik = {
       const s = kurz.staerken.slice(0, 2);
       teile.push(`Gelobt ${s.length > 1 ? "werden" : "wird"} vor allem ${this.aufzaehlen(s)}.`);
     } else {
-      const beste = (kurz?.bilanz || []).slice().sort((a, b) => b.anteilPositiv - a.anteilPositiv)[0];
+      const beste = (kurz?.bilanz || []).filter((x) => x.konstruiert).sort((a, b) => b.anteilPositiv - a.anteilPositiv)[0];
       if (beste) teile.push(`Am besten weg kommt ${beste.label} mit ${this.teilnoteText(beste.anteilPositiv)}.`);
     }
 
@@ -698,7 +699,7 @@ const Politik = {
   kartensatz(k, profil, einordnung = null) {
     const item = k.item;
     const teile = [];
-    const genannt = (k.belege || []).filter((b) => b.erwaehnungen).sort((a, b) => b.gewicht - a.gewicht)[0];
+    const genannt = (k.belege || []).filter((b) => b.erwaehnungen && b.mitZahl).sort((a, b) => b.gewicht - a.gewicht)[0];
     if (genannt) {
       /* Ohne "der beste Wert in dieser Auswahl" (03.10.2026): Mit den
          konstruierten Teilnoten (data/teilnoten.js) stand der Zusatz
@@ -1657,7 +1658,7 @@ const Politik = {
   faktenWarum(kandidat, kandidaten, profil) {
     const k = kandidat;
     const platz = kandidaten.findIndex((x) => x.id === k.id) + 1;
-    const bilanz = typeof aspektbilanz === "function" ? (aspektbilanz(k.item) || []) : [];
+    const bilanz = typeof aspektbilanz === "function" ? (aspektbilanz(k.item) || []).filter((x) => x.konstruiert) : [];
 
     return {
       lage: "Die Person hat nachgefragt, warum du gerade dieses Haus vorschlaegst. Antworte ausfuehrlicher als vorher, nenne auch, was dagegen spricht, und wo es im Vergleich zu den anderen steht.",
@@ -1689,7 +1690,7 @@ const Politik = {
   warumSatz(kandidat, kandidaten, profil) {
     const k = kandidat;
     const platz = kandidaten.findIndex((x) => x.id === k.id) + 1;
-    const bilanz = typeof aspektbilanz === "function" ? (aspektbilanz(k.item) || []) : [];
+    const bilanz = typeof aspektbilanz === "function" ? (aspektbilanz(k.item) || []).filter((x) => x.konstruiert) : [];
     const teile = [`${k.item.name} steht bei mir auf Platz ${platz} von ${kandidaten.length}.`];
 
     const oben = bilanz.slice(0, 2);

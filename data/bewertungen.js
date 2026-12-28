@@ -1427,13 +1427,14 @@ function notenverteilung(item) {
 // Rundgang mit 800 - im Testlauf vom 03.10.2026 stand "Lage 9,4" im Chat
 // und "Lage 9,7" auf der Karte desselben Hauses.
 const ASPEKTBILANZ_SPEICHER = new Map();
-function aspektbilanz(item, stichprobe = 800) {
+// echt: die eigentlichen Teilnoten, ohne Angleichen (Rangfolge der Suche, 27.12.2026)
+function aspektbilanz(item, stichprobe = 800, echt = false) {
   // Zwischengespeichert: Dieselbe Rechnung lief beim Bewerten vieler
   // Haeuser immer wieder. Die Teilnoten stehen im Schluessel - werden sie
   // angepasst, wird neu gerechnet.
   const schluessel = `${item.id}|${stichprobe}|${item.reviewCount}|${JSON.stringify(item.ratingBreakdown || {})}`;
   // Im Vergleichsset gelten die konstruierten Teilnoten (data/teilnoten.js)
-  const setzen = (b) => (typeof Teilnoten !== "undefined" ? Teilnoten.anwenden(item, b) : b.slice());
+  const setzen = (b) => (typeof Teilnoten !== "undefined" && !echt ? Teilnoten.anwenden(item, b) : b.slice());
   if (ASPEKTBILANZ_SPEICHER.has(schluessel)) return setzen(ASPEKTBILANZ_SPEICHER.get(schluessel));
   const raus = aspektbilanzRechnen(item, stichprobe);
   ASPEKTBILANZ_SPEICHER.set(schluessel, raus);

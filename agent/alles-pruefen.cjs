@@ -27,6 +27,7 @@ const SUITEN = [
   ["Kern erinnert, Modell entscheidet", "erinnerung-test.cjs", (r) => r.code === 0, /\d+ richtig.*/],
   ["Welches Haus, welches Thema", "hausfrage-test.cjs", (r) => r.code === 0, /\d+ richtig.*/],
   ["Wortregeln des Kerns", "wortregel-test.cjs", (r) => r.code === 0, /\d+ Stellen.*/],
+  ["Feste Teilnoten, neue Haeuser", "teilnoten-test.cjs", (r) => r.code === 0, /\d+ richtig, \d+ falsch/],
   ["Klickpaket, jede Spalte", "klick-test.cjs", (r) => r.code === 0, /\d+ richtig.*/],
   ...["durchgang", "anzeige", "liste", "befunde", "katalog", "regionsfilter", "tracking", "zweimalzwei", "auswahlregel", "regeln", "leser", "ablehnung", "leser-stress", "fehler", "grenzen", "waechter", "ben0612", "auswahl", "durchlauf4", "durchlauf5", "durchlauf6", "regelprobe", "dauer", "messung"].map((n) => [n, `${n}-test.cjs`, (r) => { const z = zahl(/(\d+) richtig, (\d+) falsch/)(r.aus) || (/(\d+) richtig/.test(r.aus) ? [1, 0] : null); return !!z && z[1] === 0; }, /\d+ richtig.*/]),
 ];

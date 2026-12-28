@@ -27,6 +27,7 @@
      VORSPRUNG darueber.
    - Die Gesamtnote und die Bewertungstexte bleiben, wie sie sind.
    - Gilt fuer die Sitzung (sessionStorage) und auf jeder Seite.
+   - Einmal gezeigt, aendert sich keine Note mehr (`fest`, 27.12.2026).
    ================================================================== */
 const Teilnoten = {
   SCHLUESSEL: "voyara_teilnoten",
@@ -48,16 +49,41 @@ const Teilnoten = {
      Erwaehnungen bleibt. */
   anwenden(item, bilanz) {
     const a = this.laden();
-    const ziel = a?.ziel?.[item?.id];
+    const ziel = a && (a.fest?.[item?.id] || a.ziel?.[item?.id]) ? { ...(a.ziel?.[item.id] || {}), ...(a.fest?.[item.id] || {}) } : null;
     if (!ziel) return bilanz;
     return bilanz.map((e) => (ziel[e.id] != null ? { ...e, anteilPositiv: ziel[e.id] / 10, konstruiert: true } : e));
   },
 
+  /* Feste Teilnoten (Tom 27.12.2026).
+     ------------------------------------------------------------------
+     Im Live-Lauf hatte dasselbe Haus in zwei Auswahlen verschiedene Noten
+     (Lage 8,5 und 7,3), weil jede Auswahl ihren eigenen Mittelwert bekam.
+     Jetzt: Was der Person gezeigt wurde, bleibt fuer die Sitzung stehen
+     (`fest`), und der Grundwert je Teilnote auch (`basis`). Neue Haeuser
+     richten sich danach. Festgehalten wird erst beim Rundgang oder beim
+     Zeigen - ein nur zusammengestelltes Set zaehlt noch nicht. */
+  festhalten(ids) {
+    const a = this.laden();
+    if (!a?.ziel) return;
+    a.fest ||= {}; a.basis ||= {};
+    for (const id of ids || []) {
+      if (!a.ziel[id]) continue;
+      a.fest[id] = { ...a.ziel[id], ...(a.fest[id] || {}) };
+      for (const x of Object.keys(a.ziel[id])) if (a.basis[x] == null && a.grund?.[x] != null) a.basis[x] = a.grund[x];
+    }
+    this.speichern();
+  },
+  hatFeste() { return Object.keys(this.laden()?.fest || {}).length > 0; },
+  /* Eine Zahl nennt der Agent nur, wenn sie sich nicht mehr aendert: bei
+     Haeusern der Auswahl. Sonst sagt er, was gelobt und kritisiert wird. */
+  mitZahl(eintrag) { return !!eintrag?.konstruiert; },
+
   // Die Noten ohne Eingriff - Grundlage fuer den Mittelwert
+  // Je Haus nur einmal gerechnet (27.12.2026): Beim Sortieren lief dieselbe Auszaehlung sonst hundertfach
+  echt(it) { return typeof aspektbilanz === "function" ? aspektbilanz(it, 800, true) || [] : []; },
   roh(it) {
-    if (typeof aspektbilanzRechnen !== "function") return {};
     const raus = {};
-    for (const e of aspektbilanzRechnen(it, 800) || []) raus[e.id] = Math.round(e.anteilPositiv * 100) / 10;
+    for (const e of this.echt(it)) raus[e.id] = Math.round(e.anteilPositiv * 100) / 10;
     return raus;
   },
 
@@ -78,6 +104,7 @@ const Teilnoten = {
     const liste = [...new Set(ids || [])];
     const wunsch = [...new Set(tragendWunsch || [])];
     const alt = this.laden();
+    const basisFest = alt?.basis || {}, fest = alt?.fest || {};
     if (alt && alt.ids && alt.ids.join() === liste.join() && alt.partner === (partnerId || null)
       && (alt.wunsch || []).join() === wunsch.join()) return alt.info || null;
     const items = liste.map((id) => (typeof getItemById === "function" ? getItemById(id) : null)).filter(Boolean);
@@ -99,31 +126,45 @@ const Teilnoten = {
     const rest = [...gemeinsam].filter((a) => !tragend.includes(a)).sort((x, y) => erw(y) - erw(x) || x.localeCompare(y));
     const andere = items.filter((it) => it.id !== partnerId);
     const vornBei = {};
-    if (partnerId) rest.forEach((a, i) => { if (i < andere.length) vornBei[a] = andere[i].id; });
+    const grund = {};
+    for (const a of gemeinsam) {
+      const mittel = items.reduce((s, it) => s + roh.get(it.id)[a], 0) / items.length;
+      grund[a] = basisFest[a] ?? Math.min(9.8 - this.VORSPRUNG, Math.max(5.0, r1(mittel)));
+    }
+    // Schon gezeigt: diese Note steht. pFest ist die feste Note des empfohlenen Hauses.
+    const steht = (id, a) => (fest[id] ? fest[id][a] ?? null : null);
+    const pFest = (a) => (partnerId ? steht(partnerId, a) : null);
+    if (partnerId) {
+      // Nur Haeuser, die noch keine festen Noten haben, und nur Teilnoten, bei denen Platz vor dem empfohlenen Haus ist
+      const neue = andere.filter((it) => !fest[it.id]);
+      rest.filter((a) => pFest(a) == null || pFest(a) <= grund[a]).forEach((a, i) => { if (i < neue.length) vornBei[a] = neue[i].id; });
+    }
     const ziel = {};
     for (const it of items) ziel[it.id] = {};
     for (const a of gemeinsam) {
-      const mittel = items.reduce((s, it) => s + roh.get(it.id)[a], 0) / items.length;
-      const basis = Math.min(9.8 - this.VORSPRUNG, Math.max(5.0, r1(mittel)));
+      const basis = grund[a], pf = pFest(a);
       for (const it of items) {
+        const schon = steht(it.id, a);
+        if (schon != null) { ziel[it.id][a] = schon; continue; }
         let w = basis + streu(it.id, a);
         if (it.id === partnerId && tragend.includes(a)) w = basis + this.VORSPRUNG;
-        else if (vornBei[a] === it.id) w = basis + 0.1;
+        else if (vornBei[a] === it.id) w = pf == null ? basis + 0.1 : pf + 0.1;
+        // Empfohlenes Haus steht fest: neue andere bei den Wuenschen 0,1 darunter, nie darueber, hoechstens 0,1 unter dem Grundwert
+        else if (it.id !== partnerId && pf != null && tragend.includes(a)) w = Math.max(basis - 0.1, Math.min(w, pf - 0.1));
         ziel[it.id][a] = r1(w);
       }
     }
     const info = { ...this.messen(items, partnerId, ziel, gemeinsam), tragend: tragend.join(","),
       andereVorn: partnerId ? `${andere.filter((o) => gemeinsam.some((a) => ziel[o.id][a] > ziel[partnerId][a])).length}/${andere.length}` : null };
-    this.aktiv = { ids: liste, partner: partnerId || null, wunsch, ziel, info };
+    this.aktiv = { ids: liste, partner: partnerId || null, wunsch, ziel, info, grund, basis: basisFest, fest };
     this.speichern();
     return info;
   },
 
   // Zahl der Erwaehnungen je Teilnote (ohne Eingriff) - fuer "meistgenannt"
   erwaehnt(it) {
-    if (typeof aspektbilanzRechnen !== "function") return {};
     const raus = {};
-    for (const e of aspektbilanzRechnen(it, 800) || []) raus[e.id] = e.erwaehnungen || 0;
+    for (const e of this.echt(it)) raus[e.id] = e.erwaehnungen || 0;
     return raus;
   },
 

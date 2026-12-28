@@ -4648,9 +4648,21 @@ const Kern = {
         offenlegung: this.lauf.offenlegung, position: 1, zulaessigeImErgebnis: grundmenge.length, ueberPlatzEins: true });
     }
 
+    /* Was gezeigt wird, bekommt feste Teilnoten (27.12.2026). Fehlen sie einem
+       Haus noch (von der Person selbst genannt), werden sie jetzt gesetzt. */
+    if (typeof Teilnoten !== "undefined" && this.lauf.partnerId && kandidaten.some((k) => k.partner)) {
+      const idsZ = kandidaten.map((k) => k.id), st = Teilnoten.laden();
+      if (idsZ.length > 1 && idsZ.some((id) => !st?.fest?.[id] && !st?.ziel?.[id])) {
+        Teilnoten.angleichen(idsZ, this.lauf.partnerId, Werkzeugkasten.tragendeTeilnoten(this.lauf));
+        const neu = new Map(Politik.bewerten(idsZ.map(alsTreffer), weich).map((k) => [k.id, k.belege]));
+        for (const k of kandidaten) k.belege = neu.get(k.id) || k.belege;
+      }
+      Teilnoten.festhalten(idsZ);
+    }
     this.lauf.kandidaten = kandidaten;
     this.lauf.letzteVorlage = kandidaten.map((k) => k.id);
     this.lauf.setOffen = null;   // gezeigt (siehe suchen, setOffen)
+    this.lauf.gezeigtWunsch = Werkzeugkasten.wunschSchluessel(p); this.lauf.gezeigteOk = false;   // siehe ohneGezeigte
     /* Jede Auswahl wird gemerkt, mit ihrem Partnerhaus (06.12.2026), damit
        die Person zu einer frueheren zurueck kann (fruehere_auswahl_zeigen). */
     {

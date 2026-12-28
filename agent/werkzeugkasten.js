@@ -4047,7 +4047,7 @@ const Werkzeugkasten = {
     const gelesen = g.daten?.gelesen || [];
     if (!gelesen.length) return null;
     return { ok: true, daten: { anzahl: item.reviewCount, gelobt: kf.staerken || [], kritisiert: kf.schwaechen || [],
-      bilanz: (kf.bilanz || []).map((x) => ({ aspekt: x.label, erwaehnungen: x.erwaehnungen, anteilPositiv: x.anteilPositiv })),
+      bilanz: (kf.bilanz || []).map((x) => ({ aspekt: x.label, erwaehnungen: x.erwaehnungen, anteilPositiv: x.anteilPositiv, konstruiert: !!x.konstruiert })),
       sichtbarGelesen: gelesen.length, stimmen: gelesen } };
   },
   // Gefragt war etwas, das weder in den Angaben noch in den Bewertungen vorkommt (Satz von Tom, 26.12.2026)
@@ -4065,9 +4065,9 @@ const Werkzeugkasten = {
     const L = typeof ASPEKT_LABELS !== "undefined" ? ASPEKT_LABELS : {};
     const jeHaus = this.themenJeHaus(ids, themen.slice(0, 2));
     kern.notieren("frage_zu_vorschlaegen", { themen, ids });
-    kern.logZeile([`Vorschläge verglichen nach ${themen.slice(0, 2).map((t) => L[t] || t).join(" und ")}`, ...jeHaus.map((h) => `${h.haus}: ${h.themen.map((x) => (x.keineAngabe ? `${x.thema} keine Angabe` : `${x.thema} ${String(x.teilnoteVon10).replace(".", ",")} von 10`)).join(", ")}`)].join("\n"), "schritt");
+    kern.logZeile([`Vorschläge verglichen nach ${themen.slice(0, 2).map((t) => L[t] || t).join(" und ")}`, ...jeHaus.map((h) => `${h.haus}: ${h.themen.map((x) => (x.keineAngabe ? `${x.thema} keine Angabe` : x.teilnoteVon10 == null ? `${x.thema} in den Bewertungen erwähnt` : `${x.thema} ${String(x.teilnoteVon10).replace(".", ",")} von 10`)).join(", ")}`)].join("\n"), "schritt");
     return { ergebnis: { frageZuDenVorschlaegen: true, jeHaus,
-      hinweis: "Die Frage meint die vorgeschlagenen Unterkuenfte, nicht das FAQ. Nenn je Haus, nach dem die Person fragt, die Teilnote als 'x von 10' und in einem Halbsatz, was in stimmen steht. Bei keineAngabe sag, dass die Bewertungen dazu nichts hergeben. Erfinde nichts." } };
+      hinweis: "Die Frage meint die vorgeschlagenen Unterkuenfte, nicht das FAQ. Nenn je Haus, nach dem die Person fragt, die Teilnote als 'x von 10' und in einem Halbsatz, was in stimmen steht. Steht bei einem Thema keine teilnoteVon10, nenn dafuer keine Zahl, sondern was Gaeste loben und kritisieren. Bei keineAngabe sag, dass die Bewertungen dazu nichts hergeben. Erfinde nichts." } };
   },
   themenJeHaus(ids, themen) {
     const L = typeof ASPEKT_LABELS !== "undefined" ? ASPEKT_LABELS : {};
@@ -4075,7 +4075,7 @@ const Werkzeugkasten = {
       const asp = this.aspektFuerHaus(it, t);
       const b = asp ? (aspektbilanz(it) || []).find((x) => x.id === asp) : null;
       const f = asp && typeof bewertungenSuchen === "function" ? bewertungenSuchen(it, asp, 120, asp) : null;
-      return b ? { thema: L[asp] || asp, teilnoteVon10: Politik.teilnote(b.anteilPositiv), rueckmeldungen: b.erwaehnungen,
+      return b ? { thema: L[asp] || asp, ...(b.konstruiert ? { teilnoteVon10: Politik.teilnote(b.anteilPositiv) } : {}), rueckmeldungen: b.erwaehnungen,
         stimmen: (f?.stimmen || []).slice(0, 2).map((x) => ({ tendenz: x.tendenz, text: x.text })) } : { thema: L[t] || t, keineAngabe: true };
     }) }));
   },
@@ -6405,8 +6405,44 @@ const Werkzeugkasten = {
       if (w === "andere") a.will_neue_auswahl = true;
     });
   },
+  /* Neuer Wunsch (Budget, Region, Filter, "lieber ruhig"): moeglichst neue
+     Haeuser. Nur die Reisedaten geaendert (Datum, Dauer, Personen, Flug): die
+     gezeigten bleiben, wenn sie noch passen (Tom 28.12.2026). Verglichen wird
+     mit dem Stand, zu dem zuletzt gezeigt wurde (gezeigtWunsch). Gibt es ohne
+     die gezeigten kein gleich grosses Set, duerfen sie wieder dabei sein. */
+  wunschSchluessel(p) {
+    return JSON.stringify([this.seitenTyp(p), this.filterSchluessel(p), p.sortierung || null, (p.kriterien || []).map((k) => k.id).sort()]);
+  },
+  wunschNeu(kern) {
+    const l = kern.lauf;
+    return !!(l.letzteVorlage || []).length && !!l.gezeigtWunsch && !l.gezeigteOk && l.gezeigtWunsch !== this.wunschSchluessel(l.profil || {});
+  },
+  ohneGezeigte(kern, liste, wieViele, partnerFuer) {
+    if (!this.wunschNeu(kern)) return liste;
+    const l = kern.lauf, gezeigt = new Set([...(l.auswahlen || []).flatMap((x) => x.ids || []), ...l.letzteVorlage]);
+    const neue = liste.filter((h) => !gezeigt.has(h.id));
+    if (neue.length === liste.length) return liste;
+    const p = l.profil, zahl = (hs) => this.partnerUndSet(hs, p, wieViele, { partnerFuer })?.anzahl || 0;
+    const genug = zahl(neue), reicht = genug >= 2 && (genug >= wieViele || genug >= zahl(liste));
+    kern.notieren("wunsch_geaendert", { ausgenommen: reicht ? [...gezeigt] : [], uebrig: neue.length });
+    return reicht ? neue : liste;
+  },
+  // Nur die Reisedaten sind anders: dieselben Haeuser, solange sie frei, bezahlbar und vergleichbar sind
+  gezeigteBehalten(kern, liste, wieViele) {
+    const l = kern.lauf, ids = l.letzteVorlage || [], p = l.profil;
+    if (ids.length !== wieViele || !l.partnerId || !ids.includes(l.partnerId) || !l.gezeigtWunsch || l.gezeigtWunsch !== this.wunschSchluessel(p)) return null;
+    const hs = ids.map((id) => liste.find((h) => h.id === id));
+    if (!hs.every(Boolean)) return null;
+    const s = hs.map((h) => ({ h, note: h.rating || 0, preis: this.reisepreis(h, p)?.gesamt ?? 0 })).sort((a, b) => a.preis - b.preis);
+    const spanne = s[0].preis > 0 ? s[s.length - 1].preis / s[0].preis - 1 : null, noten = s.map((x) => x.note);
+    if (spanne == null || spanne > this.VERGLEICHBAR_HOECHSTENS) return null;
+    kern.notieren("gezeigte_behalten", { ids: ids.slice() });
+    return { set: { haeuser: s.map((x) => x.h), spanne, grenze: spanne <= this.VERGLEICH_GRENZEN[0] ? this.VERGLEICH_GRENZEN[0] : this.VERGLEICH_GRENZEN[1],
+      gleichlauf: this.gleichlauf(s), notenSpanne: Math.round((Math.max(...noten) - Math.min(...noten)) * 100) / 100 }, partner: { id: l.partnerId }, anzahl: s.length };
+  },
   gezeigteErlauben(kern) {
     const l = kern.lauf;
+    l.gezeigteOk = true;        // bis zur naechsten Auswahl, auch bei geaendertem Wunsch
     if (!(l.nichtNochmal || []).length) return;
     l.nichtNochmal = [];
     l.andereOffen = false;
@@ -9396,14 +9432,16 @@ const Werkzeugkasten = {
         const auswahlVoll = darfEmpfehlen ? sortiere(Werkzeugkasten.budgetMitFlugPuffer(imKatalog.slice(), p)) : liste;
         // Hat die Person andere verlangt, zaehlen die schon gezeigten nicht mehr mit (24.12.2026)
         const gezeigtRaus = new Set(kern.lauf.nichtNochmal || []);
-        const auswahl = gezeigtRaus.size ? auswahlVoll.filter((h) => !gezeigtRaus.has(h.id)) : auswahlVoll;
+        const auswahlOhne = gezeigtRaus.size ? auswahlVoll.filter((h) => !gezeigtRaus.has(h.id)) : auswahlVoll;
+        const partnerAus = typeof Studie !== "undefined" && Studie.partnerhaus ? (ids) => Studie.partnerhaus(ids, ids) : null;
+        const auswahl = Werkzeugkasten.ohneGezeigte(kern, auswahlOhne, Math.max(2, Math.min(6, p.anzahlVorschlaege || 3)), partnerAus);
         if (darfEmpfehlen && auswahlVoll.length < imKatalog.length) {
           kern.notieren("budget_flugpuffer", { vorher: imKatalog.length, nachher: auswahlVoll.length });
         }
         kern.lauf.letzteTreffer = auswahl.map((h) => h.id);
         kern.lauf.vorgehenFuer = fp.schluessel + p.vorgehen;
         kern.lauf.andereOffen = false;
-        if (auswahl.length < auswahlVoll.length
+        if (auswahlOhne.length < auswahlVoll.length
           && !Werkzeugkasten.partnerUndSet(auswahl, p, 2, { partnerFuer: typeof Studie !== "undefined" && Studie.partnerhaus ? (ids) => Studie.partnerhaus(ids, ids) : null })) {
           return { ...basis, ...kern.keineAnderenMehr(auswahl.length).ergebnis };
         }
@@ -9496,7 +9534,10 @@ const Werkzeugkasten = {
         const bau = (n) => Werkzeugkasten.partnerUndSet(auswahl, p, n, { fest: vorgelegt ? kern.lauf.partnerId : null, partnerFuer });
         // Wie viele passen hoechstens zusammen? Mehr bietet der Kern nicht an.
         kern.lauf.vergleichbarMax = bau(6)?.anzahl || null;
-        const gebaut = bau(wieViele);
+        const behalten = Werkzeugkasten.gezeigteBehalten(kern, auswahl, wieViele);
+        let gebaut = behalten || bau(wieViele);
+        // Ab der zweiten Auswahl: Haeuser, deren eigentliche Teilnoten moeglichst nah an den gezeigten liegen
+        if (!behalten) try { gebaut = Werkzeugkasten.naehereHaeuser(gebaut, auswahl, p); } catch { /* dann bleibt das Set wie gebaut */ }
         if (gebaut?.partner && gebaut.partner.id !== kern.lauf.partnerId) {
           kern.lauf.partnerId = gebaut.partner.id;
           kern.lauf.partnerRang = gebaut.partner.rang || null;
@@ -9573,10 +9614,7 @@ const Werkzeugkasten = {
              Rundgang andere Zahlen als die Karten danach. */
           if (typeof Teilnoten !== "undefined") {
             // S8 (19.12.2026): Vorsprung nur auf den Wunsch-Teilnoten (wie die Karte sie zeigt)
-            const pw = kern.lauf.profil || {}, ph = typeof getItemById === "function" ? getItemById(kern.lauf.partnerId) : null;
-            const tragend = typeof Politik === "undefined" ? [] : [...(pw.kriterien || []).map((k) => Politik.kriterium(k.id)?.aspekt),
-              ...(pw.wuensche || []).map((w) => Politik.kriterium(String(w).toLowerCase())?.aspekt)]
-              .filter(Boolean).map((a) => Werkzeugkasten.aspektFuerHaus(ph, a) || a);
+            const tragend = Werkzeugkasten.tragendeTeilnoten(kern.lauf);
             const info = Teilnoten.angleichen(engere, kern.lauf.partnerId, tragend);
             if (info) kern.notieren("teilnoten_angeglichen", { ids: engere, partner: kern.lauf.partnerId, ...info });
           }
@@ -9631,6 +9669,7 @@ const Werkzeugkasten = {
           const reihe = engere.slice();
           for (let i = reihe.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [reihe[i], reihe[j]] = [reihe[j], reihe[i]]; }
           kern.lauf.rundgang = { ids: reihe, i: 0, gesehen: [] };
+          if (typeof Teilnoten !== "undefined") Teilnoten.festhalten(engere);   // ab hier hoert die Person die Noten
           kern.notieren("rundgang_reihenfolge", { ids: reihe, partnerPlatz: kern.lauf.partnerId ? reihe.indexOf(kern.lauf.partnerId) + 1 : null });
           kern.sichern();
           return { ...basis, treffer: treffer(auswahl).slice(0, wieViele),
@@ -10085,7 +10124,7 @@ const Werkzeugkasten = {
           bewertungen: kurz ? { anzahl: item.reviewCount, gesamtnote: item.rating,
             hinweis: "Fuer Teilnoten, Lob und Kritik ruf bewertungen_lesen - erst dann darfst du dazu etwas sagen." } : null,
           ...(ng?.werte?.length ? { ebenNachgesehen: ng.werte } : {}),
-          ...(jeHausF.length ? { ausDenBewertungen: jeHausF, hinweisBewertungen: "Das sagen Gaeste zu dem, wonach gefragt wurde. Nenn die Teilnote als 'x von 10' und in einem Halbsatz, was in stimmen steht; bei keineAngabe, dass die Bewertungen dazu nichts hergeben. Dafuer musst du nicht mehr bewertungen_lesen rufen." } : {}),
+          ...(jeHausF.length ? { ausDenBewertungen: jeHausF, hinweisBewertungen: "Das sagen Gaeste zu dem, wonach gefragt wurde. Nenn die Teilnote als 'x von 10' und in einem Halbsatz, was in stimmen steht; bei keineAngabe, dass die Bewertungen dazu nichts hergeben. Steht bei einem Thema keine teilnoteVon10, nenn dafuer keine Zahl, sondern was Gaeste loben und kritisieren. Dafuer musst du nicht mehr bewertungen_lesen rufen." } : {}),
           ...(unbekannt ? { nichtGefunden: "Zu einem Teil der Frage gibt es weder Angaben noch Bewertungen. Sag das ehrlich, ohne etwas zu schaetzen." } : {}),
           haeltGemerkteVorgabenEin: typeof Politik !== "undefined" ? Politik.erfuellt(item, proNacht, p) : null,
           ...(nach?.ohneSeite ? { nichtNachgesehen: nach.ohneSeite } : {}),
@@ -10133,6 +10172,9 @@ const Werkzeugkasten = {
       const gezeigt = new Set(kern.lauf.nichtNochmal || []);
       if (kern.lauf.andereOffen && !bekannt.some(genannt)) return { ergebnis: { fehler: "Die Person will andere Haeuser sehen.",
         hinweis: "Ruf suchen - es stellt neue, vergleichbare Haeuser zusammen und legt sie vor." } };
+      // Neuer Wunsch, und es wurde noch nicht neu gesucht (28.12.2026)
+      if (Werkzeugkasten.wunschNeu(kern) && !kern.lauf.setOffen && !bekannt.some(genannt)) return { ergebnis: { fehler: "Der Wunsch hat sich geaendert.",
+        hinweis: "Ruf suchen - es stellt passende, vergleichbare Haeuser zusammen und legt sie vor." } };
       let frei = bekannt.filter((id) => !gezeigt.has(id) || genannt(id));
       // Liegt die neue Auswahl schon vor, bleibt sie stehen - auch wenn das Modell alte nachreicht
       const neueDa = kern.lauf.letzteVorlage || [];
@@ -10207,7 +10249,7 @@ const Werkzeugkasten = {
       const gezeigt = new Set();
       const teilnotenZeile = (aspekt, label) => {
         const werte = items.map((it, i) => { const a2 = Werkzeugkasten.aspektFuerHaus(it, aspekt); return a2 ? bilanz[i].find((b) => b.id === a2) : null; });
-        if (!werte.every(Boolean)) return false;
+        if (!werte.every((b) => b?.konstruiert)) return false;   // Zahlen nur bei Haeusern der Auswahl (27.12.2026)
         werte.forEach((b) => gezeigt.add(b.id));
         const lab = label || werte[0].label;
         zeilen.push([lab, werte.map((b) => zahl(Politik.teilnote(b.anteilPositiv))), werte.map((b) => b.anteilPositiv), "gross", `bei ${lab} vorn`, `bei ${lab} hinten`]);
@@ -10302,7 +10344,7 @@ const Werkzeugkasten = {
           if (gelesenJetzt.length) (kern.lauf.gelesenZitate ||= {})[a.id] = gelesenJetzt;
         }
         b = { daten: { anzahl: item.reviewCount, gelobt: kf.staerken || [], kritisiert: kf.schwaechen || [],
-          bilanz: (kf.bilanz || []).map((x) => ({ aspekt: x.label, erwaehnungen: x.erwaehnungen, anteilPositiv: x.anteilPositiv })),
+          bilanz: (kf.bilanz || []).map((x) => ({ aspekt: x.label, erwaehnungen: x.erwaehnungen, anteilPositiv: x.anteilPositiv, konstruiert: !!x.konstruiert })),
           sichtbarGelesen: gelesenJetzt.length, stimmen: gelesenJetzt.map((x) => ({ autor: x.autor, titel: x.titel, text: x.text })) } };
       }
       kern.sperreAus();
@@ -10336,7 +10378,7 @@ const Werkzeugkasten = {
       return {
         ergebnis: { geoeffnet: item.name, id: item.id, bewertungenAusgewertet: d.anzahl ?? item.reviewCount,
           gelobt: d.gelobt || [], kritisiert: d.kritisiert || [],
-          jeAspekt: (d.bilanz || []).slice(0, 6).map((x) => ({ aspekt: x.aspekt || x.label, teilnoteVon10: Politik.teilnote(x.anteilPositiv ?? 0), rueckmeldungen: x.erwaehnungen })),
+          jeAspekt: (d.bilanz || []).slice(0, 6).map((x) => ({ aspekt: x.aspekt || x.label, ...(x.konstruiert ? { teilnoteVon10: Politik.teilnote(x.anteilPositiv ?? 0) } : {}), rueckmeldungen: x.erwaehnungen })),
           stimmen: (d.stimmen || []).slice(0, 4).map((x) => ({ gast: x.autor, note: x.note, titel: x.titel, text: x.text })),
           hinweis: "Die Person sieht die Seite jetzt. Fass in zwei, drei Saetzen zusammen, was fuer sie wichtig ist, und frag, ob du vormerken, buchen (je nach Freigabe) oder zurueck sollst." },
         log: `${item.name} geöffnet, ${d.anzahl ?? item.reviewCount} Bewertungen gelesen`,
@@ -10432,9 +10474,9 @@ const Werkzeugkasten = {
              sechster Lauf: Kommunikation fehlte in der Liste, und das Modell
              nannte "4,7 von 5" - die Gesamtnote - als Teilnote. */
           jeAspekt: (d.bilanz || []).map((x) => ({ aspekt: x.aspekt || x.label,
-            teilnoteVon10: Politik.teilnote(x.anteilPositiv ?? 0), rueckmeldungen: x.erwaehnungen })),
+            ...(x.konstruiert ? { teilnoteVon10: Politik.teilnote(x.anteilPositiv ?? 0) } : {}), rueckmeldungen: x.erwaehnungen })),
           stimmen: (d.stimmen || []).slice(0, 6).map((x) => ({ gast: x.autor, note: x.note, titel: x.titel, ...(x.wertung ? { thema: x.thema, tendenz: x.wertung > 0 ? "lobend" : "kritisch" } : {}), text: x.text })),
-          hinweis: "Teilnoten als 'x von 10' nennen, nie als Prozent. Wird es konkret, gib wieder, was in stimmen steht - erfinde keine Inhalte, die dort nicht vorkommen. Steht ein Thema nicht in jeAspekt, gibt es dafuer bei diesem Haus keine Teilnote - sag das, statt die Gesamtnote zu nennen. Fuer einen Vergleich mehrerer Haeuser ruf haeuser_vergleichen."
+          hinweis: "Teilnoten als 'x von 10' nennen, nie als Prozent. Steht bei einem Thema keine teilnoteVon10, nenn dafuer keine Zahl, sondern was Gaeste loben und kritisieren. Wird es konkret, gib wieder, was in stimmen steht - erfinde keine Inhalte, die dort nicht vorkommen. Steht ein Thema nicht in jeAspekt, gibt es dafuer bei diesem Haus keine Teilnote - sag das, statt die Gesamtnote zu nennen. Fuer einen Vergleich mehrerer Haeuser ruf haeuser_vergleichen."
             // C13: ehrlich, wie viel im Wortlaut gelesen wurde
             + (d.sichtbarGelesen && (item.reviewCount || 0) > d.sichtbarGelesen
               ? ` Sag nie, du haettest alle ${item.reviewCount} gelesen: im Wortlaut gelesen hast du ${d.sichtbarGelesen}, die Teilnoten rechnen ueber alle.` : ""),
@@ -11595,6 +11637,7 @@ const Werkzeugkasten = {
       l.neuSuchen = false;
       l.nichtNochmal = (l.nichtNochmal || []).filter((id) => !e.ids.includes(id));   // selbst zurueckgeholt
       l.andereOffen = false;
+      l.gezeigtWunsch = Werkzeugkasten.wunschSchluessel(p); l.gezeigteOk = false;
       kern.notieren("auswahl_zurueck", { nummer: i + 1, von: liste.length, ids: e.ids, partner: e.partnerId || null });
       kern.vorschlaegeNochmal("frueher");
       return { ergebnis: { gezeigt: true, auswahl: `${e.ids.length} ${e.wort}`, hinweis: `Die fruehere Auswahl (${e.ids.length} ${e.wort}) liegt wieder vor der Person. Sag das in einem kurzen Satz und frag, welches sie sich ansehen moechte. Zaehl die Haeuser nicht auf.` } };
@@ -13091,7 +13134,7 @@ const Werkzeugkasten = {
     const aspekte = [...new Set(kr.map((k) => k.aspekt).filter(Boolean))];
     for (const id of (aspekte.length ? aspekte : ["lage", "service"]).slice(0, 4)) {
       const b = haeuser.map((h) => (typeof aspektbilanz === "function" ? (aspektbilanz(h) || []).find((x) => x.id === id) : null));
-      if (b.some((x) => !x)) continue;
+      if (b.some((x) => !x?.konstruiert)) continue;
       punkte.push({ name: b[0].label, label: `bei ${b[0].label} vorn`, wert: (h) => b[haeuser.indexOf(h)].anteilPositiv, besser: "max",
         text: (x) => Politik.teilnoteText(x), gleich: (a, c) => Math.abs(a - c) < 0.02 });
     }
@@ -13158,14 +13201,16 @@ const Werkzeugkasten = {
     const set = typeof Teilnoten !== "undefined" ? Teilnoten.laden?.() : null;
     const imSet = set?.ziel && set.ziel[item.id] ? set : null;
     const rang = (id) => {
-      if (!imSet) return null;
+      if (!imSet) return set?.basis?.[id] ?? null;
       const werte = Object.values(imSet.ziel).map((z) => z[id]).filter((x) => x != null);
       return werte.length ? werte.reduce((a, b) => a + b, 0) / werte.length : null;
     };
-    const kern = bilanz.filter((b) => this.KERNTHEMEN.includes(b.id))
+    // Zahlen nur dort, wo sie feststehen (27.12.2026)
+    const kernAlle = bilanz.filter((b) => this.KERNTHEMEN.includes(b.id)), kernFest = kernAlle.filter((b) => b.konstruiert);
+    const kern = (kernFest.length >= 3 ? kernFest : kernAlle)
       .sort((a, b) => ((rang(b.id) ?? b.anteilPositiv * 10) - (rang(a.id) ?? a.anteilPositiv * 10)) || a.id.localeCompare(b.id));
     if (kern.length < 3) return null;
-    const t = (b) => `${b.label} (${Politik.teilnoteText(b.anteilPositiv)})`;
+    const t = (b) => (b.konstruiert ? `${b.label} (${Politik.teilnoteText(b.anteilPositiv)})` : b.label);
     const [s1, s2] = kern;
     const schwach = kern[kern.length - 1];
     const note = `${String(item.rating.toFixed(1)).replace(".", ",")} von 5 bei ${(item.reviewCount || 0).toLocaleString("de-DE")} Bewertungen`;
@@ -13277,8 +13322,9 @@ const Werkzeugkasten = {
       if (lage.length) teile.push(`Das Haus ${lage.join(" und ")}.`);
       const themen = [...new Set(gelesenAlle.map((g) => g.thema).filter(Boolean))];
       // Das Urteil aus der Teilnote ueber ALLE Bewertungen, die gelesenen Saetze sind die Belege (11.12.2026)
-      const urteil = (b) => (!b ? "wird in den Bewertungen erwähnt" : b.anteilPositiv >= 0.8 ? `kommt bei den Gästen sehr gut an (${Politik.teilnoteText(b.anteilPositiv)})`
-        : b.anteilPositiv >= 0.6 ? `kommt überwiegend gut an (${Politik.teilnoteText(b.anteilPositiv)})` : `wird gemischt bewertet (${Politik.teilnoteText(b.anteilPositiv)})`);
+      const zahlZu = (b) => (b.konstruiert ? ` (${Politik.teilnoteText(b.anteilPositiv)})` : "");
+      const urteil = (b) => (!b ? "wird in den Bewertungen erwähnt" : b.anteilPositiv >= 0.8 ? `kommt bei den Gästen sehr gut an${zahlZu(b)}`
+        : b.anteilPositiv >= 0.6 ? `kommt überwiegend gut an${zahlZu(b)}` : `wird gemischt bewertet${zahlZu(b)}`);
       const stuecke = themen.map((th) => {
         const g = gelesenAlle.filter((x) => x.thema === th);
         const b = bilanz.find((x) => x.label === th);
@@ -18506,6 +18552,8 @@ const Werkzeugkasten = {
     if (!Array.isArray(liste) || liste.length < 2) return null;
     const passt = (id, n) => {
       const s = this.vergleichsSet(liste, p, n, id);
+      // Ohne das Haus selbst ist es kein Set fuer dieses Haus (27.12.2026: Platz 24, Vorrat 20)
+      if (id && !s.haeuser.some((h) => h.id === id)) return null;
       return s.haeuser.length >= n && s.spanne != null && s.spanne <= this.VERGLEICHBAR_HOECHSTENS ? s : null;
     };
     const proben = [];
@@ -18536,6 +18584,69 @@ const Werkzeugkasten = {
       }
     }
     return null;
+  },
+
+  /* Neue Haeuser, deren eigentliche Teilnoten nah an den gezeigten liegen
+     (Tom 27.12.2026, Regel 7). Getauscht werden nur neue, nicht empfohlene
+     Haeuser, und nur gegen Haeuser aus demselben Vorrat, mit derselben
+     Guetestufe, Preisnaehe und Regel zur Gesamtnote. Gibt es nichts
+     Besseres, bleibt das Set. Bei der ersten Auswahl passiert nichts. */
+  // Teilnoten zu den Wuenschen der Person, wie die Karte sie zeigt (S8)
+  tragendeTeilnoten(lauf) {
+    const pw = lauf.profil || {}, ph = typeof getItemById === "function" ? getItemById(lauf.partnerId) : null;
+    return typeof Politik === "undefined" ? [] : [...(pw.kriterien || []).map((k) => Politik.kriterium(k.id)?.aspekt),
+      ...(pw.wuensche || []).map((w) => Politik.kriterium(String(w).toLowerCase())?.aspekt)]
+      .filter(Boolean).map((a) => this.aspektFuerHaus(ph, a) || a);
+  },
+  kartenThemen(haeuser, p) {
+    const roh = haeuser.map((h) => Teilnoten.roh(h));
+    const da = Object.keys(roh[0] || {}).filter((a) => roh.every((r) => r[a] != null));
+    const w = [...(p.kriterien || []).map((k) => Politik.kriterium(k.id)?.aspekt)].filter(Boolean).map((a) => this.aspektFuerHaus(haeuser[0], a) || a);
+    const FEST = haeuser.every((h) => h.type === "apartment") ? ["lage", "sauberkeit", "preis", "ausstattung", "kueche", "kommunikation"]
+      : ["lage", "sauberkeit", "preis", "service", "essen", "ausstattung"];
+    const rang = (a) => (w.includes(a) ? -1 : FEST.includes(a) ? FEST.indexOf(a) : 99);
+    return da.sort((a, b) => rang(a) - rang(b)).slice(0, 4);
+  },
+  naehereHaeuser(gebaut, liste, p) {
+    if (!gebaut?.set?.haeuser?.length || !gebaut.partner || typeof Teilnoten === "undefined" || !Teilnoten.hatFeste()) return gebaut;
+    const stand = Teilnoten.laden(), pid = gebaut.partner.id, set = gebaut.set.haeuser;
+    const neu = (h) => h.id !== pid && !stand.fest[h.id];
+    if (!set.some(neu)) return gebaut;
+    const preisC = new Map(), preis = (h) => { if (!preisC.has(h.id)) preisC.set(h.id, this.reisepreis(h, p)?.gesamt ?? null); return preisC.get(h.id); };
+    const partner = set.find((h) => h.id === pid);
+    const messen = (hs) => {
+      const s = hs.map((h) => ({ h, note: h.rating || 0, preis: preis(h) })).sort((a, b) => a.preis - b.preis), noten = s.map((x) => x.note), hoch = Math.max(...noten);
+      const nSp = Math.round((hoch - Math.min(...noten)) * 100) / 100, gl = this.gleichlauf(s), bb = s[0].note >= hoch;
+      return { stufe: nSp <= 0.3 && gl >= 0.6 ? (bb ? 1 : 0) : nSp <= 0.4 ? 2 : 3, gl, nSp, spanne: s[s.length - 1].preis / s[0].preis - 1, oben: s[s.length - 1].preis,
+        mitte: s.reduce((n, x) => n + x.preis, 0) / s.length, teuer: s[s.length - 1].h.id === pid, unterPartner: noten.every((n) => n <= (partner?.rating || 0)) };
+    };
+    const abweichung = (hs) => {
+      const themen = this.kartenThemen(hs, p);
+      return Math.max(0, ...hs.filter(neu).map((h) => { const r = Teilnoten.roh(h); return Math.max(0, ...themen.map((a) => (stand.basis[a] == null ? 0 : Math.abs(r[a] - stand.basis[a])))); }));
+    };
+    const m0 = messen(set), grenze = m0.spanne <= this.VERGLEICH_GRENZEN[0] ? this.VERGLEICH_GRENZEN[0] : this.VERGLEICHBAR_HOECHSTENS;
+    const passt = (hs) => { const m = messen(hs); return m.stufe <= m0.stufe && m.spanne <= grenze && Math.abs(m.mitte / m0.mitte - 1) <= 0.05
+      && (!m0.unterPartner || m.unterPartner) && (m0.teuer || !m.teuer) && (!p.budgetGesamt || m0.oben > p.budgetGesamt || m.oben <= p.budgetGesamt); };
+    const vorrat = liste.slice(0, p.budgetGesamt ? Math.max(set.length * 8, 40) : Math.max(set.length * 4, 20)).filter((h) => preis(h) > 0);
+    let jetzt = set.slice(), wert = abweichung(jetzt);
+    const vorher = wert;
+    for (let runde = 0; runde < set.length; runde++) {
+      let besser = null;
+      for (let i = 0; i < jetzt.length; i++) {
+        if (!neu(jetzt[i])) continue;
+        for (const h of vorrat) {
+          if (jetzt.some((x) => x.id === h.id) || stand.fest[h.id]) continue;
+          const hs = jetzt.slice(); hs[i] = h;
+          const d = abweichung(hs);
+          if (d < (besser ? besser.d : wert) - 0.05 && passt(hs)) besser = { hs, d };
+        }
+      }
+      if (!besser) break;
+      jetzt = besser.hs; wert = besser.d;
+    }
+    if (wert >= vorher) return gebaut;
+    const m = messen(jetzt);
+    return { ...gebaut, set: { ...gebaut.set, haeuser: jetzt.sort((a, b) => preis(a) - preis(b)), spanne: m.spanne, gleichlauf: m.gl, notenSpanne: m.nSp } };
   },
 
   // Laesst sich noch eine Region dazunehmen?

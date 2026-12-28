@@ -174,6 +174,8 @@ const merke = async (text, args, frage, vor = {}) => {
   const hs = vm.runInContext("HOTELS.filter((h) => h.ziel === 'mallorca').slice(0, 3).map((h) => h.id)", ctx);
   const kv = kern({ ...BEN5, typ: "hotel", wuensche: ["essen", "ruhe"] }, "vergleich", null);
   kv.sagen = (t, r, x, extra) => { if (extra?.tabelle) tab = extra.tabelle; };
+  // Zahlen gibt es erst fuer Haeuser einer Auswahl (28.12.2026)
+  vm.runInContext(`Teilnoten.angleichen(${JSON.stringify([...hs])}, ${JSON.stringify(hs[0])}, ["essen"])`, ctx);
   await WK.werkzeuge.haeuser_vergleichen.call(WK, { ids: hs }, kv);
   const zeilen = (tab?.zeilen || []).map((z) => z[0]);
   pruefe("G19 Hotel-Vergleich mit Wunsch Essen", zeilen.includes("Essen"), true);

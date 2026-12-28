@@ -1839,6 +1839,7 @@ const Werkzeuge = {
       aspekt: a.label,
       erwaehnungen: a.erwaehnungen,
       anteilPositiv: Math.round(a.anteilPositiv * 100) / 100,
+      konstruiert: !!a.konstruiert,
     }));
 
     // "Lage und Sauberkeit und Service" liest sich falsch - das letzte Glied
@@ -1996,7 +1997,7 @@ const Werkzeuge = {
 
     // 6. Bewertungen
     const kf = typeof aspektKurzfassung === "function" ? aspektKurzfassung(item) : { bilanz: [], staerken: [], schwaechen: [] };
-    const bilanz = (kf.bilanz || []).map((a) => ({ aspekt: a.label, erwaehnungen: a.erwaehnungen, anteilPositiv: Math.round(a.anteilPositiv * 100) / 100 }));
+    const bilanz = (kf.bilanz || []).map((a) => ({ aspekt: a.label, erwaehnungen: a.erwaehnungen, anteilPositiv: Math.round(a.anteilPositiv * 100) / 100, konstruiert: !!a.konstruiert }));
     /* Alle Wuensche der Person, nicht nur der erste (11.12.2026, Ben). Je
        Wunsch das Thema dieses Hauses (Essen bei Ferienwohnungen = Kueche).
        Ohne Wunsch: die Staerke des Hauses. */
@@ -2090,6 +2091,7 @@ const Werkzeuge = {
       liste.push({ el: [...document.querySelectorAll("#reviewPanel .aspekt-zeile")].find((z) => (z.querySelector(".aspekt-name")?.textContent || "").trim() === l)
         || document.querySelector("#reviewPanel .review-summary") || document.querySelector("#reviewPanel"), was: `${l} (aus den Bewertungen)`,
         wert: () => { const b = typeof aspektbilanz === "function" ? (aspektbilanz(item) || []).find((y) => y.id === x) : null;
+          if (b && !b.konstruiert) return `${l} in den Bewertungen erwähnt`;
           return b && typeof Politik !== "undefined" ? `${l} ${String(Politik.teilnote(b.anteilPositiv)).replace(".", ",")} von 10 in den Bewertungen` : `${l} in den Bewertungen nicht erwähnt`; } });
     }
     const gesehen = [], fehlt = [], werte = [];

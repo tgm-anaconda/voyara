@@ -163,6 +163,30 @@ async function teilnahme(b, nr, handler) {
       stufe = "Vergleich"; l = await sagen("Vergleich die drei bitte miteinander", { stand: { nachricht_art: "frage", frage_beantwortet: "keine_frage_offen" }, werkzeuge: { haeuser_vergleichen: {} } });
       lu.vergleich = await nPr("vergleich_tabelle");
       stufe = "Neue Auswahl"; const erste = [...vorlage], runden = await nPr("shortlist");
+      if (process.argv.includes("--reisedaten")) {
+        /* Feste Teilnoten im Browser (28.12.2026): neuer Wunsch -> neue Haeuser, andere Dauer -> dieselben,
+           und die Zahlen auf den Karten bleiben ueber Auswahlen und Neuladen gleich. */
+        const karten = () => p.evaluate(() => Object.fromEntries([...document.querySelectorAll("#vorschlagSchirm .vorschlag-karte")].map((k) => [k.dataset.haus, (k.innerText.match(/[^\n]*\n?\s*\d,\d(?=\s|$)/g) || []).map((x) => x.replace(/\s+/g, " ").trim()).join(" | ")])));
+        const fest = () => p.evaluate(() => { Teilnoten.aktiv = null; return JSON.parse(JSON.stringify(Teilnoten.laden()?.fest || {})); });
+        const zeigen = async (text, stand) => { const r = await nPr("shortlist"), weg = []; l = await sagen(text, { stand: { nachricht_art: "anweisung", frage_beantwortet: "keine_frage_offen", ...stand }, auswahl: 1, werkzeuge: { suchen: {} } });
+          for (let i = 0; i < 8 && await nPr("shortlist") === r; i++) { const x = l.chips.find((c) => /^Alles richtig$|^Ja, such/i.test(c)) || l.chips[0] || "Ja, zeig sie mir"; weg.push(x); l = await sagen(x, { stand: { nachricht_art: "antwort", frage_beantwortet: "ja", ...(/^Ja, such/.test(x) ? { vorgehen: "top3" } : {}) }, werkzeuge: { suchen: {} } }); }
+          if (await nPr("shortlist") === r) falsch.push(`keine neue Auswahl nach "${text}": ${weg.join(" > ")}`); l = await lage(); return [...l.vorlage]; };
+        const f1 = await fest(), k1 = await karten(); if (!erste.every((id) => f1[id])) falsch.push("Noten nach der ersten Auswahl nicht fest: " + Object.keys(f1));
+        const wunsch = await p.evaluate(() => (Kern.lauf.profil.ausstattung || []).includes("pool") ? "wlan" : "pool"), W = wunsch === "pool" ? "Pool" : "WLAN";
+        const zwei = await zeigen(`Es soll doch lieber ${W} haben`, { ausstattung: [wunsch], ausstattung_filter: "filtern", selbst_genannt: ["ausstattung"], belege: { ausstattung: `lieber ${W}` } });
+        const ausg = await p.evaluate(() => Kern.lauf.protokoll.filter((e) => e.ereignis === "wunsch_geaendert").map((e) => e.ausgenommen.length));
+        if (!ausg.length) falsch.push("Wunsch nicht als geaendert erkannt"); if (ausg.at(-1) && zwei.some((id) => erste.includes(id))) falsch.push("alte Haeuser trotz neuem Wunsch: " + zwei);
+        const f2 = await fest(), k2 = await karten(), n = await p.evaluate(() => Kern.lauf.profil.naechte), neu = n === 9 ? 8 : 9;
+        const drei = await zeigen(`Wir bleiben doch ${neu} Nächte`, { naechte: neu, selbst_genannt: ["naechte"], belege: { naechte: `${neu} Nächte` } });
+        const beh = await nPr("gezeigte_behalten"), f3 = await fest(), k3 = await karten();
+        if (beh && [...drei].sort().join() !== [...zwei].sort().join()) falsch.push(`andere Haeuser nach neuer Dauer: ${zwei} -> ${drei}`);
+        for (const [a, b] of [[f1, f2], [f2, f3], [f1, f3]]) for (const id in a) if (JSON.stringify(a[id]) !== JSON.stringify(b[id])) falsch.push("Note geaendert bei " + id);
+        for (const id of drei) if (k2[id] && k3[id] && k2[id] !== k3[id]) falsch.push(`Karte ${id}: ${k2[id]} -> ${k3[id]}`);
+        for (const x of ["", ...Object.keys(f3)].slice(1)) for (const y of Object.keys(f3)) for (const a of Object.keys(f3[x])) if (f3[y][a] != null && Math.abs(f3[x][a] - f3[y][a]) > 0.201) falsch.push(`Spanne ${a} ${x}/${y}`);
+        await p.reload(); await p.waitForLoadState("load"); await ruhe(); if (JSON.stringify(await fest()) !== JSON.stringify(f3)) falsch.push("Noten nach dem Neuladen anders");
+        if (skript.length) falsch.push("Skriptfehler: " + skript.join(" | "));
+        console.log(`${falsch.length ? "FALSCH" : "ok    "} Nr. ${nr} ${arm} --reisedaten ${erste} -> ${W} ${zwei} (ausgenommen ${ausg}) -> ${neu} Naechte ${drei} (behalten ${beh}) | ${Object.values(k3)[0]}${[...new Set(falsch)].map((x) => "\n         " + x).join("")}`); await c.close(); return !falsch.length;
+      }
       if (process.argv.includes("--anderspool")) {
         // "andere Haeuser, diesmal alle mit Pool" (27.12.2026, Live-Lauf): Das Modell meldet nur den Pool, dazwischen kommen Rueckfragen
         l = await sagen("Zeig mir bitte andere Häuser, diesmal alle mit Pool", { stand: { nachricht_art: "anweisung", frage_beantwortet: "keine_frage_offen", ausstattung: ["pool"], ausstattung_filter: "filtern", selbst_genannt: ["ausstattung"], belege: { ausstattung: "alle mit Pool" } }, auswahl: 1, werkzeuge: { suchen: {} } });

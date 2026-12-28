@@ -175,6 +175,8 @@ const merke = async (text, args, frage, vor = {}) => {
   const kv = kern({ ...BEN5, typ: "apartment", wuensche: ["lage"] }, "vergleich", null);
   kv.sagen = (t, r, x, extra) => { if (extra?.tabelle) tab = extra.tabelle; };
   kv.lauf.favoritId = "a74";
+  // Zahlen gibt es erst fuer Haeuser einer Auswahl (28.12.2026)
+  vm.runInContext('Teilnoten.angleichen(["a74", "a330", "a317"], "a74", ["lage"])', ctx);
   await WK.werkzeuge.haeuser_vergleichen.call(WK, { ids: ["a74", "a330", "a317"] }, kv);
   const zeilen = (tab?.zeilen || []).map((z) => z[0]);
   pruefe("G19: Vergleich mit dem Wunsch Lage", zeilen.includes("Lage"), true);
