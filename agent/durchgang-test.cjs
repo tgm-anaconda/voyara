@@ -3634,7 +3634,7 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     pruefe("Ostern im Stand: Monat Maerz, nicht der geratene April", fehler || p.monat, 3);
     const saetze = WK.annahmeSaetze(kern.lauf, p);
     pruefe("Ostern: der Kern sagt an, wann Ostern ist (Satz wird nicht verworfen)", saetze.find((x) => /Ostern/.test(x)) || "kein Satz",
-      "Ostern ist 2027 schon Ende März: Karfreitag ist der 26., Ostersonntag der 28. März. Ich suche deshalb im März - je nach Dauer reicht die Reise dann in den April. Wenn du einen anderen Monat im Kopf hast, sag Bescheid.");
+      "Ostern ist 2027 schon Ende März: Karfreitag ist der 26., Ostersonntag der 28. März. Ich suche deshalb im März - je nach Dauer reicht die Reise dann in den April.");
     pruefe("Ostern: Datum fuer den Stand des Modells gemerkt", kern.lauf.zeitankerDatum?.ostersonntag, "28.3.");
   }
 

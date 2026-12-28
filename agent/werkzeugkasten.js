@@ -262,7 +262,7 @@ const Werkzeugkasten = {
           /* Mehrere Monate (04.10.2026): "Juli oder August" passte in kein
              Feld - es wurde nichts gespeichert, und die Zeitfrage galt
              trotzdem als beantwortet. */
-          monate: { type: "array", items: { type: "integer" }, description: "Wenn die Person mehrere Monate nennt ('Juli oder August', 'Juli bis August', 'Juni, Juli'), alle hier (1-12) und monat leer lassen. Der Kern vergleicht sie dann." },
+          monate: { type: "array", items: { type: "integer" }, description: "Wenn die Person mehrere Monate nennt ('Juli oder August', 'Juli bis August', 'Juni, Juli'), alle hier (1-12) und monat leer lassen. Der Kern vergleicht sie dann. Ein Feiertag ('ueber Ostern', 'an Pfingsten') ist KEINE Auswahl mehrerer Monate - dann leer lassen." },
           /* Die Person gibt die Wahl ab - in beliebigen Worten.
              ----------------------------------------------------------
              Am 27.09.2026 sagte jemand "gerne in dem Monat, wo ich die
@@ -328,7 +328,7 @@ const Werkzeugkasten = {
              Menschen lassen sich zaehlen, eine unbestimmte Mehrzahl
              nicht. */
           erwachsene: zahl("Zahl der Erwachsenen. Trag sie ein, sobald sie sich aus dem Gesagten eindeutig ergibt - auch ohne Ziffer: 'ich und meine Mutter', 'mit meinem Cousin', 'meine Schwester und ich' sind je 2 Erwachsene, 'nur ich' ist 1. Bei einer unbestimmten Mehrzahl ('mit Freunden', 'meine Clique') traegst du nichts ein und fragst nach."),
-          kinder: zahl("Zahl der Kinder (0, wenn keine dabei sind - auch das ergibt sich oft aus dem Satz: wer 'ich und meine Mutter' sagt, reist ohne Kinder). Trag sie ein, sobald sie sich eindeutig ergibt. Bei einer unbestimmten Mehrzahl ('mit den Kindern') traegst du NICHTS ein und fragst, wie viele es sind."),
+          kinder: zahl("Zahl der Kinder (0, wenn keine dabei sind - auch das ergibt sich oft aus dem Satz: wer 'ich und meine Mutter' sagt, reist ohne Kinder). Trag sie ein, sobald sie sich eindeutig ergibt. Bei einer unbestimmten Mehrzahl ('mit den Kindern', 'meine Jungs') traegst du NICHTS ein und fragst, wie viele es sind."),
           kinderAlter: { type: "array", items: { type: "integer" }, description: "Alter der Kinder in Jahren" },
           typ: { type: "string", enum: ["hotel", "apartment"], description: "Hotel oder Ferienwohnung. Wer selbst kochen, grillen oder sich selbst versorgen will, meint eine Ferienwohnung (apartment) - auch ohne das Wort; Kueche ist dann kein Wunsch, sondern die Art (Regelprobe 09.12.2026)." },
           zimmer: zahl("Zahl der Zimmer (Hotel)"),
@@ -821,6 +821,8 @@ const Werkzeugkasten = {
     const l = kern.lauf;
     const def = this.alleDefinitionen().find((d) => d.function.name === "stand_merken"), P = def.function.parameters.properties, felder = {};
     for (const f of new Set(punkte.flatMap((x) => x.felder))) {
+      const eigen = punkte.find((x) => x.schema?.[f])?.schema[f];
+      if (eigen) { felder[f] = eigen; continue; }
       const { type, enum: e, ...rest } = P[f] || {};
       if (type) felder[f] = f === "hausfrage" ? P[f] : { ...rest, type: [type, "null"], ...(e ? { enum: [...e, null] } : {}) };
     }
@@ -838,14 +840,42 @@ const Werkzeugkasten = {
       const drin = z && typeof z === "object" ? x.felder.filter((f) => f in z) : [];
       if (!drin.length) continue;   // keine Lesung: der Kern fragt nach
       l.erinnert.ohne = l.erinnert.ohne.filter((y) => y !== x.thema);
+      if (x.werten) { if (!x.werten(z)) l.erinnert.nein.push(x.thema); continue; }
       const voll = drin.filter((f) => da(z[f]) && (f !== "hausfrage" || this.hausfrageLesen(z[f])));
-      if (!voll.length) { l.erinnert.nein.push(x.thema); continue; }
+      if (!voll.length) { l.erinnert.nein.push(x.thema); for (const f of x.leer || []) delete a[f]; if (x.dann) x.dann(false); continue; }
       if (x.raus) for (const f of x.raus) delete a[f];
       for (const f of voll) a[f] = z[f];
       a.selbst_genannt = [...new Set([...[].concat(a.selbst_genannt || []), ...voll])];   // darauf angesprochen: das Modell steht dafuer ein
+      if (x.dann) x.dann(true);
     }
     kern.notieren("erinnert", { themen: punkte.map((x) => x.thema), nein: l.erinnert.nein, gelesen: !!z });
   },
+  /* Woran man im Satz erkennt, dass zu einem Feld ueberhaupt etwas dasteht.
+     Entscheidet nie ueber den Wert: Fehlt der Anhalt, liest das Modell noch
+     einmal und bleibt dabei oder laesst das Feld leer. */
+  zielAnhalt(t, w) {
+    return this.zieleAusText(t, { locker: true }).length > 0 || [].concat(w).some((id) => t.toLowerCase().includes(String((typeof ZIEL_NACH_ID !== "undefined" ? ZIEL_NACH_ID[id]?.name : null) || id).toLowerCase()));
+  },
+  NUR_ZUSTIMMUNG: /^\W*(ja|jep|jo|genau|gerne?|passt|ok(ay)?|klar|richtig|stimmt|korrekt|einverstanden|perfekt|super|nein|n(ö|oe)|nee)\b[^\d]{0,25}$/i,
+  GERATEN: {
+    ziel: { thema: "ziel", satz: "'ans Meer', 'irgendwo warm' oder 'in die Berge' ist eine Richtung, kein Ziel.", da: (t, w, k) => k.zielAnhalt(t, w) },
+    zieleAuswahl: { thema: "ziel", satz: "'ans Meer', 'irgendwo warm' oder 'in die Berge' ist eine Richtung, kein Ziel.", da: (t, w, k) => k.zielAnhalt(t, w) },
+    monat: { thema: "zeit", bestaetigen: true, schon: (p) => p.monat != null, satz: "'im Sommer' ist eine Jahreszeit (jahreszeit), 'bald' oder 'in den Ferien' nennt keinen Monat.", da: (t, w, k) => /\d|\b(jan|feb|m(ä|ae)rz|apr|mai\b|jun|jul|aug|sep|okt|nov|dez)/i.test(t) || !!k.zeitanker(t) },
+    monate: { thema: "zeit", schon: (p) => p.monat != null, satz: "Eine Jahreszeit gehoert in jahreszeit. Monate nur, wenn sie sie nennt oder klar umschreibt ('Anfang des Jahres').", da: (t, w, k) => /\d|\b(jan|feb|m(ä|ae)rz|apr|mai\b|jun|jul|aug|sep|okt|nov|dez)/i.test(t) || !!k.zeitanker(t) },
+    anreise: { thema: "anreise", mit: ["von", "bis"], satz: "'Anfang Juni', 'Ende August' oder 'ueber Ostern' nennt keinen Anreisetag.", da: (t, w, k) => k.TAG_ANHALT.test(t) },
+    von: { thema: "anreise", mit: ["bis"], satz: "'Anfang Juni', 'Mitte Mai' oder 'ueber Ostern' nennt keinen Anreisetag.", da: (t, w, k) => k.TAG_ANHALT.test(t) },
+    naechte: { thema: "dauer", bestaetigen: true, satz: "'nicht so lange', 'ein paar Tage' oder 'ein richtiger Urlaub' nennt keine Dauer.", da: (t) => /\d|\b(ein(e|en|em|er)?|zwei|drei|vier|f(ü|ue)nf|sechs|sieben|acht|neun|zehn|elf|zw(ö|oe)lf|\w+zehn|zwanzig|halbe[nrs]?|anderthalb|eineinhalb|ne|nen)\b[^.!?]{0,20}\b(woche|tag|n(a|ä|ae)cht|monat|mal)|wochenende|(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag).{1,20}(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|\b(zwei|drei|vier|f(ü|ue)nf|sechs|sieben|acht|neun|zehn|elf|zw(ö|oe)lf|vierzehn)\b/i.test(t) },
+    kinderAlter: { thema: "kinderAlter", satz: "Alter nur, wenn sie es nennt ('5 und 7', 'ein Baby').", da: (t, w) => /baby|s(ä|ae)ugling|neugeboren|j(ä|ae)hrig|jahre|monate|schul|kita|kindergarten/i.test(t) || [].concat(w).every((n) => new RegExp(`(^|\\D)${n}(\\D|$)`).test(t)) || /\b(alter|alt)\b/i.test(t) },
+    erwachsene: { thema: "reisende", mit: ["personenGesamt"], schon: (p) => p.erwachsene != null || p.personen != null, satz: "'wir', 'meine Geschwister' oder 'meine Cousins' sagt nicht, wie viele es sind.", da: (t) => !(/^\W*((also|nur|na|nat(ü|ue)rlich|einfach)\W+)*wir(\W+(alle|halt|zusammen|natuerlich|nat(ü|ue)rlich))*\W*$/i.test(t) || (/\b(geschwister\w*|schwestern|br(ü|ue)der|cousins|cousinen|tanten|onkels?|verwandte\w*|freundinnen|freunde|kumpels|kollegen)\b/i.test(t) && !/\d|\b(zwei|drei|vier|f(ü|ue)nf|sechs|sieben|acht|beide\w*|zu (zweit|dritt|viert|f(ü|ue)nft|sechst))\b/i.test(t))) },
+    zimmer: { thema: "zimmer", schon: (p) => p.zimmer != null, satz: "Zimmer nur, wenn sie eine Zahl der Zimmer nennt oder klar getrennt schlafen will.", da: (t) => /zimmer|getrennt|schlaf/i.test(t) },
+    typ: { thema: "art", schon: (p) => p.artGenannt, satz: "'was Gemuetliches' oder 'viel Platz' passt auf beides. Selbst kochen heisst Ferienwohnung, Zimmerservice heisst Hotel.", da: (t) => /hotel|wohnung|apart?ment|appartment|fewo|ferienh|haus\b|h(ü|ue)tte|finca|villa|chalet|bungalow|resort|pension|hostel|k(ü|ue)che|koch|grill|selbst ?versorg|service|buff?et|all.?in/i.test(t) },
+    verpflegung: { thema: "verpflegung", satz: "'gutes Essen ist wichtig' nennt keine Verpflegungsart.", da: (t) => /pension|fr(ü|ue)hst|all.?in|inklusive|inclusive|\b(ai|hp|vp|bb)\b|abend|mittag|mahlzeit|selbst|ohne|kein|buff?et|koch/i.test(t) },
+    mindestSterne: { thema: "bewertung", satz: "'was Gutes' oder 'Luxus' nennt keine Sternezahl.", da: (t) => /\d|stern/i.test(t) },
+    mindestbewertung: { thema: "bewertung", satz: "'was Gutes' oder 'sauber' nennt keine Note.", da: (t) => /\d|\bnote|\b(drei|vier|f(ü|ue)nf)\b/i.test(t) },
+    flug: { thema: "flug", schon: (p) => p.flug != null, satz: "Ein Ziel oder ein Wohnort allein sagt nicht, ob sie einen Flug dazu will.", da: (t) => /flug|flieg|flieger|fl(ü|ue)ge|airport|auto\b|bahn|zug\b|bus\b|f(ä|ae)hr|fahr|wohnmobil|anreis|nur (die|eine) unterkunft/i.test(t) },
+    flugKlasse: { thema: "flugKlasse", satz: "'bequem' nennt keine Flugklasse.", da: (t) => /business|economy|premium|klasse|first|holz/i.test(t) },
+  },
+  TAG_ANHALT: /\d|\b(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonnabend|sonntag|heute|morgen|(ü|ue)bermorgen|erste[nr]?|zweite[nr]?|dritte[nr]?|vierte[nr]?|f(ü|ue)nfte[nr]?|sechste[nr]?|siebte[nr]?|achte[nr]?|neunte[nr]?|zehnte[nr]?|\w+zehnte[nr]?|\w+zigste[nr]?|silvester|heiligabend|neujahr|halloween|nikolaus|valentinstag|karfreitag|ostersonntag|ostermontag|gr(ü|ue)ndonnerstag|himmelfahrt|rosenmontag)/i,
   /* Was im Satz zu stehen scheint und im Formular fehlt. probe: was ein Modell
      antwortet, das dem Hinweis folgt - nur fuer die Drehbuecher der Tests. */
   erinnerungen(a, kern, du) {
@@ -862,6 +892,37 @@ const Werkzeugkasten = {
       const imText = frei(this.zieleAusText(satzZ, { locker: true })), fehlt = imText.filter((id) => !jetzt.includes(id));
       if (fehlt.length && imText.some((id) => jetzt.includes(id)) && (hat(a.zieleAuswahl) || !this.regionGenannt(l, jetzt[0], { einzeln: true }))) raus.push({ thema: "zieleAuswahl", felder: ["zieleAuswahl"], raus: ["ziel"],
         hinweis: `Als Ziel steht bisher ${nenn(jetzt)}. Der Satz passt auch auf ${nenn(fehlt)}. Trag in zieleAuswahl ALLE ids ein, die sie als Ziel moechte.`, probe: { zieleAuswahl: [...new Set([...jetzt, ...fehlt])] } });
+    }
+    /* Zahl eingetragen, im Satz steht aber keine (28.12.2026, Tom: "ich meine
+       frau und meine jungs" -> 2 Kinder). Das Modell liest noch einmal: ohne
+       Anzahl bleibt sie leer, und der Agent fragt danach. Bleibt es bei seiner
+       Zahl, bestaetigt die Person sie. */
+    if (this.kinderGeraten(a, p, du)) raus.push({ thema: "kinderzahl", felder: ["kinderzahl_genannt"],
+      /* Nach der Zahl gefragt, blieb das Modell bei "2" (Modelltest 28.12.2026).
+         Gefragt wird deshalb, ob sie dasteht, mit den Worten als Beleg. */
+      schema: { kinderzahl_genannt: { type: "object", description: "Hat die Person gesagt, WIE VIELE Kinder mitkommen? 'meine Jungs', 'die Kinder', 'unsere Kleinen' ist nur eine Mehrzahl: Das koennen zwei, drei oder fuenf sein, also nein.",
+        properties: { worte: { type: ["string", "null"], description: "Die Worte der Person, aus denen die genaue Zahl folgt: eine Zahl, die Namen oder das Alter jedes Kindes. Nur Mehrzahl: null." }, antwort: { type: "string", enum: ["ja", "nein"] }, zahl: { type: ["integer", "null"], description: "Bei ja die Zahl, bei nein null." } }, required: ["worte", "antwort", "zahl"], additionalProperties: false } },
+      hinweis: `Im Satz kommen Kinder vor. Pruef nur, ob sie sagt, WIE VIELE es sind. Rate nicht: Sagt sie es nicht, fragt der Chat nach.`,
+      werten: (z) => { const k = z.kinderzahl_genannt || {}, zahl = Number(k.zahl);
+        if (k.antwort === "ja" && k.worte && zahl > 0) { a.kinder = zahl; l.kinderBleibtZug = l.zugSeit; return true; }
+        for (const f of ["kinder", "personenGesamt", "kinderAlter"]) delete a[f];
+        l.kinderErwaehnt = true; l.kinderOffenZug = l.zugSeit; return false; } });
+    /* Jeder andere konkrete Wert, zu dem im Satz nichts Konkretes steht
+       (28.12.2026, Tom: "ob es nicht auch noch andere Faelle geben kann, in denen
+       das Modell solche Sachen einfach selbst eintraegt"). */
+    if (a.bestaetigt == null && !this.NUR_ZUSTIMMUNG.test(du)) for (const [f, x] of Object.entries(this.GERATEN)) {
+      if (!hat(a[f]) || raus.some((y) => y.felder.includes(f)) || x.schon?.(p) || x.da(du, a[f], this)) continue;
+      const wert = Array.isArray(a[f]) ? a[f].map((v) => (/^ziel/.test(f) ? name(v) : v)).join(", ") : /^ziel/.test(f) ? name(a[f]) : a[f];
+      raus.push({ thema: `geraten_${f}`, felder: [f], leer: [f, ...(x.mit || [])],
+        hinweis: `Du hast bei ${f} "${wert}" eingetragen, im Satz scheint dazu nichts Konkretes zu stehen. ${x.satz} Ergibt sich der Wert nicht klar aus ihren Worten: null.`,
+        dann: (ja) => { if ((!ja || x.bestaetigen) && Array.isArray(a.selbst_genannt)) a.selbst_genannt = a.selbst_genannt.filter((t) => t !== f && t !== x.thema); } });
+    }
+    // Ein Feiertag und trotzdem mehrere Monate (28.12.2026, Tom: "ueber ostern" -> Maerz und April)
+    const ankE = !p.monat && Array.isArray(a.monate) && a.monate.length > 1 ? this.zeitanker(du) : null;
+    if (ankE?.sicher) {
+      const mN = typeof MONATSNAMEN !== "undefined" ? MONATSNAMEN[ankE.monat - 1] : `Monat ${ankE.monat}`, so = ankE.name === "Ostern" ? this.osterDatum(0) : null;
+      raus.push({ thema: "feiertag", felder: ["monate"], leer: ["monate"], probe: { monate: null },
+        hinweis: `Du hast mehrere Monate eingetragen (${a.monate.join(", ")}). ${ankE.name} liegt fest${so ? `: Ostersonntag ist der ${so.getDate()}.${so.getMonth() + 1}.${so.getFullYear()}` : ""}, also im ${mN} (${ankE.monat}). Nennt sie selbst noch einen anderen Monat oder Zeitraum zur Wahl, trag alle in monate ein, sonst null.` });
     }
     // Hotel oder Ferienwohnung, Flug, Anzahl
     if (!a.typ && a.artEgal == null && !p.artGenannt && (l.gefragt === "art" || l.zuletztGefragt === "art")) {
@@ -5650,6 +5711,13 @@ const Werkzeugkasten = {
      fragt, wie viele es insgesamt sind. Mit Zahl ("ich und meine 3 Jungs",
      "wir sind 6") bleibt es beim Modell. */
   GRUPPE_WORT: /\b(meine[nm]?|unsere[nm]?|die|den|mit)\s+(jungs|m(ä|ae)dels|freunde[n]?|freundinnen|kumpels|leute[n]?|clique|truppe|crew|kollegen|kolleginnen|gang|bande|verwandten|sippe)\b/i,
+  KINDER_MEHRZAHL: /\b(kinder|kids|j(?:u|ü)ngs|m(?:ae|ä)dels|s(?:oe|ö)hne|t(?:oe|ö)chter|(?:meinen?|unseren?|die|den) kleinen\b|buben|geschwister|enkel|famili|leute|freunde|kollegen|clique|truppe|gruppe)/i,
+  // Kinderzahl eingetragen, obwohl der Satz keine nennt. Loest nur die Erinnerung und die Rueckfrage aus.
+  kinderGeraten(a, p, text) {
+    const nurKinder = /\b(kinder[nr]?|kids|(?:meinen?|unseren?|die|den) kleinen)\b/i.test(text);
+    return a.kinder != null && (Number(a.kinder) > 0 || nurKinder) && p.kinder == null && p.personen == null && this.KINDER_MEHRZAHL.test(text) && !this.KINDER_GEZAEHLT.test(text);
+  },
+  KINDER_GEZAEHLT: /\d|\b(zwei|drei|vier|f(ü|ue)nf|sechs|sieben|acht|zweit|dritt|viert|f(ü|ue)nft|sechst|siebt|kein|keine|keinen|ohne|beide[nrs]?|zwilling\w*|drilling\w*|sohn|tochter|baby|junge|m(ä|ae)dchen)\b|\bein(e|en|em)?\s+(kind|enkel)/i,
   gruppeOhneZahl(a, kern) {
     const l = kern.lauf, p = l.profil || {};
     if (l.chipFest || p.personen != null || p.erwachsene != null) return;
@@ -5657,7 +5725,13 @@ const Werkzeugkasten = {
     // "alle erwachsen" ohne Zahl ist nie genau eine Person (26.12.2026, echter Lauf)
     if (Number(a.erwachsene) === 1 && /(?<![a-zäöüß])alle(s)?\s+(sind\s+|schon\s+)*(erwachsen|vollj(ä|ae)hrig)/i.test(text)) { kern.notieren("reisende_verworfen", { felder: ["erwachsene"], grund: "alle_unbestimmt" }); delete a.erwachsene; if (Number(a.personenGesamt) === 1) delete a.personenGesamt; }
     if (!this.GRUPPE_WORT.test(text) || this.ZAHLWORT_RE.test(text.replace(/\b(ein|eine|einen|einer)\b/gi, ""))) return;
-    const weg = ["personenGesamt", "erwachsene", "kinder"].filter((f) => a[f] != null);
+    /* Mit Frau, Mann oder Partner stehen die Erwachsenen fest (28.12.2026):
+       offen ist nur, wie viele Kinder es sind. */
+    if (l.kinderBleibtZug && l.kinderBleibtZug === l.zugSeit) return;
+    const offen = !!l.kinderOffenZug && l.kinderOffenZug === l.zugSeit;
+    const paar = Number(a.erwachsene) === 2 && (Number(a.kinder) > 0 || offen) && /\b(ehe)?(frau|mann)\b|\bfreundin\b|\bfreund\b|\bpartner(in)?\b|\bverlobte[rn]?\b/i.test(text);
+    if (paar) { l.kinderErwaehnt = true; l.kinderOffenZug = l.zugSeit; }
+    const weg = (paar ? ["personenGesamt", "kinder"] : ["personenGesamt", "erwachsene", "kinder"]).filter((f) => a[f] != null);
     if (!weg.length) return;
     kern.notieren("reisende_verworfen", { felder: weg, grund: "gruppe_unbestimmt" });
     for (const f of weg) delete a[f];
@@ -7383,6 +7457,14 @@ const Werkzeugkasten = {
         kern.notieren("zeitanker", { name: ank.name, monate: ank.monate, sicher: ank.sicher });
         if (ank.sicher) {
           a.monat = ank.monat;
+          /* "ueber Ostern" ist ein Datum, keine Auswahl (28.12.2026, Tom). Das
+             Modell nannte Maerz UND April, und der Kern wollte sie vergleichen.
+             Entschieden hat es schon das Modell (erinnerungen, "feiertag"); das
+             hier gilt nur, wenn die Erinnerung ausfiel. */
+          if (kern.lauf.erinnert?.ohne?.includes("feiertag") && Array.isArray(a.monate) && !namensMonate.length && a.monate.every((m) => [0, 1, 11].includes(Math.abs(Number(m) - ank.monat)))) {
+            kern.notieren("monate_aus_feiertag_verworfen", { name: ank.name, monate: a.monate });
+            delete a.monate;
+          }
           /* "Am Reformationstag" ist ein Tag, nicht nur ein Monat (22.11.2026) */
           const letzteF = zeitText;
           const festT = Werkzeugkasten.festerTag(letzteF);
@@ -7406,7 +7488,8 @@ const Werkzeugkasten = {
                Und ohne Datum wirkt "Maerz" wie ein Irrtum, weil Ostern
                meist im April liegt. Deshalb sagt der Satz, wann genau
                Ostern ist, und dass die Reise in den April reichen kann. */
-            let text = `${ank.name} fällt dann auf ${name} - damit rechne ich erst mal. Wenn du einen anderen Monat im Kopf hast, sag Bescheid.`;
+            // Ein Feiertag liegt fest, nur Ferien haengen am Bundesland
+            let text = `${ank.name} fällt dann auf ${name} - damit rechne ich erst mal.${/ferien/i.test(ank.name) ? " Wenn du einen anderen Monat im Kopf hast, sag Bescheid." : ""}`;
             if (ank.name === "Ostern") {
               const so = Werkzeugkasten.osterDatum(0), fr = Werkzeugkasten.osterDatum(-2);
               const lage = so.getDate() <= 10 ? "Anfang" : so.getDate() <= 20 ? "Mitte" : "Ende";
@@ -7414,7 +7497,7 @@ const Werkzeugkasten = {
               kern.lauf.zeitankerDatum = { name: "Ostern", jahr: so.getFullYear(),
                 karfreitag: `${fr.getDate()}.${fr.getMonth() + 1}.`, ostersonntag: `${so.getDate()}.${so.getMonth() + 1}.` };
               text = `Ostern ist ${so.getFullYear()} schon ${lage} ${name}: Karfreitag ist der ${fr.getDate()}.${fr.getMonth() !== so.getMonth() && typeof MONATSNAMEN !== "undefined" ? ` ${MONATSNAMEN[fr.getMonth()]}` : ""}, Ostersonntag der ${so.getDate()}. ${name}. `
-                + `Ich suche deshalb im ${name}${lage === "Ende" && folge ? ` - je nach Dauer reicht die Reise dann in den ${folge}` : ""}. Wenn du einen anderen Monat im Kopf hast, sag Bescheid.`;
+                + `Ich suche deshalb im ${name}${lage === "Ende" && folge ? ` - je nach Dauer reicht die Reise dann in den ${folge}` : ""}.`;
             }
             /* "ueber Halloween" (27.12.2026, Tom): Der Tag steht fest, "wenn du einen
                anderen Monat im Kopf hast" ergibt da keinen Sinn. */
@@ -7814,11 +7897,23 @@ const Werkzeugkasten = {
         // Auch die Gesamtzahl ist dann erfunden (25.11.2026, "mit der ganzen Familie" -> 4)
         if (a.personenGesamt != null && !gesagt(Werkzeugkasten.ZAHLWORT_RE, 1)) { kern.notieren("reisende_verworfen", { feld: "personenGesamt", wert: a.personenGesamt, grund: "unbestimmte_mehrzahl" }); delete a.personenGesamt; }
       };
-      const MEHRZAHL = /\b(kinder|kids|famili|j(?:u|ü)ngs|m(?:ae|ä)dels|leute|freunde|kollegen|geschwister|enkel|clique|truppe|gruppe)/i;
-      if (a.kinder > 0 && p.kinder == null && gesagt(MEHRZAHL, 1) && !gesagt(ZAHL, 1)) {
+      /* "ich meine frau und meine jungs" (28.12.2026, Tom): "frau" galt oben als
+         Zahl, und so gingen zwei geratene Kinder durch. Fuer die Kinderzahl
+         zaehlt nur, was Kinder zaehlt - oder eine schon genannte Gesamtzahl.
+         Entschieden hat das schon das Modell (erinnerungen, "kinderzahl"). Hier
+         faengt der Kern nur auf, wenn die Erinnerung ausfiel: Er fragt nach. */
+      if (kern.lauf.kinderBleibtZug && kern.lauf.kinderBleibtZug === kern.lauf.zugSeit) {
+        // Das Modell bleibt bei seiner Zahl: Die Person bestaetigt sie
+        if (a.kinder > 0 && p.kinder == null && !kern.lauf.reisendeFrage) {
+          kern.lauf.reisendeFrage = { e: Number(a.erwachsene) || p.erwachsene || 1, k: Number(a.kinder), zug: kern.lauf.zugSeit };
+          for (const f of ["erwachsene", "kinder", "personenGesamt", "kinderAlter"]) delete a[f];
+        }
+      } else if (Werkzeugkasten.kinderGeraten(a, p, letzteFuerFrage)) {
         kern.notieren("menge_unbestimmt", { feld: "kinder", wert: a.kinder });
         kern.lauf.kinderErwaehnt = true;   // vom Modell gelesen: Kinder ja, Anzahl offen (27.12.2026)
         delete a.kinder;
+        // Mit der Kinderzahl ist auch eine Gesamtzahl geraten (28.12.2026, Lauf ben0612c)
+        if (a.personenGesamt != null) { kern.notieren("reisende_verworfen", { feld: "personenGesamt", wert: a.personenGesamt, grund: "kinder_ohne_zahl" }); delete a.personenGesamt; }
         kinderzahlOffen();
       }
       /* "4 oder mehr" ist keine Vier.
@@ -8250,6 +8345,16 @@ const Werkzeugkasten = {
       setze("anreiseBis", a.anreiseBis); setze("anreiseAb", a.anreiseAb);
       Werkzeugkasten.fristAbleiten(kern, p);
       setze("anreise", a.anreise);
+      // Mit dem Anreisetag ist der Monat entschieden, verglichen wird nichts mehr (28.12.2026, Tom)
+      if (a.anreise && p.anreise && (p.monate?.length || kern.lauf.monatsvergleich || kern.lauf.monatWahl)) {
+        const mT = Number(String(p.anreise).slice(5, 7));
+        if (mT >= 1 && mT <= 12) {
+          kern.notieren("monate_durch_anreise_entschieden", { monate: p.monate || null, monat: mT });
+          p.monat = mT; (p.vonPerson ||= {}).monat = true;
+          delete p.monate; delete p.vonPerson.monate; delete p.monatAusVergleich;
+          kern.lauf.monatsvergleich = null; kern.lauf.monatWahl = null;
+        }
+      }
       /* Aus dem genannten Tag werden feste Reisedaten.
          ----------------------------------------------------------------
          Bis zum 23.09.2026 blieb die Suche flexibel im Monat, auch wenn

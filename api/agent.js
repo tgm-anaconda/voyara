@@ -226,7 +226,7 @@ const NACHLESEN = {
   reisende: { frage: "Wie viele Erwachsene (ab 18) und wie viele Kinder (unter 18) reisen mit?",
     json: '{"erwachsene": Zahl oder null, "kinder": Zahl oder null, "unklar": true/false}',
     regeln: ["Die schreibende Person zaehlt mit, wenn sie mitreist.", "Zwillinge sind zwei Personen, Tiere zaehlen nicht.", "Wird etwas korrigiert, gilt das Letzte; fruehere Reisen zaehlen nicht.", "Kommt jemand dazu oder faellt weg, rechne vom bisherigen Stand aus."],
-    unklar: "Ist die genaue Zahl nicht zu erkennen (die ganze Familie, ein paar Freunde), setz unklar auf true." },
+    unklar: "Ist die genaue Zahl nicht zu erkennen (die ganze Familie, ein paar Freunde, meine Jungs, die Kinder), setz unklar auf true." },
   ziel: { frage: "Welche Orte stehen als Reiseziel fest, welche werden abgelehnt, welche sind nur eine Ueberlegung, eine Frage oder bloss erwaehnt?",
     json: '{"fest": [Orte], "abgelehnt": [Orte], "offen": [Orte]}',
     regeln: ["Nennt die Person einen Ort als ihren Wunsch oder als Antwort auf die Frage, steht er fest.", "Stellt die Person eine Frage (meist mit Fragezeichen) oder sagt sie vielleicht, legt sie nichts fest: Der Ort gehoert zu offen.", "Orte frueherer Reisen sind nur erwaehnt, ausser sie werden abgelehnt.", "Bezieht sich die Antwort auf eine Aufzaehlung davor (die ersten zwei, alle drei), loese das auf."],

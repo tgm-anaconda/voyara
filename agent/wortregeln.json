@@ -295,8 +295,9 @@
   "muster": 16,
   "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
  },
- "werkzeugkasten:gruppeOhneZahl": {
-  "muster": 3,
+ "werkzeugkasten:zielAnhalt": {"muster": 17, "art": "entscheidet nur, ob das Modell ein zweites Mal liest"},
+  "werkzeugkasten:gruppeOhneZahl": {
+  "muster": 4,
   "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
  },
  "werkzeugkasten:haeuser_vergleichen": {

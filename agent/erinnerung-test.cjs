@@ -37,6 +37,32 @@ const zug = async (du, args, frage, profil = {}, x = {}) => { rufe = []; const l
       pruefe(`${n}: ${w} setzt nichts, der Kern fragt`, [lies(r.p), /richtig verstanden|Kurz zur Sicherheit/.test(r.f?.satz || "")], [null, true]);
     }
   }
+  /* Geratene Werte (28.12.2026, Tom: "Es hat jetzt direkt 2 Kinder auch gedacht"
+     und "über Ostern" -> Maerz oder April) */
+  {
+    const N = { kinderzahl_genannt: { worte: null, antwort: "nein", zahl: null } }, J = (zahl, worte) => ({ kinderzahl_genannt: { worte, antwort: "ja", zahl } });
+    const RE = { monat: 3, naechte: 8 }, beide = (a) => [a, { ...a, selbst_genannt: ["reisende", "zeit", "ziel", "dauer", "anreise"] }];
+    for (const du of ["ich meine frau und meine jungs", "ich, mein mann und die kinder"]) for (const k of [2, 0]) for (const a of beide({ erwachsene: 2, kinder: k })) {
+      if (k === 0 && /jungs/.test(du)) continue;
+      antwort = N; let r = await zug(du, a, "reisende", RE);
+      pruefe(`Kinder ohne Zahl, ${k} geraten "${du}"`, [r.p.erwachsene ?? null, r.p.kinder ?? null, r.l.kinderErwaehnt === true, r.rufe], [2, null, true, 1]);
+      antwort = J(2, "lena und paul"); r = await zug(du, a, "reisende", RE);
+      pruefe(`Modell bleibt bei der Zahl: Person bestaetigt "${du}"`, [r.p.kinder ?? null, /2 Erwachsene und 2 Kinder/.test(r.f?.satz || "")], [null, true]);
+      antwort = null; r = await zug(du, a, "reisende", RE); pruefe(`Ausfall: nichts geraten "${du}"`, r.p.kinder ?? null, null);
+    }
+    for (const [du, a, e, k] of [["meine frau und meine beiden jungs", { erwachsene: 2, kinder: 2 }, 2, 2], ["zwei Erwachsene und zwei Kinder", { erwachsene: 2, kinder: 2 }, 2, 2], ["ich und meine Tochter", { erwachsene: 1, kinder: 1 }, 1, 1], ["meine Freundin und ich", { erwachsene: 2, kinder: 0 }, 2, 0]]) {
+      antwort = N; const r = await zug(du, a, "reisende", RE); pruefe(`Zahl genannt, keine Erinnerung "${du}"`, [r.p.erwachsene, r.p.kinder, r.rufe], [e, k, 0]);
+    }
+    for (const w of [N, null]) for (const a of beide({ personenGesamt: 6, erwachsene: 3, kinder: 2 })) {
+      antwort = w; const r = await zug("ich, mein bruder seine Frau und deren kinder", a, "reisende", RE); pruefe("Bruder, Frau und Kinder: auch keine geratene Gesamtzahl", [r.p.erwachsene ?? null, r.p.kinder ?? null, r.p.personen ?? null, r.l.kinderErwaehnt === true], [w ? 3 : null, null, null, true]);
+    }
+    for (const a of beide({ monate: [3, 4] })) for (const w of [{ monate: null }, { monate: [3] }, null]) { antwort = w; const r = await zug("gerne über ostern", a, "zeit"); pruefe(`Ostern ist ein Monat (${JSON.stringify(w)})`, [r.p.monat, r.p.monate ?? null], [3, null]); }
+    antwort = { monate: [3, 5] }; let r = await zug("über ostern oder lieber im mai", { monate: [3, 5] }, "zeit"); pruefe("Ostern oder Mai bleibt eine Auswahl", r.p.monate, [3, 5]);
+    // Nennt sie danach den Tag, ist der Vergleich vorbei
+    antwort = null; r = await zug("am 28. märz", { anreise: "2027-03-28" }, "anreise", { monate: [3, 4], monat: 3, naechte: 8 }); pruefe("Tag beendet den Monatsvergleich", [r.p.monat, r.p.monate ?? null, r.p.anreise], [3, null, "2027-03-28"]);
+    for (const [du, a, feld, lies] of [["ans meer", { ziel: "mallorca" }, "ziel", (p) => p.zielId], ["anfang juni", { monat: 6, anreise: "2027-06-01" }, "zeit", (p) => p.anreise], ["bald mal wieder", { monat: 1 }, "zeit", (p) => p.monat], ["so mittel", { naechte: 7 }, "dauer", (p) => p.naechte], ["meine geschwister kommen mit", { erwachsene: 3 }, "reisende", (p) => p.erwachsene]])
+      for (const x of beide(a)) { antwort = (k) => Object.fromEntries(Object.keys(k.werkzeug.function.parameters.properties).map((q) => [q, null])); r = await zug(du, x, feld); pruefe(`geraten "${du}"`, lies(r.p) ?? null, null); }
+  }
   // Vollstaendig gelesen: keine zweite Lesung, keine Wartezeit
   antwort = null;
   for (const [du, a, frage, vor] of [["Kreta", { ziel: "kreta" }, "ziel", ohne("zielId")], ["Hotel", { typ: "hotel" }, "art", ohne("typ", "artGenannt")], ["ohne Flug", { flug: false }, "flug", ohne("flug")], ["im Mai", { monat: 5 }, "zeit", VOLL], ["zu zweit", { erwachsene: 2, kinder: 0 }, "reisende", VOLL]]) pruefe(`"${du}" vollstaendig: kein zweiter Aufruf`, (await zug(du, a, frage, vor)).rufe, 0);

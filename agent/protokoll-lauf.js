@@ -107,6 +107,7 @@ async (page) => {
     { du: "gerne alles ab 25 grad", roh: true, nurWenn: "Grad", stand: { mindestGrad: 25, nachricht_art: "antwort" } },
     { du: "gerne 6 nächte", roh: true, nurWenn: "lange", stand: { naechte: 6, nachricht_art: "antwort" } },
     { du: "ich, mein bruder seine Frau und deren kinder", roh: true, nurWenn: "mit|Wer", stand: { personenGesamt: 6, erwachsene: 3, kinder: 2, kinderAlter: [], nachricht_art: "antwort", unsicher: ["kinder"] } },
+    { du: "3 erwachsene und 2 kinder", roh: true, nurWenn: "Wie viele Erwachsene", stand: { erwachsene: 3, kinder: 2, nachricht_art: "antwort" } },
     { du: "5", roh: true, nurWenn: "insgesamt|Wie viele", stand: { personenGesamt: 5, nachricht_art: "antwort" } },
     { du: "2 kinder", roh: true, nurWenn: "Kinder dabei", stand: { erwachsene: 3, kinder: 2, nachricht_art: "antwort" } },
     { du: "56", roh: true, nurWenn: "alt", stand: { kinderAlter: [5, 6], nachricht_art: "antwort" }, merke: "alter" },

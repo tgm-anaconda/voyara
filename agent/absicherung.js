@@ -467,7 +467,7 @@ const Absicherung = {
        ihr?" und "Sind Kinder dabei?". Jetzt faellt nur die geratene Kinderzahl
        weg. Dass Kinder mitkommen, bleibt gemerkt, und die Erwachsenen auch, wenn
        beide Lesungen sie gleich sehen. */
-    if (th === "reisende" && Number(a.kinder) > 0 && p.kinder == null && !frage && (z.unklar === true || z.kinder == null)) {
+    if (th === "reisende" && (Number(a.kinder) > 0 || (l.kinderOffenZug && l.kinderOffenZug === l.zugSeit)) && p.kinder == null && !frage && (z.unklar === true || z.kinder == null)) {
       if (Werkzeugkasten.zahlSteht(Number(a.kinder), x.roh)) { kern.notieren("nachgelesen_unklar_uebergangen", { thema: th, grund: "kinderzahl_steht_da" }); return; }
       const e = ganz(z.erwachsene, 1, 12), bleibt = e != null && e === Number(a.erwachsene);
       l.kinderErwaehnt = true;
