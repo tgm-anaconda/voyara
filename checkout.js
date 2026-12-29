@@ -345,7 +345,8 @@ function flugAbschnitt() {
       const a = Werkzeugkasten.flugAuswahl(entry, { flug: true, flugAb: null, flugKlasse: fs.klasse || null, flugKoffer: !!fs.koffer, erwachsene: b.erwachsene, kinder: b.kinder });
       info = a.info || {}; alle = a.alle || [];
     } catch { /* ohne Werkzeugkasten */ }
-    const ort = info.ort || (f && f.flug.fromCode) || "";
+    // Der Flughafen gehoert zum gezeigten Flug - bei mehreren Abflughaefen stand hier sonst ein anderer (29.12.2026)
+    const ort = (f && f.gewaehlt && f.flug.fromCode) || info.ort || (f && f.flug.fromCode) || "";
     const ab = Flug.flughaefen().map((h) => `<option value="${h.code}" ${h.code === ort ? "selected" : ""}>${h.name}</option>`).join("");
     const vor = f && f.gewaehlt && Flug.mitVorauswahl?.() && Flug.vorauswahl(entry.ziel)?.id === f.id;
     const vorText = vor ? `<small class="kf-vorauswahl">Vorausgewählt: ${f.flug.stops ? "die günstigste Verbindung mit den wenigsten Umstiegen" : "der günstigste Direktflug"} ab ${f.flug.from}.</small>` : "";

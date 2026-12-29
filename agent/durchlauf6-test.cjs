@@ -117,9 +117,9 @@ const merke = async (text, args, frage, vor = {}) => {
   pruefe("G11: Gerechnete Naehe bleibt", WK.flughafenNaeheStreichen("Stuttgart liegt am nächsten.", { flughafenGerechnet: { name: "Stuttgart" } }).gestrichen, 0);
 
   /* G18 Flugpreise nur fuer die Regionen der Suche */
-  vm.runInContext(`var Flug = { KLASSEN: { economy: { label: "Economy", faktor: 1 }, premium: { label: "Premium Economy", faktor: 1.3 }, business: { label: "Business", faktor: 1.8 } },
+  vm.runInContext(`var Flug = { codeListe(x) { return [this.code(x)].filter(Boolean); }, codeText(x) { return this.code(x) || ""; }, abText: (x) => x, abListe: (x) => [x], flughaefen: () => [{ code: "FRA", name: "Frankfurt" }, { code: "STR", name: "Stuttgart" }], KLASSEN: { economy: { label: "Economy", faktor: 1 }, premium: { label: "Premium Economy", faktor: 1.3 }, business: { label: "Business", faktor: 1.8 } },
     code: (x) => ({ Frankfurt: "FRA", Stuttgart: "STR" })[x] || null,
-    optionen: (z, ab) => FLIGHTS.filter((f) => f.ziel === z && (!ab || f.from === ab)).sort((a, b) => a.price - b.price),
+    optionen: (z, ab) => FLIGHTS.filter((f) => f.ziel === z && (!ab || f.fromCode === ab)).sort((a, b) => a.price - b.price),
     preisProPerson: (f, k) => Math.round(f.price * 2 * ({ economy: 1, premium: 1.3, business: 1.8 })[k || "economy"]) };`, ctx);
   const fk = WK.flugKlassenPreise({ ...BEN5, zielId: null });
   pruefe("G18: Flugpreise je gesuchter Region", (fk?.jeZiel || []).map((x) => x.region).sort(), ["Kapstadt", "Krabi", "Marrakesch", "Teneriffa"]);

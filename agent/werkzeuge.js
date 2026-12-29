@@ -1299,7 +1299,8 @@ const Werkzeuge = {
     const box = this.finde("#sbWithFlight");
     if (box && box.checked !== !!mit) { await Zeiger.klicke(box, { hinweis: mit ? "Flug dazubuchen" : "ohne Flug" }); gesetzt.push(mit ? "Flug" : "ohne Flug"); }
     if (mit && ab && typeof Flug !== "undefined") {
-      const code = Flug.code(ab);
+      // Alle genannten, nicht nur der erste (29.12.2026)
+      const soll = Flug.codeListe(ab);
       const knopf = this.finde("#sbFlightFrom");
       const pop = this.finde("#sbFlightPop");
       /* Gegen die Haken in der Maske pruefen, nicht gegen den gemerkten
@@ -1307,15 +1308,15 @@ const Werkzeuge = {
          Speicher, klickte der Agent nur "Flug dazubuchen" - und Flughafen
          und Klasse waren wie von selbst ausgefuellt. */
       const angehakt = [...pop?.querySelectorAll(".js-sb-ab:checked") || []].map((el) => el.value);
-      if (code && knopf && pop && !(angehakt.length === 1 && angehakt[0] === code)) {
+      if (soll.length && knopf && pop && !(angehakt.length === soll.length && soll.every((c) => angehakt.includes(c)))) {
         await Zeiger.klicke(knopf, { hinweis: "Abflughafen" });
         for (const el of pop.querySelectorAll(".js-sb-ab")) {
-          if (el.checked && el.value !== code) await Zeiger.klicke(el, { hinweis: el.value });
-          if (!el.checked && el.value === code) await Zeiger.klicke(el, { hinweis: ab });
+          if (el.checked && !soll.includes(el.value)) await Zeiger.klicke(el, { hinweis: el.value });
+          if (!el.checked && soll.includes(el.value)) await Zeiger.klicke(el, { hinweis: Flug.abText(el.value) });
         }
         const ok = this.finde("#sbFlightApply");
         if (ok) await Zeiger.klicke(ok, { hinweis: "übernehmen" });
-        gesetzt.push(`ab ${ab}`);
+        gesetzt.push(`ab ${Flug.abText(soll.join(","))}`);
       }
     }
     if (mit && klasse) {

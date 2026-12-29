@@ -989,6 +989,10 @@ const Werkzeugkasten = {
         werten: (z) => { const neu = [].concat(z.wuensche || []).map((x) => String(x).toLowerCase()).filter((x) => fehlt.includes(x)); if (!neu.length) return false;
           a.wuensche = [...new Set([...(Array.isArray(a.wuensche) ? a.wuensche : (p.kriterien || []).map((k) => k.id)), ...neu])]; return true; } });
     }
+    // Zwei Flughaefen im Satz, nur einer eingetragen (29.12.2026)
+    { const imF = this.flughaefenIm(du), hatF = [...new Set([a.flugAb, ...[].concat(a.flugAbAuswahl || [])].flatMap((x) => this.abflugNamen(x)))];
+      if (!frage && imF.length > 1 && hatF.length === 1 && !this.FLUG_NICHT.test(du) && !/\b(doch|lieber)\b|\?\s*$/i.test(du)) raus.push({ thema: "flughaefen", felder: ["flugAbAuswahl"],
+        hinweis: `Eingetragen ist nur ${hatF[0]}, im Satz stehen ${imF.join(" und ")}. Kommen mehrere als Abflughafen in Frage, trag alle in flugAbAuswahl ein, sonst leere Liste.`, probe: { flugAbAuswahl: imF } }); }
     // Ist die Wunschfrage beendet?
     if (l.wunschEndeVermutet && !l.wuenscheGenug && a.ausstattungEgal !== true) raus.push({ thema: "wunschEnde", felder: ["ausstattungEgal"], hinweis: "Vielleicht sagt sie, dass sie keine (weiteren) Wuensche hat oder ihr alles gleich wichtig ist. Dann ausstattungEgal = true, sonst null.", probe: { ausstattungEgal: true } });
     // Frage zu den Haeusern: Haus und Thema fehlen
@@ -2448,7 +2452,7 @@ const Werkzeugkasten = {
     if (pf.flugZeit && !pf.flugZeitEgal) ziel.zeit = pf.flugZeit;
     if (pf.flugStopps) ziel.stopps = ["direkt", "umstieg"].includes(pf.flugStopps) ? pf.flugStopps : "egal";
     const WORT = { klasse: (w) => ({ economy: "Economy", premium: "Premium Economy", business: "Business" }[w] || w),
-      koffer: (w) => (w ? "Koffer" : "nur Handgepäck"), zeit: (w) => ({ frueh: "morgens", mittag: "mittags", abend: "abends" }[w] || w),
+      koffer: (w) => (w ? "Koffer" : "nur Handgepäck"), zeit: (w) => String(w).split(",").map((x) => ({ frueh: "morgens", mittag: "mittags", abend: "abends" }[x] || x)).join(" oder "),
       stopps: (w) => (w === "direkt" ? "nur Direktflüge" : w === "umstieg" ? "nur Flüge mit Umstieg" : "auch mit Umstieg") };
     const HINWEIS = { zeit: "Abflugzeit", stopps: "Stopps", klasse: "Klasse", koffer: "Koffer" };
     const neu = [];
@@ -2966,7 +2970,7 @@ const Werkzeugkasten = {
     const item = typeof getItemById === "function" ? getItemById(Kasse.stand?.()?.id) : null, f = this.flugGesetzt(item);
     if (!f) return null;
     const passt = { flugStopps: () => p.flugStopps === "egal" || !!f.stops === (p.flugStopps === "umstieg"), flugZeit: () => !p.flugZeit || p.flugZeitEgal || String(p.flugZeit).split(",").includes(f.zeitfenster),
-      flugKlasse: () => (Flug.get().klasse || "economy") === (p.flugKlasse || "economy"), flugKoffer: () => !!Flug.get().koffer === !!p.flugKoffer, flugAb: () => !p.flugAb || Flug.code(p.flugAb) === f.fromCode };
+      flugKlasse: () => (Flug.get().klasse || "economy") === (p.flugKlasse || "economy"), flugKoffer: () => !!Flug.get().koffer === !!p.flugKoffer, flugAb: () => !p.flugAb || Flug.codeListe(p.flugAb).includes(f.fromCode) };
     // Offenes Fenster oder "einen anderen": jeder genannte Wunsch zaehlt, auch wenn der gesetzte Flug schon passt
     const offen = neu.filter((n) => sucht || (l.flugWartet && !p.flugId) || geaendert.includes(n) || !passt[n]());
     if (!offen.length && !sucht) return null;
@@ -4085,7 +4089,8 @@ const Werkzeugkasten = {
     const urlId = typeof location !== "undefined" ? new URLSearchParams(location.search).get("id") : null;
     const haus = urlId && typeof getItemById === "function" ? getItemById(urlId) : null;
     const ziel = haus?.ziel || p.zielId || null;
-    const ab = p.flugAb || null;
+    // Name gegen Kennung (29.12.2026): "Hamburg" fand nichts, es kam der Preis des guenstigsten Flughafens
+    const ab = p.flugAb ? Flug.codeText(p.flugAb) : null;
     const klassen = Object.entries(Flug.KLASSEN);
     if (ziel) {
       const f = Flug.optionen(ziel, ab)[0] || Flug.optionen(ziel, "")[0];
@@ -4104,9 +4109,9 @@ const Werkzeugkasten = {
         const f = Flug.optionen(z, ab)[0] || Flug.optionen(z, "")[0];
         return f ? { region: NAME(z), economyAb: Flug.preisProPerson(f, "economy", false) } : null;
       }).filter(Boolean).sort((x, y) => x.economyAb - y.economyAb);
-      if (jeZiel.length) return { ab: ab || "dem guenstigsten Flughafen", jeZiel, faktor: `${Werkzeugkasten.klassenFaktorText()} des Economy-Preises` };
+      if (jeZiel.length) return { ab: ab ? Flug.abText(ab) : "dem guenstigsten Flughafen", jeZiel, faktor: `${Werkzeugkasten.klassenFaktorText()} des Economy-Preises` };
     }
-    const liste = FLIGHTS.filter((f) => !ab || f.fromCode === Flug.code(ab) || f.from === ab);
+    const liste = FLIGHTS.filter((f) => !ab || Flug.abListe(ab).includes(f.fromCode));
     if (!liste.length) return null;
     const spanne = (k) => { const xs = liste.map((f) => Flug.preisProPerson(f, k)); return `${Math.min(...xs)} bis ${Math.max(...xs)} €`; };
     return { ab: ab || "alle Flughaefen", proPersonHinUndZurueck: Object.fromEntries(klassen.map(([k, v]) => [v.label, spanne(k)])),
@@ -4912,7 +4917,7 @@ const Werkzeugkasten = {
     }
     if (m == null || Array.isArray(m) || typeof m === "boolean" || Array.isArray(kernWert)) return;                 // das Modell hat das Thema anders gefasst - es kennt den Zusammenhang
     const tagGleich = haupt === "anreise" && String(m).slice(5) === String(kernWert).slice(5);
-    const flugGleich = haupt === "flugAb" && typeof Flug !== "undefined" && Flug.code(String(m)) === Flug.code(String(kernWert));
+    const flugGleich = haupt === "flugAb" && typeof Flug !== "undefined" && Flug.codeText(String(m)) === Flug.codeText(String(kernWert));
     if (String(m).toLowerCase() === String(kernWert).toLowerCase() || tagGleich || flugGleich) {
       // Die anderen gelesenen Zahlen auch (27.11.2026): "2 Erwachsene und 3 Kinder", das Modell sagt 2 Kinder
       for (const f of Object.keys(g.werte)) {
@@ -5685,6 +5690,46 @@ const Werkzeugkasten = {
   glatt(x) {
     return String(x == null ? "" : x).toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss");
   },
+  /* Mehrere Abflughaefen (29.12.2026, Tom: "das mit dem flughafen klappt bei
+     mehrfacher auswahl immer noch nicht"). Das Modell hatte beide gemeldet;
+     verloren gingen sie hier. Eine Regel fuer alle Wege:
+     - "Duesseldorf und Koeln": beide gelten, ohne Rueckfrage.
+     - "nimm noch Koeln dazu": kommt zu dem dazu, was eingestellt ist.
+     - "beide offen lassen": loescht nicht, was gerade eingestellt wurde.
+     - "Koeln oder Duesseldorf", "der billigere": bleibt eine Frage.
+     Es zaehlen nur Flughaefen, die das Modell gemeldet hat. */
+  abflugNamen(wert) {
+    return typeof Flug === "undefined" ? [] : Flug.codeListe(wert).map((c) => Flug.flughaefen().find((h) => h.code === c)?.name || c);
+  },
+  FLUG_DAZU: /\b(dazu|hinzu|zus(ä|ae)tzlich|mit (auf|rein|dazu)|au(ß|ss)erdem|ebenfalls)\b/i,
+  FLUG_KRITERIUM: /billig|g(ü|ue)nstig|je nachdem|kommt drauf|entscheid|such du|egal welche|\boder\b/i,
+  FLUG_NICHT: /\b(statt|stattdessen|anstatt|nur|nicht|kein\w*|ohne|raus|weg|streich\w*)\b/i,
+  mehrereFlughaefen(kern, a, p, text) {
+    if (typeof Flug === "undefined" || a.flug === false || this.flughafenNurGefragt(a, text)) return;
+    const da = this.abflugNamen(p.flugAb), auswahl = [...new Set((Array.isArray(a.flugAbAuswahl) ? a.flugAbAuswahl : []).flatMap((x) => this.abflugNamen(x)))];
+    const neu = [...new Set([...this.abflugNamen(a.flugAb), ...auswahl])], nicht = this.FLUG_NICHT.test(text);
+    if (!neu.length) {
+      if (a.flugAbEgal && da.length > 1 && this.MEHRERE_FLUGHAEFEN.test(text)) { delete a.flugAbEgal; kern.notieren("flughaefen_bleiben", { flugAb: p.flugAb }); }
+      return;
+    }
+    const setzen = (liste, grund) => { a.flugAb = liste.join(", "); delete a.flugAbAuswahl; delete a.flugAbEgal; kern.notieren("flughaefen_mehrere", { flugAb: a.flugAb, grund }); };
+    const dazu = da.length > 0 && !nicht && !/\boder\b/i.test(text)
+      && (this.FLUG_DAZU.test(text) || (/\b(auch|noch)\b/i.test(text) && !/\b(doch|lieber|besser|n(ä|ae)her|auch wenn)\b/i.test(text)));
+    if (dazu) return setzen([...new Set([...da, ...neu])], "dazu");
+    if (auswahl.length > 1) {
+      if (!/\b(nicht|kein\w*)\b/i.test(text) && (!this.FLUG_KRITERIUM.test(text) || /\b(beides?|alle)\b.{0,20}\b(geht|gehen|passt|passen|ok|okay|m(ö|oe)glich|recht)\b/i.test(text))) return setzen(neu, "alle genannten");
+      // Eine Wahl zwischen mehreren: der Fahrplan fragt, der alte Wert steht nicht im Weg
+      delete a.flugAb;
+      if (da.length && !this.MEHRERE_FLUGHAEFEN.test(text)) { delete p.flugAb; if (p.vonPerson) delete p.vonPerson.flugAb; }
+      return;
+    }
+    // Von mehreren genannten gibt es bei uns nur einen ("Dortmund oder Koeln"): der gilt
+    if (auswahl.length === 1 && !a.flugAb) {
+      const fremd = this.andererFlughafen(text);
+      setzen(auswahl, "einziger");
+      if (fremd) this.grenzeSagen(kern, "flugAb", `Ab ${fremd.name} gibt es auf Voyara leider keine Flüge.`);
+    }
+  },
   flughaefenIm(text) {
     const t = this.glatt(text);
     return (this.ABFLUG_NAMEN || []).filter((n) => new RegExp(`(^|[^a-z])${this.glatt(n)}([^a-z]|$)`).test(t));
@@ -6186,6 +6231,33 @@ const Werkzeugkasten = {
     return r;
   },
 
+  /* Zwei Werte, wo nur einer Platz hat (29.12.2026, gleiche Ursache wie bei den
+     Flughaefen): "Halbpension oder All Inclusive", "Economy oder Premium" - das
+     Modell traegt einen ein, der andere fiel still weg. Stehen beide direkt
+     nebeneinander, fragt er kurz nach. Mehrere Abflugzeiten gehen zusammen. */
+  MEHRERE_ZEITEN: { frueh: /\b(morgens?|fr(ü|ue)hs?|vormittags?)\b/i, mittag: /\bmittags?\b/i, abend: /\b(abends?|nachmittags?)\b/i },
+  nebeneinander(text, muster) {
+    const t = String(text || "").replace(/premium[\s-]*economy/gi, "premium");
+    const da = Object.entries(muster).map(([w, re]) => { const m = t.match(re); return m ? { w, von: m.index, bis: m.index + m[0].length } : null; }).filter(Boolean).sort((x, y) => x.von - y.von);
+    return da.length > 1 && da.slice(1).every((x, i) => /^(\s*(oder|und|,|\/|bzw\.?|auch|eher)\s*)+$/i.test(t.slice(da[i].bis, x.von))) ? da.map((x) => x.w) : [];
+  },
+  mehrereWerte(a, kern) {
+    const l = kern.lauf, du = String((l.gespraech || []).filter((n) => n.role === "user").slice(-1)[0]?.content || "");
+    if (l.chipFest || this.flughafenNurGefragt(a, du) || /\b(nicht|kein\w*)\b/i.test(du)) return;
+    if (a.flugZeit && a.flugZeit !== "egal") {
+      const z = this.nebeneinander(du, this.MEHRERE_ZEITEN);
+      if (z.length > 1 && z.includes(a.flugZeit)) a.flugZeit = z.join(",");
+    }
+    for (const f of ["verpflegung", "flugKlasse"]) {
+      const w = a[f] == null ? [] : this.nebeneinander(du, this.NETZ_WORT[f]);
+      if (w.length < 2 || !w.includes(a[f])) continue;
+      if (w.length === 2 && l.leseKonflikt?.zug !== l.zugSeit) l.leseKonflikt = { feld: f, thema: f, modell: w[0], kern: w[1], zug: l.zugSeit };
+      kern.notieren("zwei_werte", { feld: f, werte: w });
+      delete a[f];
+      (l.besprochen ||= {})[f] = false;
+    }
+  },
+
   KERN_GEGEN_MODELL: { naechte: "dauer", monat: "zeit", erwachsene: "reisende", kinder: "reisende", maxPreis: "preis", budgetGesamt: "preis", verpflegung: "verpflegung", flugAb: "flugAb", anreise: "anreise", kinderAlter: "kinderAlter" },
   kernGegenModell(a, kern) {
     const l = kern.lauf, p = l.profil || {};
@@ -6672,7 +6744,7 @@ const Werkzeugkasten = {
     if (!profil.flug || typeof Flug === "undefined") return {};
     const personen = (profil.erwachsene || 0) + (profil.kinder || 0);
     const paket = Flug.paket(item, personen || 1, profil.flugKlasse || null);
-    if (!paket) return { flug: `kein Flug ab ${Flug.code(profil.flugAb) || "dem gewuenschten Flughafen"} zu diesem Ziel` };
+    if (!paket) return { flug: `kein Flug ab ${Flug.abText(Flug.codeText(profil.flugAb), "dem gewuenschten Flughafen")} zu diesem Ziel` };
     const naechte = profil.naechte || null;
     const zimmer = Math.max(1, profil.zimmer || 1);
     const unterkunft = naechte && typeof aufenthaltKosten === "function" ? aufenthaltKosten(item, profil.monat, profil, naechte).gesamt : null;
@@ -6931,6 +7003,7 @@ const Werkzeugkasten = {
       /* Rangfolge (24.11.2026), siehe RANGFOLGE weiter unten: erst die
          Schreibweise angleichen, dann dem Chip den Vorrang geben. */
       Werkzeugkasten.formAngleichen(a, kern);
+      Werkzeugkasten.mehrereWerte(a, kern);
       Werkzeugkasten.kernGegenModell(a, kern);
       if (typeof Absicherung !== "undefined") Absicherung.sperreAnwenden(a, kern);
       Werkzeugkasten.chipVorrang(a, kern);
@@ -8787,6 +8860,7 @@ const Werkzeugkasten = {
         // Ein Wunsch zaehlt nur, wenn die Person ein passendes Wort gesagt
         // hat (Wortlisten der Kriterien) - sonst wurde aus "warm" Strand und Pool
         const alt = new Set((p.kriterien || []).map((k) => k.id));
+        const naheTextW = String((kern.lauf.gespraech || []).filter((n) => n.role === "user").slice(-1)[0]?.content || "");
         const ids = [...new Set(a.wuensche.map((w) => ALIAS[String(w).toLowerCase()] || String(w).toLowerCase()))]
           .filter((w) => typeof Politik !== "undefined" && Politik.kriterium(w))
           .filter((w) => alt.has(w) || steht("wuensche", "gewichtung") || gesagt(new RegExp((Politik.kriterium(w).woerter || [w]).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "i"), 99));
@@ -8807,6 +8881,8 @@ const Werkzeugkasten = {
           kern.lauf.wunschOhneFeld = unbekannt.slice(0, 3);
           kern.notieren("wunsch_ohne_feld", { wuensche: unbekannt.slice(0, 3) });
         }
+        // "und noch ein Pool dazu": die bisherigen Wuensche bleiben, auch wenn das Modell nur den neuen meldet (29.12.2026)
+        if (ids.length && Werkzeugkasten.FLUG_DAZU.test(naheTextW) && !Werkzeugkasten.FLUG_NICHT.test(naheTextW)) for (const id of alt) if (!ids.includes(id)) ids.push(id);
         p.kriterien = ids.map((id) => ({ id, gewicht: 1 }));
         geaendert.push("wuensche");
         Werkzeugkasten.getraenkeHinweis(kern, p);
@@ -9036,6 +9112,7 @@ const Werkzeugkasten = {
         kern.lauf.flugNaheOffen = !(/wohn|komm\w* aus|\baus [A-ZÄÖÜ]|in der n(ä|ae)he (von|bei)|bei [A-ZÄÖÜ]/.test(naheText)
           || /n(ä|ae)chste\w* (flughafen )?(von|bei|zu|f(ü|ue)r) (?!mir\b|uns\b)\w/i.test(naheText));
       }
+      Werkzeugkasten.mehrereFlughaefen(kern, a, p, naheText);
       if (a.flugAb || a.flugAbEgal || a.flug === false) { kern.lauf.flugNaheOffen = false; kern.lauf.flugKorrektur = false; kern.lauf.flughafenUnbekannt = null; }
       if (a.flugAbEgal) {
         // "Flughafen ist doch egal" nach "ab Muenchen" (26.12.2026): der alte Flughafen gilt nicht weiter
@@ -9069,9 +9146,9 @@ const Werkzeugkasten = {
          "beide", ist das keine Wahl eines Flughafens, sondern die Wahl
          der Mehrfachsuche - und die steht seit dem 30.09.2026 auch in
          der Suchmaske zur Verfuegung. */
-      if ((p.flugAbAuswahl || []).length > 1 && !a.flugAb
+      if ((p.flugAbAuswahl || []).length > 1 && !a.flugAb && (!p.flugAb || Array.isArray(a.flugAbAuswahl))
         && gesagt(Werkzeugkasten.MEHRERE_FLUGHAEFEN, 1)) {
-        p.flugAb = p.flugAbAuswahl.join(",");
+        p.flugAb = Werkzeugkasten.abflugNamen(p.flugAbAuswahl.join(",")).join(", ");
         p.flugAbEgal = false;
         geaendert.push("flugAb");
         kern.notieren("flughaefen_beide", { auswahl: p.flugAbAuswahl });
@@ -9089,7 +9166,9 @@ const Werkzeugkasten = {
          woertlich in der Nachricht, ist es keine Ableitung. */
       if (a.flugAb && a.flugAb !== p.flugAb) {
         const roh = String((kern.lauf.gespraech || []).filter((n) => n.role === "user").slice(-1)[0]?.content || "");
-        const woertlich = Werkzeugkasten.flughaefenIm(roh).some((n) => Werkzeugkasten.glatt(n) === Werkzeugkasten.glatt(a.flugAb));
+        // Auch was schon eingestellt war, ist keine Ableitung ("Koeln doch nicht" laesst Duesseldorf stehen)
+        const bekannt = [...Werkzeugkasten.flughaefenIm(roh), ...Werkzeugkasten.abflugNamen(p.flugAb)].map((n) => Werkzeugkasten.glatt(n)), jetztAb = Werkzeugkasten.abflugNamen(a.flugAb);
+        const woertlich = jetztAb.length > 0 && jetztAb.every((n) => bekannt.includes(Werkzeugkasten.glatt(n)));
         if (!woertlich) {
           const ort = (roh.match(/\b(?:in|aus|bei|nahe|nähe von|naehe von)\s+([A-ZÄÖÜ][\wäöüß-]+(?:\s[A-ZÄÖÜ][\wäöüß-]+)?)/) || [])[1];
           kern.notieren("flughafen_abgeleitet", { ort: ort || null, flugAb: a.flugAb });
@@ -9119,14 +9198,14 @@ const Werkzeugkasten = {
         if (a.flugZeit === "egal") { if (!p.flugZeitEgal) { p.flugZeitEgal = true; delete p.flugZeit; geaendert.push("flugZeit"); } }
         else if (p.flugZeit !== a.flugZeit) { p.flugZeit = a.flugZeit; delete p.flugZeitEgal; (p.vonPerson ||= {}).flugZeit = true; geaendert.push("flugZeit"); }
       }
-      if (a.flugAb) p.flugAbEgal = false;
+      if (a.flugAb) { p.flugAbEgal = false; p.flugAbAuswahl = []; }
       Werkzeugkasten.ersteKlasseSagen(kern, a, String((kern.lauf.gespraech || []).filter((n) => n.role === "user").slice(-1)[0]?.content || ""));
       /* Ein unbekannter Name loescht nichts mehr (24.11.2026): Vorher wurde
          hier die Schreibweise des MODELLS geprueft und der schon richtig
          gelesene Wert des KERNS geloescht ("Duesseldorf"). Unbekanntes faellt
          jetzt schon in formAngleichen weg. */
       if ((a.flug !== undefined || a.flugAb || a.flugKlasse) && typeof Flug !== "undefined") {
-        Flug.set({ mit: !!p.flug, ab: Flug.code(p.flugAb), klasse: p.flugKlasse || "economy" });
+        Flug.set({ mit: !!p.flug, ab: Flug.codeText(p.flugAb), klasse: p.flugKlasse || "economy" });
       }
       /* Zahl und Art aus dem Satz.
          ----------------------------------------------------------------
@@ -12399,7 +12478,8 @@ const Werkzeugkasten = {
             kern.phase("Stellt den Flug ein");
             await Zeiger.klicke(haken, { hinweis: pf.flug ? "Flug dazubuchen" : "Flug abwählen" });
             await Zeiger.warte(300);
-            const ab = typeof Flug !== "undefined" && pf.flug && pf.flugAb ? Flug.code(pf.flugAb) : null;
+            // Bei mehreren der, den auch das Flugfenster nimmt
+            const ab = typeof Flug !== "undefined" && pf.flug && pf.flugAb ? (Flug.codeListe(pf.flugAb).length > 1 && this.flugAuswahl(item, pf).info?.ort) || Flug.code(pf.flugAb) : null;
             const abFeld = document.getElementById("cFlugAb");
             if (ab && abFeld && abFeld.value !== ab) { await Zeiger.setzeWert(abFeld, ab, { hinweis: "Abflughafen" }); await Zeiger.warte(300); }
             kern.notieren("flug_haken_gesetzt", { id: a.id, mit: !!pf.flug, ab: ab || null });
@@ -15059,6 +15139,7 @@ const Werkzeugkasten = {
     for (const [f, w] of Object.entries(roh)) {
       if (w == null || (typeof w === "string" && !w.trim())) continue;
       if (JSON.stringify(p[f] ?? null) === JSON.stringify(w)) continue;
+      if (f === "flugAb" && this.abflugNamen(w).length && this.abflugNamen(w).every((n) => this.abflugNamen(p.flugAb).includes(n))) continue;
       if (f === "maxPreis" && p.budgetGesamt === w) continue;
       if (f === "budgetGesamt" && p.maxPreis === w) continue;
       if (!steht(f, w)) continue;

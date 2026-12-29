@@ -27,6 +27,7 @@ const SUITEN = [
   ["Kern erinnert, Modell entscheidet", "erinnerung-test.cjs", (r) => r.code === 0, /\d+ richtig.*/],
   ["Eingrenzen, Flugwunsch, Textbedenken", "eingrenzen-test.cjs", (r) => r.code === 0, /\d+ richtig.*/],
   ["Unsaubere Modellantworten", "livelauf-test.cjs", (r) => r.code === 0, /\d+ richtig, \d+ falsch/],
+  ["Mehrere Angaben auf einmal", "mehrfach-test.cjs", (r) => r.code === 0, /\d+ richtig, \d+ falsch/],
   ["Welches Haus, welches Thema", "hausfrage-test.cjs", (r) => r.code === 0, /\d+ richtig.*/],
   ["Wortregeln des Kerns", "wortregel-test.cjs", (r) => r.code === 0, /\d+ Stellen.*/],
   ["Feste Teilnoten, neue Haeuser", "teilnoten-test.cjs", (r) => r.code === 0, /\d+ richtig, \d+ falsch/],

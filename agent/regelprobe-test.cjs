@@ -156,8 +156,8 @@ const merke = async (text, args, frage, vor = {}) => {
   const pp = { ...BEN5, flugAb: "Hamburg", flugKlasse: "premium" };
   pruefe("G18 Premium: Gedaechtnis und Liste gleich", [PO.eckdaten(pp).filter((x) => x.feld === "Flug").map((x) => x.wert), AB.punkte(pp, {}).find((x) => x.feld === "Flug")?.wert], [["ja ab Hamburg, Premium Economy"], "ja ab Hamburg, Premium Economy"]);
   pruefe("G18 ohne Flug: einmal 'nein'", PO.eckdaten({ ...BEN5, flug: false }).filter((x) => x.feld === "Flug").length, 1);
-  vm.runInContext(`var Flug = { KLASSEN: { economy: { label: "Economy", faktor: 1 }, premium: { label: "Premium Economy", faktor: 1.3 }, business: { label: "Business", faktor: 1.8 } },
-    code: () => null, optionen: (z, ab) => FLIGHTS.filter((f) => f.ziel === z && (!ab || f.from === ab)).sort((a, b) => a.price - b.price),
+  vm.runInContext(`var Flug = { codeListe(x) { return [this.code(x)].filter(Boolean); }, codeText(x) { return this.code(x) || ""; }, abText: (x) => x, abListe: (x) => [x], flughaefen: () => [{ code: "FRA", name: "Frankfurt" }, { code: "STR", name: "Stuttgart" }], KLASSEN: { economy: { label: "Economy", faktor: 1 }, premium: { label: "Premium Economy", faktor: 1.3 }, business: { label: "Business", faktor: 1.8 } },
+    code: () => null, optionen: (z, ab) => FLIGHTS.filter((f) => f.ziel === z && (!ab || f.fromCode === ab)).sort((a, b) => a.price - b.price),
     preisProPerson: (f, k) => Math.round(f.price * 2 * ({ economy: 1, premium: 1.3, business: 1.8 })[k || "economy"]) };`, ctx);
   const fk = WK.flugKlassenPreise({ zieleAuswahl: ["mallorca", "kreta"], flugAb: "Hamburg" });
   pruefe("G18 Flugpreise nur fuer Mallorca und Kreta", (fk?.jeZiel || []).map((x) => x.region).sort(), ["Kreta", "Mallorca"]);

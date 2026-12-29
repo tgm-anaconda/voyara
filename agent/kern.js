@@ -916,7 +916,9 @@ const Kern = {
       }
     }
     const w = this.lauf.flugKasse, ist = Flug.get();
-    if (!w || (ist.mit === w.mit && (!w.mit || ist.ab === w.ab))) return;
+    // Im Gespraech mehrere, in der Kasse einer davon: das passt (29.12.2026), sonst fiele der gewaehlte Flug weg
+    const einerDavon = ist.ab && w.ab && ist.ab !== w.ab && Flug.abListe(ist.ab).every((c) => Flug.abListe(w.ab).includes(c));
+    if (!w || (ist.mit === w.mit && (!w.mit || ist.ab === w.ab || einerDavon))) return;
     Flug.set(w.mit ? { mit: true, ab: w.ab, flugId: ist.ab === w.ab ? ist.flugId : null } : { mit: false, flugId: null });
     // Die Kasse zeigt es auch an (26.11.2026: Haken blieb stehen, obwohl der Flug ab war)
     try { if (typeof Kasse !== "undefined" && Kasse.zeichnen) Kasse.zeichnen(); } catch { /* egal */ }
@@ -2245,11 +2247,11 @@ const Kern = {
         beide = r?.wahl === "beide";
       }
       if (beide) {
-        pr.flugAb = auswahl.join(",");
+        pr.flugAb = Werkzeugkasten.abflugNamen(auswahl.join(",")).join(", ");
         pr.flugAbEgal = false;
         this.notieren("flughaefen_beide", { auswahl, wo: "kern" });
         if (typeof Flug !== "undefined") {
-          try { Flug.set({ mit: !!pr.flug, ab: pr.flugAb, klasse: pr.flugKlasse || "economy" }); } catch { /* Seite ohne Flugmodul */ }
+          try { Flug.set({ mit: !!pr.flug, ab: Flug.codeText(pr.flugAb), klasse: pr.flugKlasse || "economy" }); } catch { /* Seite ohne Flugmodul */ }
         }
         this.standAnzeigen?.();
         this.sichern();
@@ -4446,16 +4448,18 @@ const Kern = {
   flugAbName() {
     const ab = this.lauf.profil?.flug ? this.lauf.profil.flugAb : null;
     if (!ab) return null;
-    return Werkzeugkasten.flughaefenIm(String(ab))[0] || Werkzeugkasten.flughaefenIm(String(typeof Flug !== "undefined" ? Flug.codeText(ab) : ""))[0] || null;
+    return Werkzeugkasten.abflugNamen(ab).join(" oder ") || null;
   },
   // Aussagen mit einem Abflughafen, den weder Stand noch Person noch Werkzeug hergeben
   flughafenFalsch(text) {
     const unser = this.flugAbName();
     if (!unser) return [];
     const du = [...(this.lauf.gespraech || [])].reverse().find((n) => n.role === "user")?.content || "", da = this.ergebnisseJetzt();
-    const belegt = new Set([unser, ...Werkzeugkasten.flughaefenIm(du), ...Werkzeugkasten.flughaefenIm(da)]);
+    const belegt = new Set([...Werkzeugkasten.flughaefenIm(unser), ...Werkzeugkasten.flughaefenIm(du), ...Werkzeugkasten.flughaefenIm(da)]);
     return Werkzeugkasten.saetze(text).filter((x) => !/\?\s*$/.test(x) && /\b(ab|von|flug|abflug|flughafen)\b/i.test(x)
-      && Werkzeugkasten.flughaefenIm(x).some((n) => !belegt.has(n)));
+      && (Werkzeugkasten.flughaefenIm(x).some((n) => !belegt.has(n))
+        // Einer, den es bei uns nicht gibt, als eingestellt ("ab Dortmund, Düsseldorf und Köln")
+        || (/\bab\b/i.test(x) && !!Werkzeugkasten.andererFlughafen(x) && !/\b(kein\w*|nicht|leider|statt|n(ä|ae)chst\w*|km|liegt)\b/i.test(x))));
   },
   // Saetze, die eine andere Zahl vorgelegter Haeuser nennen
   anzahlFalsch(text) {
