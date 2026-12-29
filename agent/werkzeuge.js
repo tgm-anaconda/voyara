@@ -20,9 +20,13 @@ const Werkzeuge = {
      wieder wie vorher - auch bei einem Abbruch (Muster wie beim Flugvergleich
      in werkzeugkasten.js). */
   EINSTELLEN_SCHNELLER: 1.8,
-  async schneller(fn) {
+  /* Orte noch einmal doppelt so schnell, die uebrigen Filter wie die Reisenden
+     (29.12.2026, Tom: "bei der Auswahl der unterschiedlichen Orte, da ist er
+     echt sehr, sehr langsam"). Gemessen: zehn Orte 4,1 s. */
+  ORTE_SCHNELLER: 2,
+  async schneller(fn, faktor = this.EINSTELLEN_SCHNELLER) {
     const vorher = Zeiger.tempo;
-    Zeiger.tempo = (vorher || 1) * this.EINSTELLEN_SCHNELLER;
+    Zeiger.tempo = (vorher || 1) * faktor;
     try { return await fn(); } finally { Zeiger.tempo = vorher; }
   },
 
@@ -423,7 +427,8 @@ const Werkzeuge = {
      Filtern und sortieren
      ================================================================== */
 
-  async filterSetzen(wunsch = {}) {
+  async filterSetzen(wunsch = {}) { return this.schneller(() => this.filterSetzenJetzt(wunsch)); },
+  async filterSetzenJetzt(wunsch = {}) {
     if (this.seite() !== "results") return this.fehlt("Die Filterspalte");
     const panel = this.finde("#filterPanel");
     if (!panel) return this.fehlt("Die Filterspalte");
@@ -522,6 +527,7 @@ const Werkzeuge = {
       const nenne = (x) => `${x.length === 1 ? "Region" : "Regionen"} ${x.length > 6 ? `${x.slice(0, 4).join(", ")} und ${x.length - 4} weitere` : x.join(", ")}`;
       const namenVon = (f) => [...panel.querySelectorAll(".js-ziel")].filter(f).map((x) => ZIEL_NACH_ID?.[x.value]?.name || x.value);
       const neu = namenVon((x) => soll.has(x.value) && !x.checked && !x.disabled), zuViel = namenVon((x) => !soll.has(x.value) && x.checked);
+      window.listeSpaeter = neu.length + zuViel.length > 1;
       if (neu.length) live("Setzt Regionsfilter"); else if (zuViel.length) live("Entfernt Regionsfilter");
       /* Jede Zeile frisch holen (26.12.2026): Aendert ein Haken die
          Preisspanne, zeichnet die Seite die Spalte neu. Die vorher
@@ -545,6 +551,10 @@ const Werkzeuge = {
       }
       if (weg.length) abgewaehlt.push(nenne(weg));
       if (namen.length) gesetzt.push(nenne(namen));
+    }, this.ORTE_SCHNELLER).finally(() => {
+      const offen = window.listeSpaeter === "offen";
+      window.listeSpaeter = false;
+      if (offen && typeof renderResults === "function") renderResults();
     });
 
     for (const b of wunsch.verpflegung || []) {
@@ -2095,28 +2105,29 @@ const Werkzeuge = {
           return b && typeof Politik !== "undefined" ? `${l} ${String(Politik.teilnote(b.anteilPositiv)).replace(".", ",")} von 10 in den Bewertungen` : `${l} in den Bewertungen nicht erwähnt`; } });
     }
     const gesehen = [], fehlt = [], werte = [];
-    // Nicht in den festen Listen: er sieht trotzdem bei Ausstattung und Bewertungen nach (26.12.2026)
-    if (unbekannt) {
-      for (const [sel, was] of [["#amenityPanel", "Ausstattung"], ["#reviewPanel .review-summary, #reviewPanel", "Bewertungen"]]) {
-        const el = document.querySelector(sel);
-        if (el && !Zeiger.abbruch) await Zeiger.lies(el, { dauer: schnell ? 450 : 650, hinweis: was });
-      }
-      werte.push("in Ausstattung und Bewertungen keine Angabe dazu");
-    }
+    /* Hoechstens drei Halte je Haus (28.12.2026, Tom): Beschreibung, Ausstattung,
+       der obere Teil der Bewertungen. Bisher fuhr er jede Angabe einzeln an, bei
+       einem Vergleich 19-mal je Haus. Die Werte sammelt er weiter vollstaendig. */
+    const beschreibung = document.querySelector("#aboutPanel .fact-row") || document.querySelector("#aboutPanel") || document.querySelector(".detail-head");
+    const ausstattung = document.querySelector("#amenityPanel .amenity-grid") || document.querySelector("#amenityPanel"), stimmen = document.querySelector("#reviewPanel .review-summary");
+    const halte = [];   // { el, was: [..], rang }
+    const halt = (el, was, rang) => { if (!el) return; const da = halte.find((x) => x.el === el); if (da) { if (!da.was.includes(was)) da.was.push(was); } else halte.push({ el, was: [was], rang }); };
+    if (unbekannt) { halt(ausstattung, "Ausstattung", 2); halt(stimmen, "Bewertungen", 3); werte.push("in Ausstattung und Bewertungen keine Angabe dazu"); }
+    const merkmalEls = liste.filter((x) => x.el?.closest("#amenityPanel")).map((x) => x.el), lageEls = liste.filter((x) => x.el?.closest(".fact-row")).map((x) => x.el);
     for (const { el, was, wert } of liste) {
-      if (Zeiger.abbruch) continue;
-      /* Steht die Angabe auf dieser Seite nicht (13.12.2026, Tom: "beim
-         ersten Hotel tatsaechlich gar nicht die Flugzeit sich angeguckt"):
-         sichtbar auf die Kennzahlen zeigen, "keine Angabe" sagen und es
-         weitergeben - nie still weiter, damit nichts geraten wird. */
-      if (!el) {
-        const ort = document.querySelector("#aboutPanel .fact-row") || document.querySelector(".detail-head");
-        if (ort) await Zeiger.lies(ort, { dauer: schnell ? 450 : 650, hinweis: `keine Angabe: ${was}` });
-        if (!fehlt.includes(was)) { fehlt.push(was); werte.push(`${was} keine Angabe`); }
-        continue;
-      }
-      await Zeiger.lies(el, { dauer: schnell ? 450 : 650, hinweis: was });   // Schnellblick kuerzer (12.12.2026)
+      /* Steht die Angabe auf dieser Seite nicht (13.12.2026): auf die Kennzahlen
+         zeigen, "keine Angabe" sagen und es weitergeben - damit nichts geraten wird. */
+      if (!el) { halt(beschreibung, `keine Angabe: ${was}`, 1); if (!fehlt.includes(was)) { fehlt.push(was); werte.push(`${was} keine Angabe`); } continue; }
+      if (el.closest("#amenityPanel")) halt(new Set(merkmalEls).size > 1 ? ausstattung : el, was, 2);
+      else if (el.closest("#reviewPanel")) halt(stimmen || el, was, 3);
+      else if (el.closest(".fact-row")) halt(new Set(lageEls).size > 1 ? beschreibung : el, was, 1);
+      else halt(el, was, 4);
       if (!gesehen.includes(was)) { gesehen.push(was); werte.push(wert ? wert(el) : was); }
+    }
+    const oben = (x) => x.el.getBoundingClientRect().top;
+    for (const h of halte.sort((x, y) => x.rang - y.rang).slice(0, 3).sort((x, y) => oben(x) - oben(y))) {
+      if (Zeiger.abbruch) break;
+      await Zeiger.lies(h.el, { dauer: (schnell ? 450 : 650) + Math.min(3, h.was.length - 1) * 250, hinweis: h.was.length > 2 ? ({ 1: "Beschreibung", 2: "Ausstattung", 3: "Bewertungen" }[h.rang] || h.was[0]) : h.was.join(", ") });
     }
     if (fehlt.length && typeof Kern !== "undefined") Kern.notieren?.("angabe_fehlt", { id, fehlt });
     return { ok: true, text: `${item.name}: ${gesehen.join(", ") || "angesehen"}${fehlt.length ? ` (auf der Seite keine Angabe: ${fehlt.join(", ")})` : ""}.`, daten: { id, gesehen, fehlt, werte } };

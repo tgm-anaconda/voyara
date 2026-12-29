@@ -382,7 +382,7 @@ const zaehleFuer = (feld, pred) => {
 };
 
 /* Verpflegung zaehlt mit ihrem Preis (22.12.2026, Tom: "da steht ueberall
-   18, aber wenn man Vollpension auswaehlt, sind nur noch 13"). Jedes Hotel
+   18, aber wenn man Vollpension auswaehlt, sind nur noch 13"). Fast jedes Hotel
    bietet alle Stufen an; `zaehleFuer` zaehlte deshalb nur "bietet es an".
    Mit der Verpflegung steigt aber der Nachtpreis, und Haeuser fallen ueber
    die Preisgrenze. Jetzt wird je Stufe gezaehlt, als waere genau sie
@@ -890,6 +890,11 @@ function renderResults() {
     ? ` · ${Reisedaten.text() ? `${Reisedaten.text()} · ` : ""}${Belegung.text()}` : "";
   document.getElementById("resultsCount").textContent =
     `${filtered.length} von ${pool().length} Ergebnissen${state.q ? ` für „${state.q}“` : ""}${belegungText}`;
+
+  /* Hakt der Agent mehrere Orte hintereinander an, laeuft oben die Zahl mit,
+     die Liste kommt einmal am Ende (29.12.2026, Tempo bei den Orten).
+     Klicks der Person zeichnen wie bisher sofort. */
+  if (window.listeSpaeter) { window.listeSpaeter = "offen"; return; }
 
   list.innerHTML = filtered.length
     ? filtered.map(cardFor).join("")

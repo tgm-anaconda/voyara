@@ -1714,8 +1714,11 @@ function bewertungenSuchen(item, begriff, max = 120, thema = null) {
   }
   // Je eine lobende und eine kritische Stimme zuerst - eine Auswahl, die
   // nur Lob zeigt, waere keine Auskunft, sondern Werbung
-  const lob = treffer.filter((r) => (r.rating || 0) >= 4);
-  const kritik = treffer.filter((r) => (r.rating || 0) < 4);
+  /* Lob oder Kritik entscheidet die Aussage zum Thema, nicht die Gesamtnote
+     (28.12.2026): Ein Gast mit 5 Sternen kann das Essen trotzdem kritisieren. */
+  const lobt = (r) => { const w = aspektId ? (r.aspekte || {})[aspektId] : null; return w > 0 ? true : w < 0 ? false : (r.rating || 0) >= 4; };
+  const lob = treffer.filter(lobt);
+  const kritik = treffer.filter((r) => !lobt(r));
   /* Zitiert wird der Satz, in dem der Begriff steht.
      ----------------------------------------------------------------
      Eine Bewertung hat bis zu fuenf Saetze ueber verschiedene Dinge. Wer
@@ -1739,7 +1742,7 @@ function bewertungenSuchen(item, begriff, max = 120, thema = null) {
     .map((r) => ({ r, satz: mitSatz(r) })).filter((x) => x.satz).slice(0, 3)
     .map(({ r, satz }) => ({ autor: r.author, note: r.rating, titel: r.title,
       text: satz, ganz: r.text,
-      tendenz: (r.rating || 0) >= 4 ? "lobend" : "kritisch" }));
+      tendenz: lobt(r) ? "lobend" : "kritisch" }));
 
   return {
     begriff: wort, aspekt: aspektId, label,

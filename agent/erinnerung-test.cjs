@@ -100,5 +100,16 @@ const zug = async (du, args, frage, profil = {}, x = {}) => { rufe = []; const l
   // Flugtage ohne genanntes Haus: nie still das erste der internen Liste
   { const y = ctx.HO.filter((h) => h.type !== "apartment"), a = y[0], b = y.find((h) => h.ziel !== a.ziel); const l = lauf("wann kann ich fliegen?", null, { flug: true, monat: 5, naechte: 7 }, { letzteVorlage: [a.id, b.id], kartenReihenfolge: [b.id, a.id] });
     const h = KN.flugtageHilfe.call({ lauf: l }); pruefe("Flugtage: verschiedene Regionen, er fragt", [h?.frage, h?.chips], [true, [b.name, a.name]]); }
+  // Echter Lauf 29.12.2026: Tag und "alles Erwachsene" blieben liegen, "doch kein Flug" fragte "ab ?"
+  { const T = "Zu dritt, alles Erwachsene, ab dem 3. Juni 10 Nächte nach Teneriffa in eine Ferienwohnung", M = { erwachsene: 3, ziel: "teneriffa", monat: 6, naechte: 10, typ: "apartment" };
+    antwort = { anreise: "2027-06-03", kinder: 0 }; let r = await zug(T, M, null, {}); pruefe("3. Juni und alles Erwachsene", [r.rufe, r.l.profil.anreise, r.l.profil.kinder, r.l.profil.erwachsene, r.l.profil.naechte], [1, "2027-06-03", 0, 3, 10]);
+    antwort = { anreise: null, kinder: null }; r = await zug(T, M, null, {}); pruefe("Modell bleibt dabei: nichts gesetzt", [r.l.profil.anreise ?? null, r.l.profil.kinder ?? null], [null, null]);
+    antwort = null; r = await zug("wir sind drei Erwachsene und fahren im Juni", { erwachsene: 3, monat: 6 }, null, {}); pruefe("ohne Tag, ohne 'alle': keine Zusatzlesung", r.rufe, 0);
+    antwort = { anreise: "2027-06-03" }; r = await zug("ab dem 3. Juni nach Kreta", { ziel: "kreta", monat: 6, anreise: "" }, null, {}); pruefe("leeres Anreisefeld wird erinnert", [r.rufe, r.l.profil.anreise], [1, "2027-06-03"]);
+    const Z = "im Juli für 2 Wochen nach Kreta"; antwort = { wochen: 2 }; r = await zug(Z, { ziel: "kreta", monate: [7] }, null, {}); pruefe("2 Wochen ueberlesen: erinnert", [r.rufe, r.l.profil.naechte], [1, 14]);
+    antwort = { naechte: null, wochen: null }; r = await zug(Z, { ziel: "kreta", monate: [7] }, null, {}); pruefe("Modell bleibt dabei: keine Dauer", [r.rufe, r.l.profil.naechte ?? null], [1, null]);
+    antwort = null; for (const t of ["wir reisen in 2 Wochen nach Kreta", "im Juli nach Kreta"]) { r = await zug(t, { ziel: "kreta" }, null, {}); pruefe(`keine Dauer: ${t}`, [r.rufe, r.l.profil.naechte ?? null], [0, null]); }
+    r = await zug("10 Nächte nach Kreta", { ziel: "kreta", naechte: 10 }, null, {}); pruefe("Dauer schon da: keine Zusatzlesung", [r.rufe, r.l.profil.naechte], [0, 10]);
+    r = await zug("ach komm, doch kein Flug", { flug: false, flugAb: "" }, null, { flug: true, flugAb: "Köln" }); pruefe("leerer Flughafen: keine Rueckfrage", [r.l.profil.flug, r.l.verworfenWert?.flugAb ?? null], [false, null]); }
   console.log(`${gut} richtig, ${schlecht} falsch`); process.exit(schlecht ? 1 : 0);
 })();

@@ -70,7 +70,7 @@ pruefe("Bezug: nichts offen, kein Zusatz", W.frageBezug({}), "");
 const zw = (text, lauf = {}) => W.zwang({}, { letzteVorlage: ["h1", "h2", "h3"], gespraech: [{ role: "user", content: text }], zugSeit: 1, ...lauf });
 pruefe("Vergleich bei offener Flugfrage: kein Hotelvergleich", zw("was ist der unterschied zwischen den dreien?", { flugFrageOffen: "klasse" }) === "haus_details" ? "haus_details" : "frei", "frei");
 pruefe("'wie unterscheiden sich die klassen?': kein Hotelvergleich", zw("wie unterscheiden sich die klassen?") === "haus_details" ? "haus_details" : "frei", "frei");
-pruefe("Vergleich: das Modell sagt Hausfrage", zw("worin unterscheiden sie sich?", { hausfrage: { zug: 1, ids: [], vergleich: "unterschiede", angaben: [], bewertungen: [] } }), "haus_details");
+pruefe("Vergleich: das Modell sagt Hausfrage", zw("worin unterscheiden sie sich?", { hausfrage: { zug: 1, ids: [], vergleich: "unterschiede", angaben: [], bewertungen: [] } }), "haeuser_vergleichen");
 pruefe("Vergleich: ohne Entscheidung des Modells nichts erzwingen", zw("worin unterscheiden sie sich?") || "frei", "frei");
 
 /* 6. Dieselbe Aktion zweimal hintereinander nur nach Rueckfrage. */

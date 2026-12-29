@@ -390,6 +390,7 @@ const Werkzeugkasten = {
           flugStopps: { type: "string", enum: ["direkt", "umstieg", "egal"], description: "direkt = nur Direktfluege ('ohne Umsteigen', 'nonstop'); umstieg = sie will gezielt Fluege mit Umstieg sehen oder nehmen ('gibt es auch einen Umstiegsflug, der billiger ist?'); egal = beides ist in Ordnung. Nur, wenn die Person es als Bedingung nennt; 'waere schoen, muss aber nicht' ist egal." },
           flugKoffer: { type: "boolean", description: "true = mit Aufgabegepaeck (Koffer); false = nur Handgepaeck. Nur, wenn die Person es sagt." },
           flugZeit: { type: "string", enum: ["frueh", "mittag", "abend", "egal"], description: "Wann die Person am liebsten hinfliegt (frueh = morgens/vormittags, abend = nachmittags/abends). Nur, wenn sie es sagt." },
+          flugSuche: { type: "string", enum: ["andere", "guenstigste", "teuerste", "frueheste", "spaeteste", "kuerzeste"], description: "Nur im Buchungsformular: Sie will die Verbindungen sehen oder eine andere als die gesetzte. andere = 'zeig mir andere Fluege', 'such mir einen anderen Flug'; sonst, wonach sie sucht: 'der teuerste', 'der billigste', 'der frueheste', 'der spaeteste', 'der schnellste' (kuerzeste). Tageszeit, Umstieg, Klasse, Koffer und Flughafen kommen zusaetzlich in ihre eigenen Felder." },
           /* Fuer die Buchungsstrecke. Zwei gleich lange Listen statt einer
              Liste von Objekten: Verschachtelte Schemata bekommt das Modell
              deutlich haeufiger falsch, und ein Name ohne Geburtsdatum ist
@@ -592,6 +593,8 @@ const Werkzeugkasten = {
           flugKoffer: { type: "boolean", description: "true = mit Koffer, false = nur Handgepaeck - nur, wenn die Person es gerade gesagt hat" },
           flugZeit: { type: "string", enum: ["frueh", "mittag", "abend", "egal"], description: "Gewuenschte Abflugzeit, wenn gerade genannt" },
           flugStopps: { type: "string", enum: ["direkt", "umstieg", "egal"], description: "direkt = nur Direktfluege, umstieg = gezielt mit Umstieg, egal = beides in Ordnung - wenn gerade genannt" },
+          flugAb: text("Abflughafen, wenn gerade genannt"),
+          flugSuche: { type: "string", enum: ["andere", "guenstigste", "teuerste", "frueheste", "spaeteste", "kuerzeste"], description: "Wenn sie gerade eine andere Verbindung will oder sagt, wonach sie sucht ('die teuerste')" },
         }, ["id"]),
       f("buchung_abschliessen",
         "Schliesst die vorbereitete Buchung ab (Freigabe 'buchen', oder 'vorbereiten' nach klarem Ja der Person). Es wird nichts wirklich gebucht, die Seite ist ein Prototyp.",
@@ -932,6 +935,18 @@ const Werkzeugkasten = {
     for (const [f, re] of Object.entries(VERNEINT)) if (re && a[f] !== "ohne" && !raus.some((y) => y.felder.includes(f)) && this.wortVerneint(du, re)) raus.push({ thema: `verneint_${f}`, felder: [f], leer: [f],
       hinweis: `Du hast bei ${f} "${a[f]}" eingetragen. Im Satz steht das vielleicht verneint. Will sie es, trag es wieder ein, will sie etwas anderes, das, sonst null.` });
     for (const f of ["anreiseBis", "anreiseAb"]) if (hat(a[f]) && !this.TAG_ANHALT.test(du)) raus.push({ thema: `geraten_${f}`, felder: [f], leer: [f], hinweis: `Du hast bei ${f} "${a[f]}" eingetragen, im Satz scheint kein Datum zu stehen. Ergibt es sich nicht klar aus ihren Worten: null.` });
+    /* "ab dem 3. Juni" und nur der Monat eingetragen, "alles Erwachsene" und keine
+       Kinderzahl (29.12.2026, echter Lauf): Der Agent fragte beides noch einmal. */
+    const tagS = !hat(a.anreise) && !hat(a.von) && a.nachricht_art !== "frage" ? this.tagAusText(du) : null;
+    if (tagS?.monat && !(p.anreise && +p.anreise.slice(5, 7) === tagS.monat && +p.anreise.slice(8) === tagS.tag) && !this.wortVerneint(du, new RegExp(`\\b0?${tagS.tag}\\b`))) raus.push({ thema: "anreise", felder: ["anreise"],
+      hinweis: `Im Satz steht vielleicht ein Anreisetag: ${tagS.tag}.${tagS.monat}. Reisen sie an dem Tag an, trag ihn in anreise ein. Ist es das Ende der Reise, eine Frist oder etwas anderes: null.` });
+    /* "im Juli fuer 2 Wochen" und keine Dauer eingetragen (29.12.2026, aufgezeichnete
+       Antwort): Er fragte danach noch einmal. "In 2 Wochen" sagt, wann es losgeht. */
+    if (!frage && !p.naechte && !["naechte", "wochen", "dauer_aenderung"].some((f) => hat(a[f])) && !raus.some((y) => y.felder.includes("naechte"))
+      && /(?<!\b(in|vor|seit)\s)(?<![\d.,-])\b(\d{1,2}|eine|zwei|drei|vier|f(ü|ue)nf|sechs|sieben|acht|neun|zehn|zw(ö|oe)lf|vierzehn)\s+(n(ä|ae)chte?|wochen?|tage?)\b(?!\s+(vor|sp(ä|ae)ter|fr(ü|ue)her))/i.test(du)) raus.push({ thema: "dauer", felder: ["naechte", "wochen"],
+      hinweis: "Im Satz steht vielleicht, wie lange die Reise dauern soll. Trag Naechte in naechte oder Wochen in wochen ein. Ist etwas anderes gemeint, zum Beispiel wann es losgeht: null." });
+    if (a.kinder == null && p.kinder == null && /(?<![a-zäöüß])(alle[s]?|nur|lauter|ausschlie(ß|ss)lich)\s+(sind\s+|schon\s+|volle\s+)*(erwachsen|vollj(ä|ae)hrig)/i.test(du)) raus.push({ thema: "keineKinder", felder: ["kinder"],
+      hinweis: "Sie sagt vielleicht, dass alle erwachsen sind. Dann kinder = 0, sonst null." });
     // Ein Feiertag und trotzdem mehrere Monate (28.12.2026, Tom: "ueber ostern" -> Maerz und April)
     const ankE = !p.monat && Array.isArray(a.monate) && a.monate.length > 1 ? this.zeitanker(du) : null;
     if (ankE?.sicher) {
@@ -982,6 +997,8 @@ const Werkzeugkasten = {
       const genannt = this.hausNennungen(l, true).map((x) => `"${x.wort}" ist ${typeof getItemById === "function" ? getItemById(x.id)?.name : ""} (${x.id})`);
       raus.push({ thema: "hausfrage", felder: ["hausfrage"], hinweis: `Fragt sie etwas zu den Haeusern? Dann trag in hausfrage die ids und das Thema ein. ${genannt.length ? `${genannt.join(", ")}. ` : ""}"Das erste", "das zweite" meint immer den Platz auf dem Bildschirm, nie den Rang. Fragt sie nichts zu Haeusern: leere Listen.` });
     }
+    // Im Buchungsformular: etwas zum Flug gesagt, aber nicht eingetragen (28.12.2026)
+    raus.push(...this.flugErinnerung(a, l, du));
     // Ein Eintrag im FAQ koennte passen
     if (!a.faq_eintrag && !frage && !hf && !["anweisung", "einwand"].includes(a.nachricht_art) && (fragt || this.FRAGE_HINWEIS.test(du.trim())) && typeof faqSuchen === "function") {
       let t = null; try { t = faqSuchen(du, 1)[0]; } catch { t = null; }
@@ -989,6 +1006,14 @@ const Werkzeugkasten = {
       if (id && (!haeuser.length || !a.nachricht_art)) raus.push({ thema: "faq", felder: ["faq_eintrag"], hinweis: `Der Eintrag "${this.faqListe().find((e) => e.id === id)?.frage || id}" (${id}) koennte ihre Frage beantworten. Passt er oder ein anderer genau, trag ihn ein, sonst null.`, probe: { faq_eintrag: id } });
     }
     return raus;
+  },
+  flugErinnerung(a, l, du) {
+    if (!this.flugInKasse()) return [];
+    const FELD = [["flugStopps", /umst(ie|ei)g|direktfl|nonstop|zwischen(stopp|landung)|(nur|lieber|doch|bitte) direkt/i], ["flugZeit", /\b(morgens|vormittags?|fr(ü|ue)hs?|mittags?|nachmittags?|a[bg]e?n?ds?|sp(ä|ae)t(er)?)\b/i], ["flugKlasse", /business|premium|economy|erste klasse/i],
+      ["flugKoffer", /koffer|handgep(ä|ae)ck/i], ["flugSuche", /(ander\w*|teuerst\w*|billigst\w*|g(ü|ue)nstigst\w*|fr(ü|ue)hest\w*|sp(ä|ae)test\w*|schnellst\w*|k(ü|ue)rzest\w*) (fl(u|ü|ue)g|verbindung|flieger)/i]];
+    const zumFlug = /fl(u|ü|ue)g|flieg|verbindung|umst(ie|ei)g|airline/i.test(du) || !!l.flugWartet;
+    const fehlt = zumFlug ? FELD.filter(([f, re]) => a[f] == null && re.test(du)).map(([f]) => f) : [];
+    return fehlt.length ? [{ thema: "flugwunsch", felder: fehlt, hinweis: "Im Satz scheint etwas zu den Fluegen zu stehen, das du nicht eingetragen hast. Will sie solche Verbindungen sehen oder nehmen, trag es ein. Will sie nur etwas wissen, ohne einen anderen Flug zu wollen: null." }] : [];
   },
   // Regionen im Satz und ob er nur daraus besteht
   zielImText(satz, lauf) {
@@ -1149,7 +1174,7 @@ const Werkzeugkasten = {
     // Das Modell hat die Haeuser schon in stand_merken bestimmt: der erzwungene Aufruf folgt dem
     if (stufe === 1 && kern?.lauf && ["haus_details", "bewertungen_lesen"].includes(name)) {
       const hfA = this.hausfrageJetzt(kern.lauf);
-      if (hfA?.ids.length && !hfA.ids.includes(a.id)) a.id = hfA.ids[0];
+      if (hfA?.ids.length && !hfA.ids.includes(a.id) && !this.vergleichsHaeuser(kern.lauf, a)) a.id = hfA.ids[0];   // beim Vergleich zaehlen beide Eintraege (29.12.2026)
     }
     if (a.id && stufe === 1 && ["haus_oeffnen", "haus_details", "merken", "buchung_vorbereiten", "bewertungen_lesen"].includes(name)) {
       const anders = this.hausWiderspruch(a.id, kern.lauf);
@@ -1232,6 +1257,9 @@ const Werkzeugkasten = {
         hinweis: "Die Person hat eben keine Anweisung gegeben, sondern etwas gefragt oder eingewandt. Geh erst darauf ein. Wenn sie danach wirklich vorlegen oder buchen will, sagt sie es - dann geht es." } };
     }
     if (this.BRAUCHT[name] && !kern.darf(this.BRAUCHT[name])) {
+      // Buchen darf er nicht, aber der Flugwunsch darin gilt (28.12.2026)
+      const fw = name === "buchung_vorbereiten" ? await this.flugWerteAusAufruf(kern, a) : null, fenster = fw ? await this.flugWunschInKasse(kern, fw.a, fw.neu) : null;
+      if (fenster) return fenster;
       kern.notieren("gesperrt", { wollte: name, freigabe: kern.freigabe() });
       const f = FREIGABE.find((x) => x.id === kern.freigabe());
       return { ergebnis: { fehler: "nicht freigegeben", deineFreigabe: f?.lang || kern.freigabe(), noetig: this.BRAUCHT[name],
@@ -1557,7 +1585,19 @@ const Werkzeugkasten = {
      Die Rueckfrage, wenn es danach zu wenige sind, kommt nicht von hier,
      sondern von `engstelleRueckfrage` - die kennt die Lockerungen. Hier
      steht nur die Auskunft. */
-  folgenSatz(p, vorher, geaendert) {
+  // Die zuletzt im Chat genannte Hotelzahl; undefined = kein Chat da (Aufruf ohne Lauf)
+  zuletztGesagteZahl(lauf) {
+    if (!lauf) return undefined;
+    const wort = "(?:Hotels?|Ferienwohnungen?|Unterkünfte|Unterkunft|Häuser|Haus)";
+    for (const n of [...(lauf.verlauf || [])].reverse()) {
+      if (n?.rolle !== "bot") continue;
+      const alle = [...String(n.text || "").matchAll(new RegExp(`(?:jetzt sind es|(?:^|\\D))\\s?(\\d[\\d.]*)(?=\\s+(?:passende[nr]?\\s+)?${wort}\\b|\\s+statt|\\.$)`, "g"))];
+      if (alle.length) return Number(alle[alle.length - 1][1].replace(/\./g, ""));
+    }
+    return null;
+  },
+
+  folgenSatz(p, vorher, geaendert, lauf = null) {
     const feld = (geaendert || []).find((f) => this.EINSCHNEIDEND[f]
       && p[f] != null && p[f] !== false && (vorher?.[f] == null || vorher[f] === false));
     if (!feld) return null;
@@ -1574,10 +1614,14 @@ const Werkzeugkasten = {
     /* "Mit X bleiben ..." statt "X ist eine Bedingung: ...": Die zweite
        Form brach bei der Mehrzahl ("Nur reduzierte Haeuser IST eine
        Bedingung", "Mindestens 5 Sterne IST"). Gemessen am 19.11.2026. */
+    /* "statt N" nur mit der Zahl, die im Chat stand (28.12.2026, Tom: "144 statt
+       342", gesagt war vorher 358). Mehrere Vorgaben auf einmal verschieben sie. */
+    const gesagt = this.zuletztGesagteZahl(lauf);
+    if (gesagt !== undefined && gesagt !== vorZahl) return `Mit ${was} bleiben ${jetztZahl} ${art}${gesagt > jetztZahl ? ` statt ${gesagt}` : ""}.`;
     return `Mit ${was} bleiben ${jetztZahl} ${art} statt ${vorZahl} - die anderen fallen damit raus.`;
   },
 
-  aenderungsSatz(p, vorher, geaendert) {
+  aenderungsSatz(p, vorher, geaendert, lauf = null) {
     if (!p || !vorher || !(geaendert || []).length) return null;
     // Nur Felder, die der Kern erklaeren kann, und nur echte Korrekturen
     const feld = geaendert.find((f) => this.AENDERUNG_FELDER[f]
@@ -1585,7 +1629,7 @@ const Werkzeugkasten = {
     /* Eine Vorgabe, die zum ersten Mal dasteht, hat keinen Vorgaenger -
        und lief deshalb stumm durch. Fuer die einschneidenden sagt der
        Kern jetzt, was sie kosten. Begruendung bei EINSCHNEIDEND. */
-    if (!feld) return this.folgenSatz(p, vorher, geaendert);
+    if (!feld) return this.folgenSatz(p, vorher, geaendert, lauf);
     /* Die Richtung hat ihren eigenen, besseren Satz - der nennt die
        Regionen beim Namen. Zwei Saetze ueber dieselbe Aenderung waeren
        einer zu viel. */
@@ -1602,6 +1646,8 @@ const Werkzeugkasten = {
       : (feld === "kinder" && !vorher[feld]) ? `Mit ${p[feld] === 1 ? "einem Kind" : wort(p[feld])}` : `Mit ${wort(p[feld])} statt ${wort(vorher[feld])}`;
     const art = this.artWort(p, true);
     if (vorZahl !== jetztZahl) {
+      const gesagt = this.zuletztGesagteZahl(lauf);
+      if (gesagt !== undefined && gesagt !== vorZahl) return `${anfang} sind es jetzt ${jetztZahl} ${art}${gesagt && gesagt !== jetztZahl ? ` statt ${gesagt}` : ""}.`;
       const unterschied = Math.abs(jetztZahl - vorZahl);
       const richtung = jetztZahl > vorZahl ? (unterschied === 1 ? "kommt" : "kommen") : (unterschied === 1 ? "fällt" : "fallen");
       return `${anfang} ${richtung} ${this.artZahl(unterschied, p)} `
@@ -1885,6 +1931,27 @@ const Werkzeugkasten = {
     };
   },
 
+  // "bis 20 Grad" statt "eher kalt", sobald die Person eine Grenze genannt hat (28.12.2026)
+  richtungWort(p) {
+    if (p?.mindestGrad == null || !["warm", "kalt"].includes(p.richtung)) return null;
+    return `${p.richtung === "warm" ? "ab" : "bis"} ${p.mindestGrad} Grad`;
+  },
+
+  /* Der erste Satz zu einer Gradgrenze (28.12.2026, Tom: "14 Regionen statt 6" -
+     von 6 war nie die Rede). Kein Vergleich, solange keine Liste gesagt wurde. */
+  gradSatz(p) {
+    if (p?.mindestGrad == null || !p.monat || typeof grad !== "function" || typeof MONATSNAMEN === "undefined") return null;
+    const warm = p.richtung === "warm";
+    const ids = this.regionenMitHaeusern(p, p.zieleAuswahl?.length ? p.zieleAuswahl : p.zieleErlaubt).filter((id) => ZIEL_NACH_ID[id]);
+    const passt = (id) => { const g = grad(ZIEL_NACH_ID[id], p.monat); return g != null && (warm ? g >= p.mindestGrad : g <= p.mindestGrad); };
+    if (!ids.length || !ids.every(passt)) return null;
+    const mit = ids.sort((a, b) => (warm ? 1 : -1) * (grad(ZIEL_NACH_ID[b], p.monat) - grad(ZIEL_NACH_ID[a], p.monat)))
+      .map((id) => `${ZIEL_NACH_ID[id].name} (${grad(ZIEL_NACH_ID[id], p.monat)} Grad)`);
+    const auf = (l) => (l.length > 1 ? `${l.slice(0, -1).join(", ")} und ${l[l.length - 1]}` : l[0]);
+    const kopf = `${warm ? "Ab" : "Bis"} ${p.mindestGrad} Grad gibt es im ${MONATSNAMEN[p.monat - 1]} ${mit.length === 1 ? "eine Region" : `${mit.length} Regionen`}`;
+    return mit.length <= 4 ? `${kopf}: ${auf(mit)}.` : `${kopf}, zum Beispiel ${auf(mit.slice(0, 3))}.`;
+  },
+
   richtungKorrektur(p, vorher) {
     if (!Array.isArray(vorher) || !vorher.length || !p?.zieleErlaubt?.length) return null;
     if (typeof ZIEL_NACH_ID === "undefined") return null;
@@ -1970,10 +2037,10 @@ const Werkzeugkasten = {
     /* Zweites Mal und spaeter: der Unterschied statt der ganzen Liste. */
     const vorher = kern.lauf.richtungRegionen;
     if (vorher) {
-      const k = this.richtungKorrektur(p, vorher);
+      const k = (kern.lauf.richtungStill ? this.gradSatz(p) : null) || this.richtungKorrektur(p, vorher);
       if (k) {
         kern.lauf.richtungRegionen = ((p.zieleAuswahl?.length ? p.zieleAuswahl : p.zieleErlaubt) || []).slice();
-        kern.lauf.richtungGesagt = k;
+        kern.lauf.richtungGesagt = k; kern.lauf.richtungStill = false;
         // Die neue Lage ist damit gesagt - sonst folgte im naechsten Zug
         // dieselbe Erklaerung noch einmal ganz (21.11.2026)
         kern.lauf.richtungWorueber = JSON.stringify([p.richtung, p.mindestGrad ?? null, (p.zieleErlaubt || []).slice().sort()]);
@@ -1998,7 +2065,7 @@ const Werkzeugkasten = {
        Der Abdruck wird trotzdem gesetzt, damit eine spaetere Korrektur
        den Unterschied sagt statt der ganzen Liste. */
     if (this.spanneRueckfrage(p, kern.lauf)) {
-      kern.lauf.richtungRegionen = (p.zieleErlaubt || []).slice();
+      kern.lauf.richtungRegionen = (p.zieleErlaubt || []).slice(); kern.lauf.richtungStill = true;   // gemerkt, aber nicht gesagt
       kern.lauf.richtungWorueber = JSON.stringify([p.richtung, p.mindestGrad ?? null, (p.zieleErlaubt || []).slice().sort()]);
       return;
     }
@@ -2015,7 +2082,7 @@ const Werkzeugkasten = {
        Satz, auch wenn das Ende anders lautet. */
     const worueber = JSON.stringify([p.richtung, p.mindestGrad ?? null, (p.zieleErlaubt || []).slice().sort()]);
     if (kern.lauf.richtungGesagt === satz || kern.lauf.richtungWorueber === worueber) return;
-    kern.lauf.richtungGesagt = satz;
+    kern.lauf.richtungGesagt = satz; kern.lauf.richtungStill = false;
     kern.lauf.richtungWorueber = worueber;
     kern.lauf.richtungRegionen = (p.zieleErlaubt || []).slice();
     this.ableiten(kern, "richtung", satz);
@@ -2343,11 +2410,17 @@ const Werkzeugkasten = {
      und fragt am Ende, ob er drei heraussuchen soll. */
   async flugFensterBereit(kern, item, pf) {
     if (typeof Fluege === "undefined" || typeof Flug === "undefined") return false;
-    if (Fluege.offen) return true;
     const id = (sel) => document.getElementById(sel);
     const info = this.flugAuswahl(item, { ...pf, flug: true, flugZeit: null }).info || {};
+    if (Fluege.offen) {
+      const zeigt = Fluege.daten?.kandidaten?.[0]?.flug?.fromCode;
+      if (!info.ort || !zeigt || zeigt === info.ort) return true;
+      Fluege.schliessen(true, "anderer_flughafen");   // "doch ab Koeln": dieselbe Liste, anderer Flughafen (28.12.2026)
+    }
     kern.sperreAn();
     try {
+      // Schon auf der Pruefseite: erst zurueck, dort steht der Flug
+      if (!id("cFlugWahl") && !id("cFlugMit") && id("backBtn")) { await Zeiger.klicke(id("backBtn"), { hinweis: "Zurück" }); await Zeiger.warte(250); }
       if (!Flug.get().mit && id("cFlugMit")) { await Zeiger.klicke(id("cFlugMit"), { hinweis: "Flug dazubuchen" }); await Zeiger.warte(200); }
       const codes = Flug.abListe();
       if (info.ort && !(codes.length === 1 && codes[0] === info.ort) && id("cFlugAb")) { await Zeiger.setzeWert(id("cFlugAb"), info.ort, { hinweis: "Abflughafen" }); await Zeiger.warte(200); }
@@ -2362,7 +2435,7 @@ const Werkzeugkasten = {
     return !!Fluege.offen;
   },
   // Was beantwortet ist, sichtbar im Fenster einstellen; liefert, was neu eingestellt wurde
-  async flugFilterNachziehen(kern, pf) {
+  async flugFilterNachziehen(kern, pf, auch = []) {
     if (typeof Fluege === "undefined" || !Fluege.offen) return [];
     const ziel = {};
     if (pf.flugKlasse) ziel.klasse = pf.flugKlasse;
@@ -2393,7 +2466,7 @@ const Werkzeugkasten = {
           geklickt = true;
         }
         // Gesagt wird nur, was wirklich eingestellt ist
-        if (geklickt && !(Fluege.filterKlicks ? Fluege.filterKlicks(name, ziel[name]) : []).length) neu.push(WORT[name](ziel[name]));
+        if ((geklickt || auch.includes(name)) && !(Fluege.filterKlicks ? Fluege.filterKlicks(name, ziel[name]) : []).length) neu.push(WORT[name](ziel[name]));
       }
     } finally { Fluege.agentStellt = false; kern.sperreAus(); }
     return neu;
@@ -2812,7 +2885,7 @@ const Werkzeugkasten = {
       const je = [["direkt", (x) => !x.stops], ["mit Umstieg", (x) => !!x.stops]].map(([n, g]) => { const l = hier.filter(g);
         return l.length ? `${n} ab ${min(l)} (${Object.keys(ZEIT).map((z) => [ZEIT[z], min(l.filter((x) => x.zeitfenster === z))]).filter((x) => x[1]).map((x) => x.join(" ")).join(", ")})` : `${n}: keine`; }).join("; ");
       const orte = [...new Set(alle.map((x) => x.fromCode))].filter((c) => c !== f.fromCode).map((c) => { const l = alle.filter((x) => x.fromCode === c); return `${l[0].from} ${min(l)}`; }).join(", ");
-      return `GESETZTER FLUG: ${f.airline} ab ${f.from} ${f.depart} Uhr, ${f.stops ? "mit Umstieg" : "direkt"}, ${euro(this.flugKosten(f, p))} fuer alle hin und zurueck. Guenstigste Preise ab ${f.from} fuer alle: ${je}.${orte ? ` Ab anderen Flughaefen: ${orte}.` : ""} Fragen zu Fluegen beantwortest du nur mit diesen Zahlen. Will sie einen anderen (Umstieg, Uhrzeit, Klasse, Koffer, Flughafen), trag den Wunsch in stand_merken ein - die Seite oeffnet dann das Flugfenster mit den passenden Verbindungen. `;
+      return `GESETZTER FLUG: ${f.airline} ab ${f.from} ${f.depart} Uhr, ${f.stops ? "mit Umstieg" : "direkt"}, ${euro(this.flugKosten(f, p))} fuer alle hin und zurueck. Guenstigste Preise ab ${f.from} fuer alle: ${je}.${orte ? ` Ab anderen Flughaefen: ${orte}.` : ""} Fragen zu Fluegen beantwortest du nur mit diesen Zahlen. Will sie einen anderen (Umstieg, Uhrzeit, Klasse, Koffer, Flughafen), trag den Wunsch in stand_merken ein (flugStopps, flugZeit, flugKlasse, flugKoffer, flugAb; flugSuche fuer 'einen anderen', 'den teuersten', 'den fruehesten') - die Seite oeffnet dann das Flugfenster mit den passenden Verbindungen. `;
     } catch { return ""; }
   },
   flugVorherMerken(kern) {
@@ -2823,26 +2896,86 @@ const Werkzeugkasten = {
     const v = kern.lauf.flugVorher; kern.lauf.flugVorher = null;
     const l = (Fluege.daten?.kandidaten || []).filter((k) => k.flug);
     if (!l.length) return "";
+    const such = this.FLUG_SUCHE[kern.lauf.flugSuche];
+    if (such) {
+      const e = [...l].sort((x, y) => such.nach(x, y) || x.preis - y.preis)[0], pr = this.flugKosten(e.flug, kern.lauf.profil || {}), eu = (x) => `${x.toLocaleString("de-DE")} €`, u = v ? pr - v.preis : null;
+      return `${such.satz(e.flug)} (${e.flug.airline}, Abflug ${e.flug.depart} Uhr) und kostet ${eu(pr)} für alle${u == null ? "" : u === 0 ? ", genauso viel wie dein bisheriger Flug" : `, ${eu(Math.abs(u))} ${u < 0 ? "weniger" : "mehr"} als dein bisheriger Flug`}. `;
+    }
     const p = kern.lauf.profil || {}, b = Math.min(...l.map((k) => this.flugKosten(k.flug, p))), euro = (x) => `${x.toLocaleString("de-DE")} €`;
     const d = v ? b - v.preis : null;
     return `Die günstigste kostet ${euro(b)} für alle${d == null ? "" : d === 0 ? ", genauso viel wie dein bisheriger Flug" : `, ${euro(Math.abs(d))} ${d < 0 ? "weniger" : "mehr"} als dein bisheriger Flug`}. `;
   },
   FLUG_WUNSCH: ["flugStopps", "flugZeit", "flugKlasse", "flugKoffer", "flugAb"],
+  // Wonach sie die Verbindungen sucht: Reihenfolge der Liste und der Satz dazu
+  FLUG_SUCHE: (() => {
+    const min = (t) => { const [h, m] = String(t).split(":").map(Number); return (h || 0) * 60 + (m || 0); };
+    const dauer = (t) => { const h = /(\d+)\s*(h|Std)/i.exec(t || ""), m = /(\d+)\s*(m|Min)/i.exec(t || ""); return (h ? +h[1] * 60 : 0) + (m ? +m[1] : 0); };
+    return {
+      guenstigste: { nach: (x, y) => x.preis - y.preis, satz: () => "Ganz oben steht die günstigste" },
+      teuerste: { nach: (x, y) => y.preis - x.preis, satz: () => "Ganz oben steht die teuerste" },
+      frueheste: { nach: (x, y) => min(x.flug.depart) - min(y.flug.depart), satz: () => "Ganz oben steht die früheste" },
+      spaeteste: { nach: (x, y) => min(y.flug.depart) - min(x.flug.depart), satz: () => "Ganz oben steht die späteste" },
+      kuerzeste: { nach: (x, y) => dauer(x.flug.duration) - dauer(y.flug.duration), satz: (f) => `Ganz oben steht die kürzeste mit ${f.duration}` },
+    };
+  })(),
+  // Im Buchungsformular ist ein Flug angehakt
+  flugInKasse() {
+    return typeof STELLSCHRAUBEN !== "undefined" && STELLSCHRAUBEN.flugEmpfehlung === false && typeof Werkzeuge !== "undefined" && Werkzeuge.seite?.() === "checkout"
+      && typeof Kasse !== "undefined" && typeof Fluege !== "undefined" && typeof Flug !== "undefined" && !!Flug.get().mit;
+  },
+  /* Flugwuensche, die das Modell bei buchung_vorbereiten statt bei stand_merken
+     eintraegt (28.12.2026). In Toms Lauf stand "abend" und "umstieg" richtig im
+     falschen Werkzeug und ging verloren. Der Wert des Modells zaehlt, egal wo er
+     steht - nur nicht, wenn die Nachricht gar nichts zum Flug sagt. */
+  FLUG_ANHALT: /fl(u|ü|ue)g|flieg|umst|direkt|stopp|zwischen|nonstop|morg|fr(ü|ue)h|mittag|a[bg]e?n?d|sp(ä|ae)t|uhr|koffer|gep(ä|ae)ck|klasse|busi|premi|econ|teuer|g(ü|ue)nst|billig|schnell|k(ü|ue)rz|verbindung|airline|\bab [A-ZÄÖÜ]/i,
+  async flugWerteAusAufruf(kern, a) {
+    if (!this.flugInKasse()) return null;
+    const p = (kern.lauf.profil ||= {}), text = String([...(kern.lauf.gespraech || [])].reverse().find((n) => n.role === "user")?.content || "");
+    // Fehlt auch hier etwas, liest das Modell den Satz noch einmal (stand_merken lief in diesem Zug nicht)
+    const l = kern.lauf, punkte = l.erinnert?.zug === l.zugSeit && l.erinnert.du === text ? [] : this.flugErinnerung(a, l, text);
+    if (punkte.length && typeof Modell !== "undefined" && Modell.erinnern) {
+      l.erinnert = { zug: l.zugSeit, du: text, nein: [], ohne: punkte.map((x) => x.thema) };
+      await this.erinnerungLesen(a, kern, text, punkte);
+    }
+    const da = [...this.FLUG_WUNSCH, "flugSuche"].filter((x) => a[x] != null && a[x] !== "");
+    if (!da.length || !this.FLUG_ANHALT.test(text)) return null;
+    const alt = kern.lauf.flugVorher; this.flugVorherMerken(kern);
+    if (alt) kern.lauf.flugVorher = alt;
+    const neu = [];
+    for (const x of da) {
+      if (x === "flugSuche") continue;
+      if (x === "flugZeit" && a[x] === "egal") { if (p.flugZeit) { p.flugZeitEgal = true; delete p.flugZeit; neu.push(x); } continue; }
+      if (x === "flugAb" && !Flug.code(a[x])) continue;
+      if (p[x] === a[x]) continue;
+      p[x] = a[x]; (p.vonPerson ||= {})[x] = true; neu.push(x);
+      if (x === "flugZeit") delete p.flugZeitEgal;
+    }
+    kern.notieren("flug_werte_aus_aufruf", { felder: da, neu });
+    return { a: Object.fromEntries(da.map((x) => [x, a[x]])), neu };
+  },
   async flugWunschInKasse(kern, a, geaendert) {
     if (typeof STELLSCHRAUBEN === "undefined" || STELLSCHRAUBEN.flugEmpfehlung !== false || typeof Werkzeuge === "undefined" || Werkzeuge.seite?.() !== "checkout" || typeof Kasse === "undefined" || typeof Fluege === "undefined") return null;
     const l = kern.lauf, p = l.profil || {}, neu = this.FLUG_WUNSCH.filter((f) => a[f] != null);
-    if (!neu.length || p.flug === false || l.buchungKorrektur?.laeuft || Kasse.stand?.()?.schritt > 1) return null;
+    const sucht = a.flugSuche === "andere" || !!this.FLUG_SUCHE[a.flugSuche];
+    if ((!neu.length && !sucht) || (p.flug === false && !this.flugInKasse()) || l.buchungKorrektur?.laeuft) return null;
     const item = typeof getItemById === "function" ? getItemById(Kasse.stand?.()?.id) : null, f = this.flugGesetzt(item);
     if (!f) return null;
     const passt = { flugStopps: () => p.flugStopps === "egal" || !!f.stops === (p.flugStopps === "umstieg"), flugZeit: () => !p.flugZeit || p.flugZeitEgal || String(p.flugZeit).split(",").includes(f.zeitfenster),
       flugKlasse: () => (Flug.get().klasse || "economy") === (p.flugKlasse || "economy"), flugKoffer: () => !!Flug.get().koffer === !!p.flugKoffer, flugAb: () => !p.flugAb || Flug.code(p.flugAb) === f.fromCode };
-    const offen = neu.filter((n) => geaendert.includes(n) || !passt[n]());
-    if (!offen.length) return null;
+    // Offenes Fenster oder "einen anderen": jeder genannte Wunsch zaehlt, auch wenn der gesetzte Flug schon passt
+    const offen = neu.filter((n) => sucht || (l.flugWartet && !p.flugId) || geaendert.includes(n) || !passt[n]());
+    if (!offen.length && !sucht) return null;
+    // "Dein bisheriger Flug" bleibt der von vor dem ersten Wunsch, bis ein neuer gewaehlt ist
     if (!l.flugVorher) l.flugVorher = { id: f.id, preis: l.flugPreisVorZug ?? this.flugKosten(f, p) };
-    kern.notieren("flug_wunsch_kasse", { felder: offen, war: f.id });
+    if (l.flugWartet && !p.flugId && l.flugAlt) l.flugVorher = l.flugAlt; else l.flugAlt = l.flugVorher;
+    kern.notieren("flug_wunsch_kasse", { felder: offen, suche: a.flugSuche || null, war: f.id });
+    if (a.flugSuche || !l.flugWartet) l.flugSuche = this.FLUG_SUCHE[a.flugSuche] ? a.flugSuche : null;
+    l.flugGenannt = offen;
+    if (offen.includes("flugAb")) delete p.flugAbWahl;
     p.flugAnders = true; delete p.flugId;
     try { Flug.set({ flugId: null }); } catch { /* ohne Flugmodul */ }
     if (l.flugUebernahme === "offen") l.flugUebernahme = "beantwortet";
+    l.abschlussFrage = null;
     return this.kasseFlugVorauswahl({ id: item.id }, kern, item, p);
   },
   async kasseFlugVorauswahl(a, kern, item, pf) {
@@ -2853,15 +2986,18 @@ const Werkzeugkasten = {
       const warum = pf.flugAnders ? "anders" : pf.flugHilfe ? "hilfe" : "filter";
       pf.flugAnders = false; pf.flugHilfe = false;
       const fenster = await this.flugFensterBereit(kern, item, pf);
-      const eingestellt = fenster ? await this.flugFilterNachziehen(kern, pf) : [];
+      const genannt = kern.lauf.flugGenannt || []; kern.lauf.flugGenannt = null;
+      const eingestellt = fenster ? await this.flugFilterNachziehen(kern, pf, genannt.map((x) => x.replace("flug", "").toLowerCase())) : [];
+      if (fenster && genannt.includes("flugAb") && Fluege.daten?.kandidaten?.[0]) eingestellt.unshift(`ab ${Fluege.daten.kandidaten[0].flug.from}`);
+      if (fenster) Fluege.sortieren?.(kern.lauf.flugSuche || null);
       kern.notieren("flug_hilfe", { warum, fenster: !!fenster, filter: eingestellt });
       if (!fenster) return null;
       const n = (Fluege.daten?.kandidaten || []).length;
-      const liste = eingestellt.join(", ");
+      const liste = eingestellt.length > 1 ? `${eingestellt.slice(0, -1).join(", ")} und ${eingestellt.at(-1)}` : eingestellt.join("");
       const vorn = eingestellt.length ? `${liste.charAt(0).toUpperCase()}${liste.slice(1)} ${eingestellt.length === 1 && !/Flüge/.test(liste) ? "ist" : "sind"} eingestellt. ` : "";
       kern.lauf.flugWartet = a.id;
       kern.lauf.flugGefragt = true;
-      kern.sagenUndMerken(`${vorn}${n ? `Im Flugfenster stehen ${n} passende Verbindungen. ${eingestellt.length || kern.lauf.flugVorher ? this.flugPreisSatz(kern) : ""}` : ""}Wähl einfach die, die dir passt${kern.darf("vorbereiten") ? ", dann mache ich mit der Buchung weiter" : ""}. Wenn ich etwas einstellen soll, zum Beispiel nur Direktflüge oder eine Abflugzeit, sag es mir.`);
+      kern.sagenUndMerken(`${vorn}${n ? `Im Flugfenster stehen ${n} passende Verbindungen. ${eingestellt.length || kern.lauf.flugVorher || kern.lauf.flugSuche ? this.flugPreisSatz(kern) : ""}` : ""}Wähl einfach die, die dir passt${kern.darf("vorbereiten") ? ", dann mache ich mit der Buchung weiter" : ""}. Wenn ich etwas einstellen soll, zum Beispiel nur Direktflüge oder eine Abflugzeit, sag es mir.`);
       kern.lauf.kernWartet = true;
       kern.sichern();
       return { ergebnis: { wartet: true, grund: "die Person waehlt den Flug selbst im Flugfenster", hinweis: "Ruf KEIN Werkzeug und schreib nichts dazu." } };
@@ -4450,6 +4586,9 @@ const Werkzeugkasten = {
     const unsere = this.flughaefenIm(t);
     const naechster = /n(ä|ae)chst|n(ä|ae)her|am nahesten/i.test(t), weite = /entfern|\bkm\b|kilometer|\bweit\b/i.test(t);
     if (!naechster && !(weite && unsere.length)) return false;
+    // Meint das Modell damit die Lage der Haeuser und nennt sie keinen Ort, geht es nicht um den Abflughafen (29.12.2026)
+    const hf = this.hausfrageLesen(a?.hausfrage) || this.hausfrageJetzt(kern.lauf);
+    if (hf?.angaben.includes("flughafen") && !unsere.length && !this.andererFlughafen(t)) return false;
     return !!(unsere.length || /flughafen|flugh(ä|ae)fen|airport|abflug/i.test(t) || this.andererFlughafen(t) || auf === "flugAb");
   },
   async naheAuskunft(kern, a, text) {
@@ -5203,6 +5342,9 @@ const Werkzeugkasten = {
   // Mehrere Werte als ein Satzteil: "10 Nächte", "2 Erwachsene und 3 Kinder" (null = ausdruecklich leer, zaehlt nicht)
   werteSatz(werte) {
     const AUS = ["flugAbEgal"];
+    // "ein Ziel bis 20 Grad" statt "ein eher kaltes Ziel und mindestens 20 Grad" (28.12.2026)
+    const gw = this.richtungWort(werte);
+    if (gw) { const { richtung, mindestGrad, ...rest } = werte; const r = this.werteSatz(rest); return r && Object.keys(rest).some((f) => rest[f] != null) ? `ein Ziel ${gw}, ${r}` : `ein Ziel ${gw}`; }
     const teile = Object.entries(werte || {}).filter(([f, w]) => w != null && !AUS.includes(f) && !(/Egal$/.test(f) && !w))
       .map(([f, w]) => this.wertWort(f, w)).filter((x) => x && !/^(true|false|null|undefined|\[object)/.test(x))
       .map((x) => x.replace(/^(Ab|Bis|Mit|Ohne|Ein|Eine|Nur|Im|Nach|Keine|Auch|Der|Die) /, (y) => y.toLowerCase()));
@@ -5818,7 +5960,7 @@ const Werkzeugkasten = {
     if (l.chipFest || p.personen != null || p.erwachsene != null) return;
     const text = String([...(l.gespraech || [])].reverse().find((n) => n.role === "user")?.content || "");
     // "alle erwachsen" ohne Zahl ist nie genau eine Person (26.12.2026, echter Lauf)
-    if (Number(a.erwachsene) === 1 && /(?<![a-zäöüß])alle(s)?\s+(sind\s+|schon\s+)*(erwachsen|vollj(ä|ae)hrig)/i.test(text)) { kern.notieren("reisende_verworfen", { felder: ["erwachsene"], grund: "alle_unbestimmt" }); delete a.erwachsene; if (Number(a.personenGesamt) === 1) delete a.personenGesamt; }
+    if (Number(a.erwachsene) === 1 && /(?<![a-zäöüß])alle(s)?\s+(sind\s+|schon\s+)*(erwachsen|vollj(ä|ae)hrig)/i.test(text)) { kern.notieren("reisende_verworfen", { felder: ["erwachsene"], grund: "alle_unbestimmt" }); l.zahlVerworfenZug = l.zugSeit || 0; delete a.erwachsene; if (Number(a.personenGesamt) === 1) delete a.personenGesamt; }
     if (!this.GRUPPE_WORT.test(text) || this.ZAHLWORT_RE.test(text.replace(/\b(ein|eine|einen|einer)\b/gi, ""))) return;
     /* Mit Frau, Mann oder Partner stehen die Erwachsenen fest (28.12.2026):
        offen ist nur, wie viele Kinder es sind. */
@@ -5829,6 +5971,7 @@ const Werkzeugkasten = {
     const weg = (paar ? ["personenGesamt", "kinder"] : ["personenGesamt", "erwachsene", "kinder"]).filter((f) => a[f] != null);
     if (!weg.length) return;
     kern.notieren("reisende_verworfen", { felder: weg, grund: "gruppe_unbestimmt" });
+    l.zahlVerworfenZug = l.zugSeit || 0;
     for (const f of weg) delete a[f];
     if (Array.isArray(a.kinderAlter) && !a.kinderAlter.length) delete a.kinderAlter;
   },
@@ -6275,7 +6418,8 @@ const Werkzeugkasten = {
     if (!p || !lauf) return null;
     if (!p.monat) return null;
     // Der Monat kam vom Kern, nicht von der Person - dann gibt es auch keinen Tag
-    if (!p.vonPerson?.monat) return null;
+    // (ausser "ueber Ostern": das hat sie gesagt, nur gerechnet hat der Kern, 28.12.2026)
+    if (!p.vonPerson?.monat && lauf.zeitankerDatum?.name !== "Ostern") return null;
     if (lauf.uebersprungen?.zeit) return null;
     /* Die Ausnahme fuer runde Angaben ist wieder weg.
        ------------------------------------------------------------------
@@ -6311,7 +6455,7 @@ const Werkzeugkasten = {
        ohne "Ich bin flexibel" - die Person hat sich schon festgelegt. Die
        Frage verbraucht keinen Anlauf. Liegen die Tage nicht im gesuchten
        Monat, greift das nicht; dann laeuft die Frage wie bisher. */
-    if (!lauf.osternGefragt && /\bostern\b|osterwochenende|osterfeiertage/i.test(String(letzte || ""))
+    if (!lauf.osternGefragt && (lauf.zeitankerDatum?.name === "Ostern" || /\bostern\b|osterwochenende|osterfeiertage/i.test(String(letzte || "")))
       && !this.tagAusText(letzte)) {
       const fr = this.osterDatum(-2), so = this.osterDatum(0);
       if (fr.getMonth() + 1 === p.monat && so.getMonth() + 1 === p.monat) {
@@ -6689,7 +6833,7 @@ const Werkzeugkasten = {
     async stand_merken(a, kern) {
       const p = kern.lauf.profil;
       kern.lauf.flugPreisVorZug = null;
-      if (Werkzeugkasten.FLUG_WUNSCH.some((f) => a[f] != null) && typeof Kasse !== "undefined") { Werkzeugkasten.flugVorherMerken(kern); kern.lauf.flugPreisVorZug = kern.lauf.flugVorher?.preis ?? null; kern.lauf.flugVorher = null; }
+      if ([...Werkzeugkasten.FLUG_WUNSCH, "flugSuche"].some((f) => a[f] != null) && typeof Kasse !== "undefined") { Werkzeugkasten.flugVorherMerken(kern); kern.lauf.flugPreisVorZug = kern.lauf.flugVorher?.preis ?? null; kern.lauf.flugVorher = null; }
       const erinnerung = Werkzeugkasten.erinnern(a, kern);
       if (erinnerung) await erinnerung;
       {
@@ -8946,7 +9090,7 @@ const Werkzeugkasten = {
       /* Flugwuensche kommen vom Modell (27.11.2026). Hat der Kern dieselbe
          Nachricht anders gelesen, entscheidet die Person. */
       for (const f of ["flugStopps", "flugKoffer"]) {
-        if (a[f] == null || !p.flug) continue;
+        if (a[f] == null || !(p.flug || Werkzeugkasten.flugInKasse())) continue;
         const kw = (kern.lauf.flugWunschKern || {})[f];
         if (kw != null && kw !== a[f]) {
           if (!(kern.lauf.leseKonflikt && kern.lauf.leseKonflikt.zug === kern.lauf.zugSeit)) kern.lauf.leseKonflikt = { feld: f, thema: "flug", kern: kw, modell: a[f], zug: kern.lauf.zugSeit };
@@ -8956,11 +9100,12 @@ const Werkzeugkasten = {
         if (p[f] !== a[f]) { p[f] = a[f]; (p.vonPerson ||= {})[f] = true; geaendert.push(f); }
         if (f === "flugKoffer" && typeof Flug !== "undefined") { try { Flug.set({ koffer: a[f] }); } catch { /* ohne Flugmodul */ } }
       }
-      if (a.flugZeit && p.flug) {
+      if (a.flugZeit && (p.flug || Werkzeugkasten.flugInKasse())) {
         if (a.flugZeit === "egal") { if (!p.flugZeitEgal) { p.flugZeitEgal = true; delete p.flugZeit; geaendert.push("flugZeit"); } }
         else if (p.flugZeit !== a.flugZeit) { p.flugZeit = a.flugZeit; delete p.flugZeitEgal; (p.vonPerson ||= {}).flugZeit = true; geaendert.push("flugZeit"); }
       }
       if (a.flugAb) p.flugAbEgal = false;
+      Werkzeugkasten.ersteKlasseSagen(kern, a, String((kern.lauf.gespraech || []).filter((n) => n.role === "user").slice(-1)[0]?.content || ""));
       /* Ein unbekannter Name loescht nichts mehr (24.11.2026): Vorher wurde
          hier die Schreibweise des MODELLS geprueft und der schon richtig
          gelesene Wert des KERNS geloescht ("Duesseldorf"). Unbekanntes faellt
@@ -9260,7 +9405,7 @@ const Werkzeugkasten = {
           kern.notieren("wunsch_ist_bedingung", { entfernt: vorher - p.kriterien.length });
         }
       }
-      const aendRoh = kern.lauf.lageFuer ? Werkzeugkasten.aenderungsSatz(p, vorStand, geaendert) : null;
+      const aendRoh = kern.lauf.lageFuer ? Werkzeugkasten.aenderungsSatz(p, vorStand, geaendert, kern.lauf) : null;
       const aend = aendRoh ? aendRoh.charAt(0).toUpperCase() + aendRoh.slice(1) : null;
       if (aend) {
         kern.lauf.aenderungSatz = aend;
@@ -9275,7 +9420,7 @@ const Werkzeugkasten = {
          von eben nicht mehr (24.12.2026: "jetzt sind es 72" neben "bleiben
          18 Hotels") - mit dem neuen Stand noch einmal rechnen. */
       if (geklaert && aend) {
-        const neu = Werkzeugkasten.aenderungsSatz(p, vorStand, geaendert);
+        const neu = Werkzeugkasten.aenderungsSatz(p, vorStand, geaendert, kern.lauf);
         kern.lauf.aenderungSatz = neu ? neu.charAt(0).toUpperCase() + neu.slice(1) : null;
       }
       const fp = Werkzeugkasten.fahrplan(p, kern.lauf);
@@ -9454,6 +9599,7 @@ const Werkzeugkasten = {
           Werkzeugkasten.flugSchritt(kern, { mit: !!p.flug, ab: typeof Flug !== "undefined" ? Flug.codeText(p.flugAb) : p.flugAb, klasse: p.flugKlasse || null });
           const fp0 = Werkzeugkasten.fahrplan(p, l0);
           return { ergebnis: { flugEingestellt: true, text: e.text,
+            eingestellt: p.flug ? { ab: typeof Flug !== "undefined" ? Flug.codeText(p.flugAb) : p.flugAb, klasse: p.flugKlasse || null } : { flug: "ohne" },
             hinweis: "Nur der Flug hat sich geaendert, die Haeuser sind dieselben wie eben. Sag in einem kurzen Satz, was jetzt eingestellt ist (Flug ab ..., Klasse ...) - keine Hotelzahl und keine Lage. Dann das naechste Thema.",
             ...Werkzeugkasten.fahrplanFuerModell(fp0, p, l0) } };
         }
@@ -10362,10 +10508,21 @@ const Werkzeugkasten = {
          (in Kartenreihenfolge), sonst auf das eine - und umrandet die
          Zahlen, ueber die er spricht. Zurueck bringt ihn der Rahmen (C15,
          Kern.rahmenZurueck), auch in die Kasse. */
-      const hf = Werkzeugkasten.hausfrageJetzt(kern.lauf, a);
-      const nach = await Werkzeugkasten.nachsehen(a.id, kern, stufe, a);
+      // Jeder Vergleich ab zwei Haeusern ist eine Tabelle, ohne die Seiten noch einmal abzufahren (28.12.2026)
+      const vgl = stufe === 1 ? Werkzeugkasten.vergleichsHaeuser(kern.lauf, a) : null;
+      // Ausnahme: Gefragt ist nach bestimmten Angaben ("am naechsten am Flughafen?") - dann kurz auf jede Seite und dort ablesen (29.12.2026, Tom)
+      const gezielt = vgl ? Werkzeugkasten.gezielterVergleich(kern.lauf, a) : null;
+      if (vgl && !gezielt) return Werkzeugkasten.werkzeuge.haeuser_vergleichen({ ids: vgl }, kern);
+      const hf = gezielt || Werkzeugkasten.hausfrageJetzt(kern.lauf, a);
+      const nach = await Werkzeugkasten.nachsehen(gezielt ? vgl[0] : a.id, kern, stufe, gezielt || a);
+      // Kann er gerade nicht hingehen, bleibt die Tabelle
+      if (gezielt && (!nach || (nach.ohneSeite && typeof Fluege !== "undefined" && Fluege.offen))) return Werkzeugkasten.werkzeuge.haeuser_vergleichen({ ids: vgl }, kern);
       if (nach?.navigiert || nach?.fertig) return nach.fertig || nach;
       const ng = kern.lauf.nachgesehen?.zug === (kern.lauf.zugSeit || 0) ? kern.lauf.nachgesehen : null;
+      // Nach dem Seitenwechsel (Stufe 2) stehen die Haeuser in ng
+      const vglG = Werkzeugkasten.vergleichsHaeuser(kern.lauf, a) ? Werkzeugkasten.gezielterVergleich(kern.lauf, a) : null;
+      const rang = vglG ? Werkzeugkasten.rangfolge(vglG.ids, vglG.angaben) : [];
+      kern.lauf.rangJetzt = rang.length ? { zug: kern.lauf.zugSeit || 0, rang } : null;
       const pkF = hf ? Werkzeugkasten.nachsehPunkte(hf, {}) : null;
       const unbekannt = pkF ? pkF.unbekannt : !!ng?.unbekannt;
       const bekannt = pkF && (hf.angaben.length || hf.bewertungen.length) ? pkF.fakten.length + pkF.merkmale.length + pkF.aspekte.length : (ng?.unbekannt ? ng.bekannt || 0 : 1);
@@ -10418,6 +10575,7 @@ const Werkzeugkasten = {
           bewertungen: kurz ? { anzahl: item.reviewCount, gesamtnote: item.rating,
             hinweis: "Fuer Teilnoten, Lob und Kritik ruf bewertungen_lesen - erst dann darfst du dazu etwas sagen." } : null,
           ...(ng?.werte?.length ? { ebenNachgesehen: ng.werte } : {}),
+          ...(rang.length ? { rangfolge: rang.map((x) => x.satz), hinweisRangfolge: "Die Reihenfolge ist ausgerechnet. Antworte danach, in deinen Worten." } : {}),
           ...(jeHausF.length ? { ausDenBewertungen: jeHausF, hinweisBewertungen: "Das sagen Gaeste zu dem, wonach gefragt wurde. Nenn die Teilnote als 'x von 10' und in einem Halbsatz, was in stimmen steht; bei keineAngabe, dass die Bewertungen dazu nichts hergeben. Steht bei einem Thema keine teilnoteVon10, nenn dafuer keine Zahl, sondern was Gaeste loben und kritisieren. Dafuer musst du nicht mehr bewertungen_lesen rufen." } : {}),
           ...(unbekannt ? { nichtGefunden: "Zu einem Teil der Frage gibt es weder Angaben noch Bewertungen. Sag das ehrlich, ohne etwas zu schaetzen." } : {}),
           haeltGemerkteVorgabenEin: typeof Politik !== "undefined" ? Politik.erfuellt(item, proNacht, p) : null,
@@ -10506,7 +10664,8 @@ const Werkzeugkasten = {
       const l = kern.lauf, p = l.profil || {};
       const gib = (id) => (typeof getItemById === "function" ? getItemById(id) : null);
       const hfT = Werkzeugkasten.hausfrageJetzt(l);
-      let ids = (hfT && hfT.ids.length > 1 ? hfT.ids : Array.isArray(a.ids) && a.ids.length > 1 ? a.ids : (l.letzteVorlage || [])).filter((id) => gib(id));
+      const knopf = l.vergleichKnopf; l.vergleichKnopf = null;   // "Alle vergleichen": genau die Haeuser unter dem Knopf
+      let ids = (knopf || Werkzeugkasten.vergleichsHaeuser(l, a) || (Array.isArray(a.ids) && a.ids.length > 1 ? a.ids : l.letzteVorlage || [])).filter((id) => gib(id));
       // Spalten wie die Karten, von links nach rechts (27.12.2026): "das zweite" meint dann ueberall dasselbe
       const platz = Werkzeugkasten.vorlageSichtbar(l), rang = (id) => (platz.includes(id) ? platz.indexOf(id) : 99);
       ids = [...new Set(ids)].sort((x, y) => rang(x) - rang(y)).slice(0, 6);
@@ -10514,6 +10673,7 @@ const Werkzeugkasten = {
       if (ids.length < 2) return { ergebnis: { fehler: "Zum Vergleichen braucht es mindestens zwei Haeuser.", hinweis: "Sag das in einem Satz und frag, welche Haeuser sie vergleichen moechte." } };
       const items = ids.map(gib);
       const eur = (x) => `${Math.round(x).toLocaleString("de-DE")} €`;
+      const kasseOffen = typeof Werkzeuge !== "undefined" && Werkzeuge.seite?.() === "checkout";
       const km = (x) => (x == null ? "–" : x < 1 ? `${Math.round(x * 1000)} m` : `${String(Math.round(x * 10) / 10).replace(".", ",")} km`);
       const zahl = (x) => String(x.toFixed(1)).replace(".", ",");
       const preisNacht = items.map((it) => { try { return Werkzeugkasten.preis(it, p.monat, p); } catch { return null; } });
@@ -10526,6 +10686,11 @@ const Werkzeugkasten = {
       if (items.some((it) => it.distanceToBeach != null)) zeilen.push(["Strand", items.map((it) => km(it.distanceToBeach)), items.map((it) => it.distanceToBeach ?? 99), "klein", "am nächsten am Strand", "am weitesten vom Strand entfernt"]);
       if (items.some((it) => it.distanceToAirport != null)) zeilen.push(["Flughafen", items.map((it) => km(it.distanceToAirport)), items.map((it) => it.distanceToAirport ?? 999), "klein", "am nächsten am Flughafen", "am weitesten vom Flughafen entfernt"]);
       zeilen.push(["Gästenote", items.map((it) => zahl(it.rating || 0)), items.map((it) => it.rating || 0), "gross", "bei der Gästenote vorn", "bei der Gästenote hinten"]);
+      // Was sonst noch gefragt wurde, bekommt eine eigene Zeile (28.12.2026)
+      const gefragtA = hfT?.angaben || [];
+      if (gefragtA.includes("zentrum")) zeilen.push(["Zentrum", items.map((it) => km(it.distanceToCenter)), null, null, null, null]);
+      if (gefragtA.includes("verpflegung")) zeilen.push(["Verpflegung", items.map((it) => (it.type === "apartment" ? "Selbstversorgung" : String((it.boards || []).length ? (it.boards || []).map((b) => (typeof BOARD_LABELS !== "undefined" && BOARD_LABELS[b.key]) || b.key).join(", ") : "–"))), null, null, null, null]);
+      if (gefragtA.includes("zimmer")) zeilen.push(["Zimmerarten", items.map((it) => String((it.rooms || []).length || "–")), null, null, null, null]);
       /* G19 Der Vergleich zeigt zuerst, was der Person wichtig ist, und die
          Teilnoten (09.12.2026). Bens sechster Lauf: Die Tabelle hatte nur
          Preis, Strand, Pool und Spa - lauter Punkte, in denen die Empfehlung
@@ -10581,7 +10746,7 @@ const Werkzeugkasten = {
       else if (name) satz = `${name} ist meine Empfehlung, weil es über alle Punkte zusammen am besten abschneidet.${dafuer}`;
       else satz = "Das sind die Unterschiede auf einen Blick.";
       satz = Werkzeugkasten.zuZweit(satz, ids.length);
-      satz += " Welches möchtest du dir genauer ansehen?";
+      if (!kasseOffen) satz += " Welches möchtest du dir genauer ansehen?";
       const vorne = `Hier der Vergleich der ${ids.length} Unterkünfte:`;
       kern.sagen(vorne, "bot", null, { tabelle, nachTabelle: satz });
       kern.gespraechPush({ role: "assistant", content: [vorne, ...zeilen.map(([k, w]) => `${k}: ${w.join(" | ")}.`), satz].join(" ") });
@@ -12018,6 +12183,10 @@ const Werkzeugkasten = {
       }
       const seite = Werkzeuge.seite();
       const idHier = new URLSearchParams(location.search).get("id");
+      if (seite === "checkout" && idHier === a.id) {
+        const fw = await Werkzeugkasten.flugWerteAusAufruf(kern, a), fenster = fw ? await Werkzeugkasten.flugWunschInKasse(kern, fw.a, fw.neu) : null;
+        if (fenster) return fenster;
+      }
       kern.lauf.gewaehlt = a.id;
       if (a.verpflegung) kern.lauf.profil.verpflegung = a.verpflegung;
       const flexibel = kern.lauf.profil.flexibel && !(kern.lauf.profil.von && kern.lauf.profil.bis);
@@ -13084,14 +13253,22 @@ const Werkzeugkasten = {
      davor. thema: zu welchem Thema das Feld gehoert; eine Antwort auf die
      gestellte Frage braucht keine eigene Bestaetigung. */
   FELDWORT: {
-    wuensche: { thema: "gewichtung", wort: (p) => (p.kriterien || []).map((k) => (typeof Politik !== "undefined" ? Politik.kriterium(k.id)?.label : null)).filter(Boolean).slice(-2).join(" und ") },
+    wuensche: { thema: "gewichtung", wort: (p, lauf, gesagt) => {
+      // Alle neuen Wuensche, nicht nur die letzten zwei (28.12.2026, Tom); schon Bestaetigtes und vom Modell Gesagtes faellt weg
+      const zug = lauf?.zugSeit || 0, q = lauf ? (lauf.wunschQuittiert ||= {}) : {};
+      const offen = (p.kriterien || []).filter((k) => q[k.id] == null || q[k.id] === zug)
+        .map((k) => ({ id: k.id, label: typeof Politik !== "undefined" ? Politik.kriterium(k.id)?.label : null })).filter((k) => k.label);
+      for (const k of offen) q[k.id] = zug;
+      const n = offen.map((k) => k.label).filter((x) => !gesagt || !String(gesagt).toLowerCase().includes(x.toLowerCase()));
+      return n.length > 1 ? `${n.slice(0, -1).join(", ")} und ${n[n.length - 1]}` : n[0] || null;
+    } },
     budgetGesamt: { thema: "preis", wort: (p) => `höchstens ${p.budgetGesamt} € ${p.flug ? "für Unterkunft und Flug" : "insgesamt"}` },
     maxPreis: { thema: "preis", wort: (p) => (p.preisProPerson
       ? `${p.preisProPerson} € pro Person, also höchstens ${p.maxPreis} € pro Nacht für euch alle`
       : `höchstens ${p.maxPreis} € pro Nacht${((p.erwachsene || 0) + (p.kinder || 0)) > 1 ? " für euch alle" : ""}`) },
     verpflegung: { thema: "verpflegung", wort: (p) => (typeof BOARD_LABELS !== "undefined" ? BOARD_LABELS[p.verpflegung] : p.verpflegung) },
     // "Haustiere erlaubt merke ich mir" - die Ausstattung, die die Person verlangt hat
-    ausstattung: { thema: "ausstattung", wort: (p) => (p.ausstattung || []).map((a) => (typeof AMENITY_LABELS !== "undefined" ? AMENITY_LABELS[a] : a)).filter(Boolean).slice(-2).join(" und ") },
+    ausstattung: { thema: "ausstattung", wort: (p) => (p.ausstattung || []).map((a) => (typeof AMENITY_LABELS !== "undefined" ? AMENITY_LABELS[a] : a)).filter(Boolean).join(", ").replace(/, ([^,]*)$/, " und $1") },
     maxStrand: { thema: "ausstattung", wort: (p) => `höchstens ${p.maxStrand < 1 ? `${Math.round(p.maxStrand * 1000)} Meter` : `${p.maxStrand} km`} zum Strand` },
     mindestbewertung: { thema: "ausstattung", wort: (p) => `mindestens ${String(p.mindestbewertung).replace(".", ",")} als Note` },
     naechte: { thema: "dauer", wort: (p) => `${p.naechte} Nächte` },
@@ -13120,7 +13297,7 @@ const Werkzeugkasten = {
       // Ein Feld ohne Wert wird nicht quittiert. Gemeldet am 04.10.2026:
       // "hoechstens undefined € insgesamt merke ich mir"
       if (p[f] == null && f !== "wuensche") continue;
-      const wort = e.wort(p);
+      const wort = e.wort(p, kern.lauf, schonGesagt);
       if (!wort || /undefined|NaN|null/.test(wort)) continue;
       // Dieselbe Zahl mit Einheit steht schon da ("Mit 6.000 € ...", 28.12.2026)
       const zahl = wort.match(/\d[\d.]*\s*[^\s\d]+/)?.[0];
@@ -13131,7 +13308,7 @@ const Werkzeugkasten = {
       teile.push(wort);
     }
     if (!teile.length) return null;
-    return `${teile.slice(0, 2).join(", ")} merke ich mir.`.replace(/^./, (c) => c.toUpperCase());
+    return `${teile.join(", ")} merke ich mir.`.replace(/^./, (c) => c.toUpperCase());
   },
 
   /* Der guenstigste Abflughafen fuer die Ziele, die gerade in Frage
@@ -13258,7 +13435,7 @@ const Werkzeugkasten = {
     const am = typeof AMENITY_LABELS !== "undefined" ? AMENITY_LABELS : {}, asp = typeof ASPEKTE !== "undefined" ? ASPEKTE : [];
     return {
       ids: { type: "array", items: { type: "string" }, description: "Die Haus-ids, um die es geht. Bei 'alle', 'die drei', 'welches davon' alle zuletzt vorgelegten, bei 'das erste' oder einem Namen genau dieses. Lehnt sie eines ab und fragt nach dem anderen, nur das andere." },
-      vergleich: { type: "string", enum: ["nein", "unterschiede", "tabelle"], description: "nein = kein Vergleich. unterschiede = sie will wissen, worin sich Haeuser unterscheiden oder welches bei einem Punkt vorn liegt. 'Worin unterscheiden sich die drei?' = unterschiede. tabelle = nur wenn sie eine Uebersicht, eine Tabelle oder ein Gesamturteil will ('vergleich mal alle', 'welches ist das beste')." },
+      vergleich: { type: "string", enum: ["nein", "unterschiede", "tabelle"], description: "nein = kein Vergleich. unterschiede = sie will wissen, worin sich Haeuser unterscheiden oder welches bei einem Punkt vorn liegt. tabelle = sie will eine Uebersicht oder ein Gesamturteil ('vergleich mal alle', 'welches ist das beste'). Ohne bestimmten Punkt zeigt beides eine Tabelle; nennt sie einen Punkt (Flughafen, Strand, Pool), trag ihn in angaben oder bewertungen ein. In ids stehen genau die Haeuser, die sie vergleichen will ('Haus 1 und 2' = zwei ids)." },
       angaben: { type: "array", items: { type: "string", enum: [...Object.keys(this.FAKTEN), ...Object.keys(am), "nicht_dabei"] },
         description: "Feste Angaben des Hauses, nach denen sie fragt (gibt es das, was kostet es, wie weit ist es). 'Gibt es WLAN?' und 'Was kostet das WLAN?' = wifi, bewertungen leer. nicht_dabei = sie fragt nach etwas, das nicht in der Liste steht (z. B. Aufzug). Kennungen: " + Object.entries({ ...this.FAKTEN, ...am }).map(([k, l]) => `${k} = ${l}`).join(", ") },
       bewertungen: { type: "array", items: { type: "string", enum: this.themenListe() },
@@ -13280,6 +13457,82 @@ const Werkzeugkasten = {
   hausfrageJetzt(lauf, args = null) {
     const h = lauf?.hausfrage;
     return this.hausfrageLesen(args) || (h && h.zug === (lauf.zugSeit || 0) ? h : null);
+  },
+  /* Welche Haeuser verglichen werden (28.12.2026). In Toms Lauf nannte das Modell
+     "Haus 1 und 2" einmal als Liste und einmal verteilt auf id und ids; der Kern
+     las nur eines und nahm alle vier. Jetzt zaehlt, was es irgendwo eingetragen
+     hat. Bleibt nur eines uebrig, gehoert das Haus dazu, bei dem sie steht, sonst
+     die ganze Auswahl. null = kein Vergleich. */
+  vergleichsHaeuser(l, args = null) {
+    const a = this.hausfrageLesen(args), h = l?.hausfrage && l.hausfrage.zug === (l.zugSeit || 0) ? l.hausfrage : null;
+    // Mehrere Haeuser und dazu eine gefragte Angabe ist ein Vergleich, auch wenn das Modell "nein" eintraegt (29.12.2026, echter Lauf)
+    if (![a, h].some((x) => x && (x.vergleich !== "nein" || (x.ids.length > 1 && (x.angaben.length || x.bewertungen.length))))) return null;
+    // Gefragt ist nur etwas, das es auf der Seite nicht gibt: nachsehen, keine Tabelle
+    const themen = [...(h?.angaben || []), ...(h?.bewertungen || []), ...(a?.angaben || []), ...(a?.bewertungen || [])];
+    if (themen.length && themen.every((x) => x === "nicht_dabei")) return null;
+    const gibt = (x) => typeof getItemById !== "function" || getItemById(x), sichtbar = this.vorlageSichtbar(l);
+    let ids = (h?.ids.length > 1 ? h.ids : [...(h?.ids || []), ...(a?.ids || []), args?.id]).filter((x) => x && gibt(x));
+    ids = [...new Set(ids)];
+    if (ids.length < 2) { const n = this.hausNennungen(l, true).map((x) => x.id); if (n.length > 1 && ids.every((x) => n.includes(x))) ids = n; }
+    if (ids.length < 2) {
+      const hier = typeof Werkzeuge !== "undefined" && Werkzeuge.seite?.() === "stay" ? new URLSearchParams(location.search).get("id") : null;
+      const bezug = [hier, l.gewaehlt].find((x) => x && x !== ids[0] && gibt(x));
+      ids = (!ids.length || sichtbar.includes(ids[0])) && sichtbar.length > 1 ? sichtbar.slice() : ids.length && bezug ? [bezug, ids[0]] : ids;
+    }
+    return ids.length > 1 ? ids.slice(0, 6) : null;
+  },
+  /* Vergleich nach bestimmten Angaben (29.12.2026, Tom: "nochmal kurz auf jede
+     Seite geht und dort die entsprechende Zahl kurz ausliest"). Liefert die
+     zusammengefuehrte Hausfrage oder null. Will sie eine Uebersicht oder fragt
+     sie nach mehr als drei Dingen, bleibt es bei der Tabelle. */
+  gezielterVergleich(l, args = null) {
+    const ids = this.vergleichsHaeuser(l, args);
+    if (!ids) return null;
+    const a = this.hausfrageLesen(args), h = l?.hausfrage && l.hausfrage.zug === (l.zugSeit || 0) ? l.hausfrage : null, beide = [h, a].filter(Boolean);
+    if (l.vergleichKnopf || (h?.vergleich && h.vergleich !== "nein" ? h : a)?.vergleich === "tabelle") return null;
+    const alle = (k) => [...new Set(beide.flatMap((x) => x[k] || []))].filter((x) => x !== "nicht_dabei");
+    const angaben = alle("angaben"), bewertungen = alle("bewertungen"), n = angaben.length + bewertungen.length;
+    return n && n <= 3 ? { ids, vergleich: "unterschiede", angaben, bewertungen } : null;
+  },
+  /* Rangfolge zur gefragten Zahl (29.12.2026). Im echten Lauf hatte das Modell
+     47 und 36 km vor sich und nannte 47 "naeher". Der Kern rechnet die
+     Reihenfolge aus und gibt sie ihm mit; formulieren tut weiter das Modell. */
+  RANG: { flughafen: { wert: (h) => h.distanceToAirport, wort: "am nächsten am Flughafen", re: /flughafen/i }, strand: { wert: (h) => h.distanceToBeach, wort: "am nächsten am Strand", re: /strand|meer/i }, zentrum: { wert: (h) => h.distanceToCenter, wort: "am nächsten am Zentrum", re: /zentrum|innenstadt|altstadt/i } },
+  rangfolge(ids, angaben) {
+    const text = (x) => (x < 1 ? `${Math.round(x * 1000)} m` : `${String(Math.round(x * 10) / 10).replace(".", ",")} km`);
+    return (angaben || []).filter((a) => this.RANG[a]).map((a) => {
+      const w = ids.map((id) => ({ id, name: getItemById(id)?.name, x: getItemById(id) ? this.RANG[a].wert(getItemById(id)) : null })).filter((y) => y.name && Number.isFinite(y.x)).sort((p, q) => p.x - q.x);
+      if (w.length < 2 || w.length < ids.length) return null;
+      const vorn = w.filter((y) => y.x === w[0].x), rest = w.filter((y) => y.x !== w[0].x), wo = this.RANG[a].wort, und = (l) => l.map((y) => y.name).join(" und ");
+      const liste = rest.map((y) => `${y.name} (${text(y.x)})`).join(", ");
+      return { angabe: a, vorn: vorn.map((y) => y.id), hinten: w.filter((y) => y.x === w[w.length - 1].x).map((y) => y.id), ids: w.map((y) => y.id),
+        satz: `${wo[0].toUpperCase()}${wo.slice(1)} ${vorn.length > 1 ? "liegen" : "liegt"} ${und(vorn)} (${text(w[0].x)})${liste ? `, danach ${liste}` : ""}.` };
+    }).filter(Boolean);
+  },
+  /* Saetze, die ein anderes Haus nach vorn stellen, als die Zahlen hergeben.
+     Im Zweifel (kein Name, Verneinung, anderer Punkt) gilt der Satz. */
+  rangFalsch(text, rang) {
+    const ART = /^(hotel|haus|resort|beach|villa|apartment|apartments|ferienwohnung|playa|casa)$/i, raus = [];
+    for (const r of rang || []) {
+      if (r.vorn.length === r.ids.length) continue;
+      const w = r.ids.map((id) => ({ id, w: String(getItemById(id)?.name || "").toLowerCase().split(/[^a-zäöüßà-ÿ]+/).filter((x) => x.length > 3 && !ART.test(x)) }));
+      const namen = w.map((x) => ({ id: x.id, w: x.w.filter((y) => !w.some((z) => z !== x && z.w.includes(y))) })).filter((x) => x.w.length);
+      const inText = (t) => namen.map((n) => ({ id: n.id, i: Math.max(-1, ...[Math.min(...n.w.map((y) => { const k = t.toLowerCase().indexOf(y); return k < 0 ? 1e9 : k; }))].map((k) => (k === 1e9 ? -1 : k))) })).filter((n) => n.i >= 0).sort((p, q) => p.i - q.i);
+      const andere = Object.entries(this.RANG).filter(([k]) => k !== r.angabe).map(([, v]) => v.re);
+      for (const satz of this.saetze(text)) {
+        if (/\?\s*$/.test(satz) || /\b(nicht|kein\w*|weder)\b/i.test(satz) || (!this.RANG[r.angabe].re.test(satz) && (rang.length > 1 || andere.some((re) => re.test(satz)))) || andere.some((re) => re.test(satz))) continue;
+        let davor = null;
+        for (const teil of satz.split(/[,;:]|\s-\s|\b(?:und|aber|während)\b/)) {
+          const vorAls = teil.split(/\bals\b/i)[0], hier = inText(vorAls), nah = /\b(am nächsten|näher|am dichtesten|am kürzesten)\b/i.exec(vorAls), weit = /\b(am weitesten|weiter (weg|entfernt))\b/i.test(vorAls);
+          const wer = hier.length ? hier[0].id : davor;
+          if (hier.length) davor = hier[hier.length - 1].id;
+          if (!wer || hier.length > 1) continue;
+          const zweiHaus = r.ids.length === 2, stark = /am /i.test(nah?.[0] || "");
+          if ((nah && !weit && (stark || zweiHaus) && !r.vorn.includes(wer)) || (weit && (/am weitesten/i.test(vorAls) || zweiHaus) && !r.hinten.includes(wer))) { raus.push({ satz, rang: r }); break; }
+        }
+      }
+    }
+    return raus;
   },
   /* Haeuser, die die Person beim Namen nennt (26.11.2026): Verglichen wird
      nicht nur die Auswahl. "Hotel" am Anfang darf fehlen ("Migjorn Beach"). */
@@ -13343,7 +13596,7 @@ const Werkzeugkasten = {
       for (let i = 0; i < 20 && !document.getElementById("vorschlagSchirm") && !Zeiger.abbruch; i++) await Zeiger.warte(50);
     }
     const ansicht = document.getElementById("vorschlagSchirm");
-    const karte = ansicht?.querySelector(`[data-haus="${CSS.escape(id)}"]`);
+    const karte = ansicht?.querySelector(`[data-ansehen="${CSS.escape(id)}"]`);
     if (!karte || Zeiger.abbruch) return false;
     await Zeiger.warte(250);
     let geklickt = false;
@@ -13706,6 +13959,27 @@ const Werkzeugkasten = {
     const B = typeof BOARD_LABELS !== "undefined" ? BOARD_LABELS[p.verpflegung] : p.verpflegung;
     kern.notieren("getraenke_hinweis", { verpflegung: p.verpflegung });
     this.ableiten(kern, "verpflegung", `Kurz zu den Getränken: Bei ${B} zahlt ihr Getränke vor Ort, nur bei All Inclusive sind sie dabei. Wenn du magst, stelle ich auf All Inclusive um.`);
+  },
+
+  /* First Class gibt es auf Voyara nicht (29.12.2026, Tom). Stellt das Modell
+     dafuer Business ein, sagt der Kern das dazu, statt es still zu tun. */
+  ERSTE_KLASSE: /\bfirst[\s-]?class\b|\b(in|die|der|zur) first\b|\berste[rn]?\s+klasse\b/i,
+  ersteKlasseSagen(kern, a, text) {
+    if (a.flugKlasse !== "business" || !this.ERSTE_KLASSE.test(text) || this.wortVerneint(text, this.ERSTE_KLASSE)) return;
+    kern.notieren("first_class_gesagt", {});
+    this.ableiten(kern, "flugKlasse", "First Class gibt es auf Voyara nicht, ich nehme Business.");
+  },
+  /* "Warum steht das erste ganz oben?" (29.12.2026, echter Lauf): Das Modell
+     erfand Gruende, dabei ist die Reihenfolge der Karten ausgelost. Es bekommt
+     das gesagt; behauptet es trotzdem etwas anderes, erinnert der Kern einmal. */
+  KARTEN_FOLGE: "Die Reihenfolge der Karten ist zufällig. Alle passen zu deinen Vorgaben.",
+  folgeGefragt(lauf) {
+    if (this.vorlageSichtbar(lauf).length < 2) return false;
+    const t = String([...(lauf.gespraech || [])].reverse().find((n) => n.role === "user")?.content || "");
+    if (/strand|flughafen|zentrum|favorit|empf(ie|oh)|treffer|liste|flug|verbindung|genannt|preis|teuer|g(ü|ue)nstig/i.test(t)) return false;
+    if (/\b(reihenfolge|sortiert|angeordnet)\b/i.test(t) && /\b(warum|wieso|weshalb|wonach|nach was|wie|welche[rn]?)\b/i.test(t)) return true;
+    return /\b(warum|wieso|weshalb|weswegen)\b/i.test(t) && (/\b(steht|stehen|kommt|kommen|zeigst)\b.*\b(oben|vorne?|links|rechts|unten|zuerst|an \w+ stelle|auf platz)\b/i.test(t)
+      || /\b(ist|sind|hast)\b.*\b(ganz oben|ganz vorne?|an \w+ stelle|auf platz|oben\W*$|vorne?\W*$|links\W*$)/i.test(t));
   },
 
   ableiten(kern, feld, satz) {
@@ -14733,6 +15007,7 @@ const Werkzeugkasten = {
       return !!r0 && frei(r0);
     };
     for (const [f, w] of Object.entries(roh)) {
+      if (w == null || (typeof w === "string" && !w.trim())) continue;
       if (JSON.stringify(p[f] ?? null) === JSON.stringify(w)) continue;
       if (f === "maxPreis" && p.budgetGesamt === w) continue;
       if (f === "budgetGesamt" && p.maxPreis === w) continue;
@@ -14748,7 +15023,8 @@ const Werkzeugkasten = {
   },
 
   merkeVerworfen(kern, feld, wert) {
-    if (wert == null) return;
+    // Ein leerer Wert ist nichts, wonach man fragen kann ("Habe ich dich richtig verstanden: ab ?", 29.12.2026)
+    if (wert == null || (typeof wert === "string" && !wert.trim()) || (Array.isArray(wert) && !wert.length)) return;
     (kern.lauf.verworfenWert ||= {})[feld] = wert;
     // In welchem Zug - die Bestaetigungsfrage gilt nur fuer diesen (22.11.2026)
     (kern.lauf.verworfenZug ||= {})[feld] = kern.lauf.zugSeit || kern.lauf.runde || true;
@@ -14830,7 +15106,7 @@ const Werkzeugkasten = {
     const genannt = (id) => this.regionGenannt({ gespraech: [{ role: "user", content: letzte }] }, id);
     // Logik: ein Wunsch ohne Ablehnung, ein Ausschluss nur mit Ablehnung
     const verneint = (typeof Kern !== "undefined" && Kern.AUSSCHLUSS_WORT ? Kern.AUSSCHLUSS_WORT
-      : /\b(nicht|kein|keine|keinen|ohne|au(ß|ss)er|raus|weglassen|streich)\b/i).test(letzte);
+      : /\b(nicht|kein|keine|keinen|ohne|au(ß|ss)er|raus|weglassen|streich)\b/i).test(this.ohneScheinVerneinung(letzte));
     const hatZahl = /\d|\b(ein|eine|zwei|drei|vier|fünf|fuenf|sechs)\b/i.test(letzte);
     const PERSONWORT = /\b(ich|wir|mein\w*|freund\w*|partner\w*|frau|mann|sohn|tochter|kind\w*|baby|eltern|mutter|vater|oma|opa|bruder|schwester|familie|allein\w*|zu zweit|zu dritt|erwachsen\w*|person\w*)\b/i;
     const bau = (schl, frage, werte, thema) => {
@@ -16653,11 +16929,11 @@ const Werkzeugkasten = {
        stand_merken). Der Kern fuehrt es aus, je Nachricht einmal. */
     const hf = this.hausfrageJetzt(lauf);
     // Nur ein Haus ohne Thema ("buch das zweite") ist kein Auftrag zum Nachsehen, ausser das Modell nennt es eine Frage
+    if (hf && !hf.erledigt && this.folgeGefragt(lauf)) hf.erledigt = true;   // nach der Reihenfolge gefragt: dafuer muss er nirgends nachsehen
     const fragtHaus = hf && (hf.vergleich !== "nein" || hf.angaben.length || hf.bewertungen.length || lauf.artVomModell === "frage");
     if (fragtHaus && !hf.erledigt && (hf.ids.length || (lauf.letzteVorlage || []).length || lauf.gewaehlt)) {
       hf.erledigt = true;
-      const anzahl = hf.ids.length || (lauf.letzteVorlage || []).length;
-      if (hf.vergleich === "tabelle" && anzahl > 1) return "haeuser_vergleichen";
+      if (this.vergleichsHaeuser(lauf)) return this.gezielterVergleich(lauf) ? "haus_details" : "haeuser_vergleichen";
       if (hf.ids.length === 1 && hf.vergleich === "nein" && hf.bewertungen.length && !hf.angaben.length) return "bewertungen_lesen";
       return "haus_details";
     }
@@ -19316,7 +19592,7 @@ const Werkzeugkasten = {
   filterText(p) {
     const t = [];
     if (p.zielId && typeof ZIEL_NACH_ID !== "undefined") t.push(ZIEL_NACH_ID[p.zielId]?.name);
-    else if (p.richtung && typeof Politik !== "undefined") t.push((Politik.THEMEN || []).find((x) => x.id === p.richtung)?.label || p.richtung);
+    else if (p.richtung && typeof Politik !== "undefined") t.push(this.richtungWort(p) || (Politik.THEMEN || []).find((x) => x.id === p.richtung)?.label || p.richtung);
     if (p.typ === "apartment") t.push("Ferienwohnung");
     // Wer 900 Euro fuer die Unterkunft gesagt hat, will in der Ueberschrift
     // seine Zahl wiederfinden und nicht die daraus gerechneten 216 pro Nacht.

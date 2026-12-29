@@ -52,7 +52,7 @@ const kern = (l) => { const k = { lauf: l, gesagt: [], notieren() {}, logZeile()
 
   // Welches Werkzeug laeuft, folgt nur der Entscheidung des Modells
   const zw = (du, h) => WK.zwang({}, lauf(du, H, { nachrichtArt: "frage", artVomModell: "frage", hausfrage: h ? { zug: 5, ...WK.hausfrageLesen(h) } : null }));
-  pruefe("tabelle", zw("x", { ids: H, vergleich: "tabelle" }), "haeuser_vergleichen"); pruefe("unterschiede", zw("x", { ids: H, vergleich: "unterschiede" }), "haus_details");
+  pruefe("tabelle", zw("x", { ids: H, vergleich: "tabelle" }), "haeuser_vergleichen"); pruefe("unterschiede", zw("x", { ids: H, vergleich: "unterschiede" }), "haeuser_vergleichen");   // 28.12.2026: jeder Vergleich ist eine Tabelle
   pruefe("nur Bewertungen", zw("x", { ids: [K], bewertungen: ["wlan"] }), "bewertungen_lesen"); pruefe("nur Angaben", zw("x", { ids: [K], angaben: ["wifi"] }), "haus_details"); pruefe("beides", zw("x", { ids: [K], angaben: ["wifi"], bewertungen: ["wlan"] }), "haus_details");
   for (const s of ["vergleich mal alle vorschläge", "welches ist das beste?", "worin unterscheiden sie sich?", "was sagen die Gäste so?", "gibt es Kritik an dem Hotel?"]) pruefe(`ohne Modell kein Zwang: "${s}"`, ["haus_details", "haeuser_vergleichen", "bewertungen_lesen"].includes(zw(s, null)), false);
   const alt = lauf("x", H, { hausfrage: { zug: 4, ...WK.hausfrageLesen({ ids: [K], angaben: ["wifi"] }) } }); pruefe("alte Entscheidung gilt nicht weiter", WK.hausfrageJetzt(alt), null);

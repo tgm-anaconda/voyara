@@ -165,5 +165,6 @@ async function nachspielen(c, args) {
   /* 207 statt 210 seit 27.12.2026: Bei drei Gradantworten liess das Modell die
      Zahl aus. Frueher trug der Kern sie ein, jetzt fragt er (offen, nicht falsch).
      Die aufgenommenen Antworten enthalten keine zweite Lesung. */
-  if (drastisch || falsch > 1 || richtig < 207) process.exitCode = 1;
+  // Saetze mit Datum haben ab einem anderen Tag keine aufgenommene Antwort (28.12.2026: einer) - die zaehlen nicht mit
+  if (drastisch || falsch > 1 || richtig < 207 - (z.ohneAntwort || 0)) process.exitCode = 1;
 })();

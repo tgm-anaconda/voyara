@@ -255,7 +255,7 @@ const Fluege = {
     let neu = null;
     try { neu = d.neuFiltern ? d.neuFiltern(d.filter) : null; } catch { neu = null; }
     if (neu?.kandidaten?.length) {
-      d.kandidaten = neu.kandidaten;
+      d.kandidaten = this.sortiert(neu.kandidaten);
       if (neu.filter) d.filter = { ...d.filter, ...neu.filter };
     }
     d.kern?.notieren("flugfilter_geaendert", { filter: name, von: vorher ?? null, zu: wert, durch, anzahl: d.kandidaten.length });
@@ -269,6 +269,24 @@ const Fluege = {
       d.kern.sichern?.();
     }
     this.neuZeichnen(neu?.kontext);
+  },
+
+  /* "Den teuersten", "den fruehesten" (28.12.2026): Der Agent ordnet die Liste
+     danach, gewaehlt wird weiter von der Person. null = nach Abflug wie immer. */
+  sortiert(liste) {
+    const s = typeof Werkzeugkasten !== "undefined" ? Werkzeugkasten.FLUG_SUCHE[this.daten?.sortierung] : null;
+    return s ? [...liste].sort((x, y) => s.nach(x, y) || x.preis - y.preis) : liste;
+  },
+  sortieren(art) {
+    const d = this.daten;
+    if (!d || (d.sortierung || null) === (art || null)) return;
+    d.sortierung = art || null;
+    let neu = null;
+    try { neu = !art && d.neuFiltern ? d.neuFiltern(d.filter)?.kandidaten : null; } catch { neu = null; }
+    d.kandidaten = this.sortiert(neu?.length ? neu : d.kandidaten);
+    d.kern?.notieren("flug_sortiert", { nach: d.sortierung });
+    this.neuZeichnen();
+    const el = document.querySelector("#flugSchirm .vorschlag-fenster"); if (el) el.scrollTop = 0;
   },
 
   neuZeichnen(kontext = null) {

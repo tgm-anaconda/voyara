@@ -88,8 +88,12 @@
   "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
  },
  "kern:flugWunsch": {
-  "muster": 12,
+  "muster": 13,
   "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
+ },
+ "kern:flughafenFalsch": {
+  "muster": 2,
+  "art": "Erinnert nur: der Kern weist das Modell hin, das Modell entscheidet (textBedenken); Rueckfall streicht nur den falschen Satz"
  },
  "kern:flugtageHilfe": {
   "muster": 1,
@@ -113,6 +117,10 @@
  },
  "kern:kommaFrage": {
   "muster": 10,
+  "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
+ },
+ "kern:ohneVerworfeneZahl": {
+  "muster": 3,
   "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
  },
  "kern:rahmenMerken": {
@@ -140,7 +148,7 @@
   "art": "nur wenn keine Antwort kam: Auffangsatz oder offene Frage wiederholen"
  },
  "kern:textBedenken": {
-  "muster": 3,
+  "muster": 4,
   "art": "erinnert das Modell an eine unbelegte Aussage; das Modell schreibt selbst neu"
  },
  "kern:themaVerfehlt": {
@@ -283,9 +291,17 @@
   "muster": 3,
   "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
  },
+ "werkzeugkasten:flugWerteAusAufruf": {
+  "muster": 1,
+  "art": "Erinnert nur: der Kern weist das Modell hin, das Modell entscheidet (Flugwerte aus buchung_vorbereiten)"
+ },
  "werkzeugkasten:flughafenNaeheStreichen": {
   "muster": 3,
   "art": "filtert nur den Text des Modells"
+ },
+ "werkzeugkasten:folgeGefragt": {
+  "muster": 6,
+  "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
  },
  "werkzeugkasten:formAngleichen": {
   "muster": 18,
@@ -354,6 +370,10 @@
  "werkzeugkasten:preis": {
   "muster": 2,
   "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
+ },
+ "werkzeugkasten:rangFalsch": {
+  "muster": 7,
+  "art": "filtert nur den Text des Modells"
  },
  "werkzeugkasten:reinerWert": {
   "muster": 2,

@@ -79,11 +79,11 @@ for (const f of ["data/ziele.js", "data/hotels.js", "data/inventory.js", "data/a
 vm.runInContext("this.PO=typeof Politik!=='undefined'?Politik:null;"
   + "this.AL=typeof AMENITY_LABELS!=='undefined'?AMENITY_LABELS:null;"
   + "this.WK=typeof Werkzeugkasten!=='undefined'?Werkzeugkasten:null;"
-  + "this.KN=typeof Kern!=='undefined'?Kern:null;"
+  + "this.KN=typeof Kern!=='undefined'?Kern:null;this.SSCH=typeof STELLSCHRAUBEN!=='undefined'?STELLSCHRAUBEN:null;"
   // Die Kataloge sind `const` im Skript und haengen nicht am Kontext -
   // geholt wird deshalb ueber den Werkzeugkasten, von innen.
   + "this.KAT=Werkzeugkasten.katalog({ typ: 'hotel' });", ctx);
-const { WK, KN, KAT, PO, AL } = ctx;
+const { WK, KN, SSCH: SSCHRAUBEN, KAT, PO, AL } = ctx;
 /* Seit 26.11.2026 ist die Saisonsperre aus. Pruefungen, deren Szenario
    die Sperre brauchte, um eng zu werden, laufen mit eingeschalteter Sperre
    - sie pruefen den Mechanismus, nicht die Saisonregel. */
@@ -2606,7 +2606,7 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     pruefe("Schnellblick: Agent-Klicks in der Vorschlagsansicht mit eigenen Ereignissen",
       /vorschlag_geklickt_agent/.test(fs.readFileSync(__dirname + "/vorschlaege.js", "utf8")) && /vorschlaege_erneut_agent/.test(fs.readFileSync(__dirname + "/kern.js", "utf8")) && /async ueberAuswahl\(id, kern\)/.test(wk) ? "ja" : "nein", "ja");
     pruefe("Zielen erst, wenn das Element selbst stillsteht",
-      /await this\.warteBisRuhig\(el\);/.test(ze.slice(ze.indexOf("async insBlickfeld"), ze.indexOf("async insBlickfeld") + 1500)) ? "ja" : "nein", "ja");
+      /await this\.warteBisRuhig\(el\);/.test(ze.slice(ze.indexOf("async insBlickfeld"), ze.indexOf("async insBlickfeld") + 2300)) ? "ja" : "nein", "ja");
     pruefe("Klick zielt nach, wenn sich das Ziel bewegt hat",
       /ziel = await this\.nachzielen\(el, ziel\)/.test(ze) && /ziel = await Zeiger\.nachzielen\(zeile, ziel\)/.test(wz) ? "ja" : "nein", "ja");
     pruefe("Nach dem Filtern zurueck zur Trefferzahl", /Zurueck zur Trefferzahl, ruhig/.test(wz) ? "ja" : "nein", "ja");
@@ -3586,7 +3586,9 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     const aendern = async (text, vorher) => {
       KN.lauf = { profil: { flug: true, flugAb: "Frankfurt", erwachsene: 2, kinder: 0, flugZeit: "frueh", flugStopps: "egal", ...vorher }, flugWartet: "h01" };
       KN.notieren = () => {}; KN.sagen = () => {}; KN.sichern = () => {}; KN.gespraechPush = () => {};
-      try { await mitModell(() => KN.flugWunsch(text, { gezeigt: true })); } catch (e) { return "fehler " + e.message; }
+      // Dieser Weg gilt nur mit Flugempfehlung; ohne sie entscheidet das Modell (28.12.2026)
+      const SS = SSCHRAUBEN, altFE = SS?.flugEmpfehlung; if (SS) SS.flugEmpfehlung = true;
+      try { await mitModell(() => KN.flugWunsch(text, { gezeigt: true })); } catch (e) { return "fehler " + e.message; } finally { if (SS) SS.flugEmpfehlung = altFE; }
       return [KN.lauf.profil.flugKlasse ?? null, KN.lauf.profil.flugKoffer ?? null, KN.lauf.fortsetzenMit ?? null];
     };
     pruefe("Nach den Empfehlungen: 'doch lieber Economy' legt neu vor", await aendern("doch lieber Economy", { flugKlasse: "business", flugKoffer: false }), ["economy", false, "buchung_vorbereiten"]);

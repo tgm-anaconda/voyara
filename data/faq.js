@@ -115,7 +115,7 @@ const FAQ = [
     antwort: "Sag es im Bemerkungsfeld der Buchung. Die meisten Häuser haben eine Rezeption rund um die Uhr; wo das nicht so ist, gibt es eine Schlüsselbox.",
     stichworte: ["spät", "nachts", "später check-in", "verspätung", "abends"] },
   { id: "f-verpflegung", thema: "unterkunft", frage: "Was bedeuten Frühstück, Halbpension und All Inclusive?",
-    antwort: "Frühstück heißt eine Mahlzeit, Halbpension Frühstück und Abendessen, Vollpension dazu das Mittagessen. All Inclusive umfasst alle Mahlzeiten und die meisten Getränke, auch alkoholische. Jedes Hotel bietet alle fünf Stufen an (ohne, Frühstück, Halbpension, Vollpension, All Inclusive); der Aufpreis gilt pro Person und Nacht. Ferienwohnungen sind Selbstversorger.",
+    antwort: "Frühstück heißt eine Mahlzeit, Halbpension Frühstück und Abendessen, Vollpension dazu das Mittagessen. All Inclusive umfasst alle Mahlzeiten und die meisten Getränke, auch alkoholische. Frühstück gibt es in jedem Hotel. Die meisten bieten auch Halbpension, Vollpension und All Inclusive an, einige kleine Häuser nicht; welche Stufen es gibt, steht auf der Seite der Unterkunft. Der Aufpreis gilt pro Person und Nacht. Ferienwohnungen sind Selbstversorger.",
     stichworte: ["verpflegung", "halbpension", "vollpension", "all inclusive", "frühstück", "mahlzeiten", "essen inklusive"] },
   { id: "f-unvertraeglichkeit", thema: "unterkunft", frage: "Wird auf Allergien und Unverträglichkeiten Rücksicht genommen?",
     antwort: "Trag sie ins Bemerkungsfeld der Buchung ein, dann geben wir sie weiter. Die meisten Häuser mit Buffet haben glutenfreie und laktosefreie Alternativen; eine Garantie können wir nicht geben.",

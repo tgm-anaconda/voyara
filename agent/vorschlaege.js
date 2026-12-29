@@ -79,7 +79,8 @@ const Vorschlaege = {
     el.querySelector(".vorschlag-zu").addEventListener("click", () => (this.agentSchliesst ? this.schliessen(true, "agent_kreuz") : this.schliessen(false, "kreuz")));
     el.querySelector("[data-selbst]").addEventListener("click", () => this.schliessen(false, "liste"));
     el.addEventListener("click", (e) => { if (e.target === el) this.schliessen(false, "daneben"); });
-    el.querySelectorAll("[data-haus]").forEach((k) => k.addEventListener("click", () => this.waehlen(k.dataset.haus)));
+    // Nur "Ansehen" oeffnet das Haus, nicht mehr die ganze Karte (28.12.2026, Tom)
+    el.querySelectorAll("[data-ansehen]").forEach((k) => k.addEventListener("click", () => this.waehlen(k.dataset.ansehen)));
     /* Die Bewertungsuebersicht.
        ------------------------------------------------------------------
        Wunsch des Nutzers vom 27.09.2026. Sie steht auf der Karte, weil
@@ -221,7 +222,7 @@ const Vorschlaege = {
           </button>` : ""}
           <div class="vorschlag-preis">
             <div><b>${k.gesamtText}</b><span>${k.preisZusatz}</span></div>
-            <span class="btn btn-accent btn-sm">Ansehen</span>
+            <button type="button" class="btn btn-accent btn-sm" data-ansehen="${item.id}" aria-label="${item.name} ansehen">Ansehen</button>
           </div>
         </div>
       </article>`;

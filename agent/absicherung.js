@@ -557,6 +557,15 @@ const Absicherung = {
       }
       if (!geliefert) { ersatz({ [FELD]: v2 }); return; }
       if (a[FELD] == null) return;                                                    // das Modell hat es anders gefasst (Zeitraum, mehrere Monate)
+      /* Ein Feiertag liegt fest (28.12.2026, Tom: "ueber Ostern" - gerechnet war
+         Maerz, die zweite Lesung sagte April, und der Agent fragte nach dem Monat).
+         Nennt die Person selbst keinen Monat, gilt der gerechnete, fuer alle Feiertage. */
+      const anker = th === "zeit" ? Werkzeugkasten.zeitanker(x.roh) : null;
+      if (anker?.sicher && Number(a[FELD]) === anker.monat
+        && !/\b(januar|februar|m(ä|ae)rz|april|mai|juni|juli|august|september|oktober|november|dezember)\b/i.test(x.roh)) {
+        kern.notieren("nachgelesen", { thema: th, gleich: true, erste: a[FELD], zweite: v2, anker: anker.name });
+        einig([FELD]); return;
+      }
       const erste = Number(a[FELD]), gleich = erste === v2;
       if (!gleich) l.gleichGelesen = (l.gleichGelesen || []).filter((f) => f !== FELD);
       kern.notieren("nachgelesen", { thema: th, gleich, erste: a[FELD], zweite: v2 });

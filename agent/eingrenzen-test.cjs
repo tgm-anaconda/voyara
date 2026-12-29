@@ -59,7 +59,7 @@ for (const z of [...new Set(FL.map((f) => f.ziel))]) for (const ab of [...new Se
   soll("Umstieg schon im Profil, nichts neu, passt aber nicht", await wunsch({ flugStopps: "umstieg" }, {}, []) === 1);
   soll("nur direkt, schon direkt, nichts neu", await wunsch({ flugStopps: "direkt" }, {}, []) === 0);
   soll("Business", await wunsch({ flugKlasse: "business" }) === 1); soll("Koffer", await wunsch({ flugKoffer: true }) === 1);
-  soll("Hotelwunsch ohne Flugfeld", await wunsch({ zimmer: 2 }) === 0); soll("ohne Flug", await wunsch({ flugStopps: "umstieg" }, { flug: false }) === 0);
+  soll("Hotelwunsch ohne Flugfeld", await wunsch({ zimmer: 2 }) === 0); soll("ohne Flug, auch an der Kasse keiner", await wunsch({ flugStopps: "umstieg" }, { flug: false }, ["flugStopps"], { mit: false }) === 0);
   soll("kein Flug auf der Seite", await wunsch({ flugStopps: "umstieg" }, {}, ["flugStopps"], { mit: false }) === 0);
   WK.kasseFlugVorauswahl = alt;
   const k = kern({ profil: { erwachsene: 2, kinder: 0 } }), us = FL.filter((f) => f.ziel === haus.ziel && f.stops); V("Fluege").daten = { kandidaten: us.map((flug) => ({ flug })) };

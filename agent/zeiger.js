@@ -259,7 +259,11 @@ const Zeiger = {
         return;
       }
     }
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    /* Hoeher als der Bildschirm: der Anfang gehoert ins Bild. Zentriert lag er weit
+       darueber, und der Zeiger fuhr aus dem Bild (28.12.2026, Tom). */
+    const hoch = el.getBoundingClientRect().height > (window.innerHeight || 800) * 0.6;
+    if (hoch) window.scrollBy({ top: el.getBoundingClientRect().top - Math.max(90, (window.innerHeight || 800) * 0.15), behavior: "smooth" });
+    else el.scrollIntoView({ behavior: "smooth", block: "center" });
     /* Warten, bis das ELEMENT steht, nicht nur das Fenster (21.11.2026).
        Gemessen in der Trefferliste bei 1500 x 1130: Der Zielpunkt fuer
        "Fruehstueck" wurde bei 799 Pixeln berechnet, geklickt wurde, als
@@ -272,7 +276,7 @@ const Zeiger = {
        sitzt: `scrollIntoView` bewegt dann nur diesen Bereich, und das
        Fenster bleibt stehen - der Zeiger faehrt trotzdem ans Ziel, nur
        sieht man ihn nicht. Dann wird das Fenster selbst nachgezogen. */
-    if (this.imBlick(el) || this.abbruch) return;
+    if (hoch || this.imBlick(el) || this.abbruch) return;
     const k = el.getBoundingClientRect();
     const h = window.innerHeight || 800;
     const versatz = (k.top + k.height / 2) - h / 2;
@@ -535,7 +539,8 @@ const Zeiger = {
     await this.insBlickfeld(el);
     const k = el.getBoundingClientRect();
     // zeile: ein einzelner Satz im Fliesstext - auf seine Mitte zeigen, nicht darunter
-    await this.bewegeZu(k.left + Math.min(k.width * 0.3, 120), zeile ? k.top + Math.min(k.height / 2, 12) : k.top + 26, { faktor });   // faktor < 1: kuerzere Fahrt an Bewertungs-Halten (13.12.2026)
+    const hf = window.innerHeight || 800, y = zeile ? k.top + Math.min(k.height / 2, 12) : k.top + 26;
+    await this.bewegeZu(k.left + Math.min(k.width * 0.3, 120), Math.min(hf - 40, Math.max(70, y)), { faktor });   // faktor < 1: kuerzere Fahrt an Bewertungs-Halten (13.12.2026)
     if (this.abbruch) return false;
 
     el.classList.add("agent-liest");

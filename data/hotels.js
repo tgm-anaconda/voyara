@@ -17091,6 +17091,21 @@ function formatPrice(value) {
   }
 })();
 
+/* Der Verpflegungsfilter soll ein bisschen etwas bewirken (28.12.2026, Tom:
+   "nur so 10 Hotels vielleicht, damit ueberhaupt der Filter Sinn macht").
+   Je Region ein kleines Haus nur mit Fruehstueck und eines, das bis
+   Halbpension geht. Gewaehlt sind einfache Pensionen, deren Texte weder ein
+   Restaurant noch ein Abendessen nennen. Alle anderen behalten alle Stufen,
+   Fruehstueck gibt es weiter ueberall. */
+const NUR_FRUEHSTUECK = ["h388", "h391", "h104", "h476", "h218", "h514", "h289", "h522", "h525", "h528", "h268", "h123", "h365", "h502", "h385", "h520", "h532", "h449"];
+const BIS_HALBPENSION = ["h04", "h110", "h33", "h178", "h478", "h339", "h425", "h428", "h244", "h534", "h152", "h492", "h205", "h374", "h503", "h158", "h531", "h324"];
+(function verpflegungKleineHaeuser() {
+  for (const h of HOTELS) {
+    const ohne = NUR_FRUEHSTUECK.includes(h.id) ? ["halb", "voll", "ai"] : BIS_HALBPENSION.includes(h.id) ? ["voll", "ai"] : null;
+    if (ohne) h.boards = h.boards.filter((b) => !ohne.includes(b.key));
+  }
+})();
+
 /* ==================================================================
    Wellnessbereich und Hallenbad (03.11.2026)
    ------------------------------------------------------------------

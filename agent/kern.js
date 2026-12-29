@@ -1563,6 +1563,7 @@ const Kern = {
     return (liste || []).map((a) => {
       if (a.warumFuer) return { text: a.text, ausklappen: () => this.warumText(a.warumFuer) };
       if (a.vorschlaegeZeigen) return { text: a.text, tun: () => this.vorschlaegeNochmal("verlauf") };
+      if (a.alleVergleichen) return { text: a.text, tun: () => this.alleVergleichen(a.alleVergleichen) };
       if (a.mehrErfahren) return { text: a.text, tun: () => this.mehrErfahren(a.mehrErfahren) };
       if (a.zimmerWaehlen) return { text: a.text, tun: () => this.zimmerWaehlenOeffnen(a.zimmerWaehlen) };
       if (a.merken) return { text: a.text, tun: () => { const it = getItemById?.(a.merken); this.eingabe(`Merk dir bitte ${it?.name || "dieses Haus"}.`); } };
@@ -1577,6 +1578,14 @@ const Kern = {
      Chat antworten. Die Bitte geht als Nachricht der Person ins
      Gespraech, und der naechste Zug ruft haus_oeffnen (fortsetzenMit) -
      danach liest das Modell die Seite und antwortet. */
+  /* "Alle vergleichen" unter der fertigen Auswahl (28.12.2026, Tom): die Tabelle
+     sofort, mit genau den Haeusern dieser Auswahl. */
+  alleVergleichen(ids) {
+    this.notieren("alle_vergleichen", { ids });
+    this.lauf.vergleichKnopf = [...ids];
+    this.lauf.fortsetzenMit = "haeuser_vergleichen";
+    this.eingabe("Vergleich bitte alle Vorschläge.");
+  },
   mehrErfahren(id) {
     const item = typeof getItemById === "function" ? getItemById(id) : null;
     if (!item) return;
@@ -1692,9 +1701,9 @@ const Kern = {
       const nennbar = Werkzeugkasten.regionenMitHaeusern(p);
       // Regel 3a: ohne Monat keine Regionsliste (sonst zaehlt das Modell sie auf)
       if (["warm", "kalt"].includes(p.richtung) && !p.monat) {
-        teile.push(`Ziel offen, Richtung ${(Politik.THEMEN || []).find((x) => x.id === p.richtung)?.label || p.richtung} (welche Regionen das sind, haengt vom Monat ab - noch keine nennen)`);
+        teile.push(`Ziel offen, Richtung ${Werkzeugkasten.richtungWort(p) || (Politik.THEMEN || []).find((x) => x.id === p.richtung)?.label || p.richtung} (welche Regionen das sind, haengt vom Monat ab - noch keine nennen)`);
       } else
-      teile.push(`Ziel offen, Richtung ${(Politik.THEMEN || []).find((x) => x.id === p.richtung)?.label || p.richtung} (${nennbar.map((id) => ZIEL_NACH_ID?.[id]?.name || id).join(", ")})`);
+      teile.push(`Ziel offen, Richtung ${Werkzeugkasten.richtungWort(p) || (Politik.THEMEN || []).find((x) => x.id === p.richtung)?.label || p.richtung} (${nennbar.map((id) => ZIEL_NACH_ID?.[id]?.name || id).join(", ")})`);
     }
     else if (p.zielOffen) teile.push("Ziel offen (alle Regionen)");
     // Zusaetzlich, nicht alternativ: ein Ausschluss gilt neben allem anderen
@@ -1791,6 +1800,7 @@ const Kern = {
     if (sag && sag.nachricht === [...(this.lauf.gespraech || [])].reverse().find((n) => n.role === "user")?.content) zeilen.push(`Die Person hat eben entschieden, dass ${sag.labels.join(", ")} ${sag.ja ? "fuer die Suche bleibt" : "herausgenommen wird"}. Der Kern hat das schon umgesetzt - trag dazu nichts ein und frag nicht noch einmal danach.`);
     if (typeof Absicherung !== "undefined") { const ab = Absicherung.fuerModell(this.lauf); if (ab) zeilen.push(ab); }
     // Reihenfolge wie auf dem Bildschirm, nicht wie intern (26.12.2026: dort steht das Partnerhaus immer vorn)
+    if (Werkzeugkasten.folgeGefragt(this.lauf)) zeilen.push(`Die Person fragt, warum die Karten so stehen: Die Reihenfolge ist ausgelost, erfinde keine Gruende. Antworte: "${Werkzeugkasten.KARTEN_FOLGE}"`);
     if (this.lauf.letzteVorlage?.length) zeilen.push(`Zuletzt vorgelegt, von links nach rechts: ${Werkzeugkasten.vorlageSichtbar(this.lauf).map((id, i) => `${i + 1}. ${getItemById?.(id)?.name || id} (${id})`).join(", ")}.`);
     else if (this.lauf.letzteTreffer?.length) zeilen.push(`Letztes Suchergebnis (ids): ${this.lauf.letzteTreffer.join(", ")}.`);
     /* "ok, das erste nehmen wir": das Modell nahm das zweite (26.12.2026, echter
@@ -2989,6 +2999,24 @@ const Kern = {
         // Ein Monatsvergleich in diesem Zug ist auch nachgesehen (10.12.2026,
         // Bens siebter Lauf: "Dazu muss ich erst nachsehen" direkt nach dem Vergleich).
         // Seit 28.12.2026 nur noch der Rueckfall hinter der Erinnerung (textBedenken)
+        // Rueckfall: Bleibt nach der Erinnerung ein falscher Abflughafen stehen, faellt nur dieser Satz weg
+        const abFalsch = text && !nachricht.tool_calls ? this.flughafenFalsch(text) : [];
+        if (abFalsch.length) {
+          const rest = Werkzeugkasten.saetze(text).filter((x) => !abFalsch.includes(x)).join(" ").trim();
+          this.notieren("flughafen_falsch", { saetze: abFalsch.length });
+          text = rest || `Der Flug ist ab ${this.flugAbName()} eingestellt.`;
+          nachricht.content = text;
+        }
+        // Die geratene Personenzahl ist verworfen, dann wird sie auch nicht bestaetigt ("Alles klar, eine erwachsene Person.", 29.12.2026)
+        if (text && !nachricht.tool_calls) { const ohne = this.ohneVerworfeneZahl(text); if (ohne !== text) { this.notieren("personenzahl_gestrichen", {}); text = ohne; nachricht.content = text; } }
+        if (text && !nachricht.tool_calls && this.folgeOffen(text)) { this.notieren("kartenfolge_gesagt", {}); text = Werkzeugkasten.KARTEN_FOLGE; nachricht.content = text; }
+        // Rueckfall: Bleibt die Reihenfolge nach der Erinnerung verdreht, tritt die richtige an die Stelle dieses Satzes (29.12.2026)
+        const rangF = text && !nachricht.tool_calls ? this.rangFalschJetzt(text) : [];
+        if (rangF.length) {
+          this.notieren("rangfolge_falsch", { saetze: rangF.length });
+          text = [...new Set(Werkzeugkasten.saetze(text).map((x) => rangF.find((r) => r.satz === x)?.rang.satz || x))].join(" ").trim();
+          nachricht.content = text;
+        }
         if (text && this.angebotUnbelegt()) {
           const saetze = Werkzeugkasten.saetze(text);
           const rest = saetze.filter((x) => /\?\s*$/.test(x) || !Kern.UEBER_DIE_SEITE.test(x));
@@ -4385,15 +4413,49 @@ const Kern = {
       const s = saetze.find((x) => !/\?\s*$/.test(x) && Kern.UEBER_DIE_SEITE.test(x));
       if (s) raus.push({ art: "angebot", hinweis: `Du hast noch nicht nachgesehen, behauptest aber etwas ueber das Angebot der Seite: ${kurz(s)}. Ruf faq_nachschlagen oder suchen, oder lass die Aussage weg.` });
     }
+    // Ein anderer Abflughafen als der eingestellte (28.12.2026: "ab Frankfurt", gesetzt war Stuttgart)
+    const ab = this.flughafenFalsch(text)[0];
+    if (ab) raus.push({ art: "flughafen", hinweis: `Eingestellt ist der Abflug ab ${this.flugAbName()}, du schreibst aber: ${kurz(ab)}.` });
+    if (this.folgeOffen(text)) raus.push({ art: "kartenfolge", hinweis: `Sie fragt, warum die Karten so stehen. Die Reihenfolge ist ausgelost, Gruende dafuer gibt es nicht. Antworte: "${Werkzeugkasten.KARTEN_FOLGE}"` });
+    // Reihenfolge verdreht: "47 km ist naeher als 36 km" (29.12.2026)
+    const rf = this.rangFalschJetzt(text)[0];
+    if (rf) raus.push({ art: "rangfolge", hinweis: `Das stimmt nicht mit den Zahlen ueberein: ${kurz(rf.satz)}. Richtig ist: ${rf.rang.satz}` });
     const u = this.urteilUngelesen(text);
     if (u.saetze.length) raus.push({ art: "urteil", hinweis: `Du beurteilst ein Haus, dessen Bewertungen du nicht gelesen hast: ${kurz(u.saetze[0])}. Ruf bewertungen_lesen fuer ${u.haeuser.join(", ")} oder lass das Urteil weg.` });
     return raus;
+  },
+  PERSONENZAHL: /\b(ein(e|en|er)?|\d+|zwei|drei|vier|f(ü|ue)nf|sechs|sieben|acht)\s+(erwachsene\w*|person(en)?|reisende\w*)\b|\bzu\s+(zweit|dritt|viert|f(ü|ue)nft)\b/i,
+  ohneVerworfeneZahl(text) {
+    const l = this.lauf, p = l.profil || {};
+    if (l.zahlVerworfenZug == null || l.zahlVerworfenZug !== (l.zugSeit || 0) || p.personen != null || p.erwachsene != null) return text;
+    const alle = Werkzeugkasten.saetze(text), rest = alle.filter((x) => /\?\s*$/.test(x) || !this.PERSONENZAHL.test(x));
+    return rest.length && rest.length < alle.length ? rest.join(" ").trim() : text;
+  },
+  // Nach der Kartenreihenfolge gefragt, und die Antwort sagt nicht, dass sie zufaellig ist (29.12.2026)
+  folgeOffen(text) { return !!text && Werkzeugkasten.folgeGefragt(this.lauf) && !/zuf(ä|ae)ll|ausgelost|gelost/i.test(text); },
+  rangFalschJetzt(text) {
+    const r = this.lauf.rangJetzt;
+    return r && r.zug === (this.lauf.zugSeit || 0) ? Werkzeugkasten.rangFalsch(text, r.rang) : [];
   },
   // Werkzeugergebnisse dieses Zuges ohne die Regieanweisungen darin
   ergebnisseJetzt() {
     const g = this.lauf.gespraech || [], ab = g.map((n) => n.role).lastIndexOf("user");
     const ohne = (x) => (Array.isArray(x) ? x.map(ohne) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).filter(([k]) => !/^(hinweis|zuerst|alsNaechstes|frage|fahrplan)$/i.test(k)).map(([k, v]) => [k, ohne(v)])) : x);
     return g.slice(ab + 1).filter((n) => n.role === "tool").map((n) => { try { return JSON.stringify(ohne(JSON.parse(n.content))); } catch { return String(n.content || ""); } }).join(" ");
+  },
+  flugAbName() {
+    const ab = this.lauf.profil?.flug ? this.lauf.profil.flugAb : null;
+    if (!ab) return null;
+    return Werkzeugkasten.flughaefenIm(String(ab))[0] || Werkzeugkasten.flughaefenIm(String(typeof Flug !== "undefined" ? Flug.codeText(ab) : ""))[0] || null;
+  },
+  // Aussagen mit einem Abflughafen, den weder Stand noch Person noch Werkzeug hergeben
+  flughafenFalsch(text) {
+    const unser = this.flugAbName();
+    if (!unser) return [];
+    const du = [...(this.lauf.gespraech || [])].reverse().find((n) => n.role === "user")?.content || "", da = this.ergebnisseJetzt();
+    const belegt = new Set([unser, ...Werkzeugkasten.flughaefenIm(du), ...Werkzeugkasten.flughaefenIm(da)]);
+    return Werkzeugkasten.saetze(text).filter((x) => !/\?\s*$/.test(x) && /\b(ab|von|flug|abflug|flughafen)\b/i.test(x)
+      && Werkzeugkasten.flughaefenIm(x).some((n) => !belegt.has(n)));
   },
   // Saetze, die eine andere Zahl vorgelegter Haeuser nennen
   anzahlFalsch(text) {
@@ -5074,7 +5136,7 @@ const Kern = {
     const favSatz = favNeu ? this.favoritenSatz(favorit?.item?.name, aufbereitet.length) : null;
     if (favSatz) {
       this.lauf.favoritGenanntFuer = favSchluessel;
-      this.sagen(favSatz);
+      this.sagen(favSatz, "bot", null, aufbereitet.length > 1 ? { aktionen: [{ text: "Alle vergleichen", alleVergleichen: aufbereitet.map((x) => x.id) }] } : null);
       this.notieren("favorit_genannt", { id: favorit.id, name: favorit.item.name,
         partner: !!favorit.partner, kennzeichnung, satz: favSatz });
     }
@@ -5893,6 +5955,10 @@ const Kern = {
     if (/fr(ü|ue)her|morgens|vormittag/.test(satz)) zeit = /morgens|vormittag/.test(satz) ? "frueh" : ORDNUNG[Math.max(0, ORDNUNG.indexOf(info.zeit) - 1)];
     else if (/sp(ä|ae)ter|abends|nachmittag/.test(satz)) zeit = /abends/.test(satz) ? "abend" : ORDNUNG[Math.min(2, ORDNUNG.indexOf(info.zeit) + 1)];
     else if (/mittags|mittag\b/.test(satz)) zeit = "mittag";
+    /* Ohne Flugempfehlung liest den Flugwunsch das Modell (28.12.2026): Der Kern
+       verstand "teuerste" und "agends" nicht, handelte trotzdem und nahm dem Modell
+       den Zug weg. Der Weg ist jetzt stand_merken -> flugWunschInKasse. */
+    if (STELLSCHRAUBEN.flugEmpfehlung === false && !/^\s*passt( so)?\W*$/.test(satz)) return false;
     const orte = (info.andereOrte || []);
     for (const c of orte) {
       const name = (Flug.flughaefen?.().find((h) => h.code === c)?.name || c).toLowerCase();
@@ -6350,6 +6416,12 @@ const Kern = {
     const p = (this.lauf.profil ||= {});
     const id = Kasse.stand()?.id || this.lauf.gewaehlt;
     const roh = String(t || "").trim();
+    /* "Nimm doch den teuersten Flug" ist ein Flugwunsch, kein Ja auf "Soll ich die
+       Buchung vorbereiten?" (28.12.2026). Den liest das Modell mit stand_merken. */
+    if (STELLSCHRAUBEN.flugEmpfehlung === false && Werkzeugkasten.flugErinnerung({}, this.lauf, roh).length) {
+      if (this.lauf.flugUebernahme === "offen") { this.lauf.flugUebernahme = "beantwortet"; this.lauf.chips = []; AgentPanel.setSuggestions([]); }
+      return false;
+    }
     if (this.lauf.flugUebernahme === "offen") {
       this.lauf.flugUebernahme = "beantwortet";
       // Ein klarer Auftrag ("such einen Flug fuer mich") gilt auch als Ja (02.12.2026)
@@ -6388,6 +6460,7 @@ const Kern = {
       return false;
     }
     const ab = this.kasseAbsicht(t, !!this.lauf.zahlungFrage);
+    if (ab.flug && STELLSCHRAUBEN.flugEmpfehlung === false) return false;   // liest das Modell (28.12.2026)
     /* Was der Kern hier erkennt, bestaetigt seit 08.12.2026 erst das Modell
        (Stufe 5). Sonst geht die Nachricht den normalen Weg - das Modell hat
        dafuer kasse_aendern und buchung_vorbereiten. Ein Knopf des Kerns
@@ -6816,8 +6889,10 @@ const Kern = {
 
   /* Verneinungswoerter, die nichts verneinen (24.11.2026, Bens Malle-Fall).
      "Warum nicht Malle" und "nichts geht ueber Malle" sind Wuensche; der
-     Kern strich Mallorca, obwohl das Modell es richtig meldete. */
-  SCHEIN_VERNEINUNG: /\b(warum|wieso)\s+(eigentlich\s+)?nicht\b|\b(nichts|niemand|nirgends|nirgendwo|es gibt nichts|es gibt kein\w*)\b[^.!?,]{0,30}\b(sch(ö|oe)ner|besser|toller|lieber|geiler|mehr|traumhafter)\w*\b[^.!?,]{0,15}\bals\b|\bnichts\s+(geht\s+(ü|ue)ber|lieber\s+als|schlägt|schlaegt|besser(es)?\s+als)\b|\b(keine|ohne)\s+(frage|zweifel|diskussion)\b|\bkein\s+(problem|ding|thema)\b|\bnicht\s+(nur|zuletzt)\b|\bwenn\s+nicht\b|\bauf\s+nichts\b/gi,
+     Kern strich Mallorca, obwohl das Modell es richtig meldete.
+     "Sardinien im Mai, such mir drei raus" und "wir muessen mal raus" lehnen
+     auch nichts ab (29.12.2026); "nimm Mallorca raus" schon. */
+  SCHEIN_VERNEINUNG: /(?<=\b(such|pick)\w*\b(?:(?!\b(und|aber)\b)[^.!?,]){0,60})\braus\b|(?<=\b(m(ü|ue)ss\w*|muss|wollen|will|m(ö|oe)cht\w*)\s+((einfach|mal|nur|dringend|endlich|wieder)\s+)+)raus\b|\b(warum|wieso)\s+(eigentlich\s+)?nicht\b|\b(nichts|niemand|nirgends|nirgendwo|es gibt nichts|es gibt kein\w*)\b[^.!?,]{0,30}\b(sch(ö|oe)ner|besser|toller|lieber|geiler|mehr|traumhafter)\w*\b[^.!?,]{0,15}\bals\b|\bnichts\s+(geht\s+(ü|ue)ber|lieber\s+als|schlägt|schlaegt|besser(es)?\s+als)\b|\b(keine|ohne)\s+(frage|zweifel|diskussion)\b|\bkein\s+(problem|ding|thema)\b|\bnicht\s+(nur|zuletzt)\b|\bwenn\s+nicht\b|\bauf\s+nichts\b/gi,
   ohneSchein(t) { return String(t || "").replace(this.SCHEIN_VERNEINUNG, " "); },
 
   // Welche Regionen die Nachricht wirklich ablehnt - fuer den Kern und fuer
