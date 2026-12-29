@@ -1591,7 +1591,12 @@ const Werkzeugkasten = {
     const wort = "(?:Hotels?|Ferienwohnungen?|Unterkünfte|Unterkunft|Häuser|Haus)";
     for (const n of [...(lauf.verlauf || [])].reverse()) {
       if (n?.rolle !== "bot") continue;
-      const alle = [...String(n.text || "").matchAll(new RegExp(`(?:jetzt sind es|(?:^|\\D))\\s?(\\d[\\d.]*)(?=\\s+(?:passende[nr]?\\s+)?${wort}\\b|\\s+statt|\\.$)`, "g"))];
+      /* Nur was wirklich dastand (29.12.2026, Tom: "5 statt 98", vorher waren es 10).
+         "ohne diese Vorgabe wären es 98 statt 10" heisst: es sind 10. Angebote wie
+         "Andere Regionen dazunehmen: 76 Ferienwohnungen" zaehlen auch nicht. */
+      const text = String(n.text || "").replace(/wären es (?:mit \S+ € )?\d[\d.]*(?:\s+\p{L}+)?\s+statt\s+(\d+(?:\.\d{3})*)/gu, "jetzt sind es $1 Unterkünfte")
+        .replace(/wären es (?:mit \S+ € )?\d+(?:\.\d{3})*/g, "").replace(/statt \d+(?:\.\d{3})*/g, "statt").replace(new RegExp(`: \\d[\\d.]*(?= ${wort}\\b)`, "g"), ":");
+      const alle = [...text.matchAll(new RegExp(`(?:jetzt sind es|(?:^|\\D))\\s?(\\d[\\d.]*)(?=\\s+(?:passende[nr]?\\s+)?${wort}\\b|\\s+statt|\\.$)`, "g"))];
       if (alle.length) return Number(alle[alle.length - 1][1].replace(/\./g, ""));
     }
     return null;
@@ -1859,7 +1864,7 @@ const Werkzeugkasten = {
     if (!p?.richtung || !p.monat || !p.zieleErlaubt?.length) return null;
     if (lauf?.spanneFrage) return null;              // hoechstens einmal
     if (p.mindestGrad != null) return null;          // sie hat die Grenze selbst gesetzt
-    if (p.zielId) return null;                       // ein festes Ziel braucht keine Spanne
+    if (this.festeZiele(p).length) return null;      // ein festes Ziel braucht keine Spanne (29.12.2026: auch eine eigene Auswahl)
     if (!["warm", "kalt"].includes(p.richtung)) return null;   // "ans Meer" hat keine Gradgrenze (26.12.2026)
     if (typeof grad !== "function" || typeof ZIEL_NACH_ID === "undefined") return null;
     const warm = p.richtung === "warm";
@@ -6841,6 +6846,13 @@ const Werkzeugkasten = {
         kern.lauf.hausfrage = h ? { ...h, zug: kern.lauf.zugSeit || 0 } : null;
         if (h) kern.notieren("hausfrage", h);
         kern.lauf.zieleErsetzenGesagt = typeof a.ziele_ersetzen === "boolean" ? a.ziele_ersetzen : null;
+        /* Sagt das Modell "kommt dazu" und nennt nur die neue Region, bleibt das
+           bisherige Ziel stehen (29.12.2026) - sonst wurde aus Kreta nur Kyoto. */
+        const festVorher = Werkzeugkasten.festeZiele(p);
+        if (a.ziele_ersetzen === false && a.ziel && !a.zieleAuswahl?.length && festVorher.length && !festVorher.includes(String(a.ziel).toLowerCase().trim())) {
+          a.zieleAuswahl = [...festVorher, a.ziel]; delete a.ziel;
+          kern.notieren("ziel_kommt_dazu", { zu: festVorher });
+        }
       }
       Werkzeugkasten.dauerJaPruefen(a, kern);
       Werkzeugkasten.dauerUebersetzen(a, kern);   // Wochen -> Naechte, vor allen Pruefungen (23.12.2026)
@@ -7625,7 +7637,10 @@ const Werkzeugkasten = {
              Das Wortmuster kennt nicht jede Umschreibung ("irgendwo mit Sonne").
              Statt die Zielfrage spaeter noch einmal zu stellen, fragt der Kern
              einmal nach, ob das Modell richtig verstanden hat. */
-          if (th && !p.richtung && a.nachricht_art !== "frage") {
+          /* Steht das Ziel schon fest, gibt es nichts zu fragen (29.12.2026, Toms Lauf:
+             "2 wochen nach kreta", und der Kern fragte "ein eher warmes Ziel?"). Das
+             "Ja" setzte alle warmen Regionen in den Stand, an der Suche aenderte es nichts. */
+          if (th && !p.richtung && a.nachricht_art !== "frage" && !Werkzeugkasten.festeZiele(p).length) {
             Werkzeugkasten.kandidatMerken(kern, "ziel", { richtung: th.id, zieleErlaubt: Werkzeugkasten.regionenFuerRichtung(th, p), ...(p.zielId ? {} : { zielOffen: true }) });
           }
         }
@@ -14081,6 +14096,20 @@ const Werkzeugkasten = {
      nur in der Behauptung des Modells, wie im Lauf.
 
      Gibt true zurueck, wenn dazugenommen wurde. */
+  /* Die Regionen, die die Person selbst festgelegt hat (29.12.2026). Eine
+     Auswahl mit `zieleDazu` stammt aus einer Richtung und zaehlt nicht. */
+  festeZiele(p) {
+    if (p?.zielId) return [p.zielId];
+    return p?.zieleAuswahl?.length && !p.zieleDazu?.length ? p.zieleAuswahl.slice() : [];
+  },
+
+  // Selbst gewaehlte oder dazugenommene Regionen, in denen kein Haus der Liste liegt
+  leereRegionen(liste, p) {
+    const gewaehlt = p?.zieleDazu?.length ? p.zieleDazu : p?.zielId ? [] : this.festeZiele(p);
+    const da = new Set((liste || []).map((h) => h.ziel));
+    return liste?.length ? gewaehlt.filter((id) => !da.has(id) && !(p.zieleAus || []).includes(id)) : [];
+  },
+
   zielDazunehmen(kern, p, ids, geaendert) {
     const letzte = (kern.lauf.gespraech || []).filter((n) => n.role === "user").slice(-1)
       .map((n) => String(n.content || "")).join(" ");
@@ -14088,6 +14117,25 @@ const Werkzeugkasten = {
     const ersetzen = kern.lauf.zieleErsetzenGesagt;
     if (ersetzen === true || (ersetzen !== false && !/dazu|hinzu|mit\s*(auf)?nehmen|mitnehmen|mit\s*rein|erg(ä|ae)nz|zus(ä|ae)tzlich/i.test(letzte))) return false;
     if (!(p.zieleErlaubt || []).length || !(ids || []).length) return false;
+    /* Steht schon ein Ziel fest, kommt die neue Region zu DIESEM Ziel, nicht zu
+       allen Regionen der Richtung (29.12.2026, Toms Lauf: Kreta, "nehm noch kyoto
+       dazu" - und gesucht wurde in acht Regionen). Die Richtung ist damit erledigt,
+       wie beim Knopf "... trotzdem" (widerspruchRueckfrage). */
+    const fest = this.festeZiele(p);
+    if (fest.length) {
+      p.zieleAuswahl = [...new Set([...fest, ...ids])];
+      p.zielId = null; p.zielOffen = false;
+      for (const f of ["richtung", "zieleErlaubt", "zieleDazu", "mindestGrad", "zielVorgemerkt", "zieleVorgemerkt"]) delete p[f];
+      kern.lauf.richtungRegionen = p.zieleAuswahl.slice();
+      (geaendert || []).push("zieleAuswahl");
+      kern.notieren("ziel_dazugenommen", { ziele: ids, anzahl: p.zieleAuswahl.length, zu: fest });
+      const saetze = ids.map((id) => {
+        const z = typeof ZIEL_NACH_ID !== "undefined" ? ZIEL_NACH_ID[id] : null, temp = z && typeof grad === "function" && p.monat ? grad(z, p.monat) : null;
+        return `${z?.name || id} nehme ich wie gewünscht mit${temp != null ? ` - dort sind es im ${MONATSNAMEN[p.monat - 1]} etwa ${temp} Grad` : ""}.`;
+      });
+      (kern.lauf.annahmeOffen ||= []).push({ thema: "ziel", eigenesTun: true, text: saetze.join(" "), felder: { zieleAuswahl: ids.slice() } });
+      return true;
+    }
     const label = (Politik.THEMEN || []).find((t) => t.id === p.richtung)?.label || p.richtung;
     const vorher = (kern.lauf.richtungRegionen || []).slice();
     const erlaubt = (p.zieleErlaubt || []).filter((x) => !ids.includes(x));
@@ -14233,7 +14281,9 @@ const Werkzeugkasten = {
       wirkung: {
         [dazu]: (() => {
           // Hat die Person selbst Regionen gewaehlt, bleibt es bei denen (27.12.2026)
-          if ((p.zieleAuswahl || []).length) return { zieleAuswahl: [...new Set([...p.zieleAuswahl, id])], zielId: null, zielOffen: false, richtung: null, zieleErlaubt: null, zielVorgemerkt: null, zieleVorgemerkt: andere.length ? andere : null };
+          // (29.12.2026: auch bei einem einzelnen festen Ziel)
+          const gewaehlt = p.zielId ? [p.zielId] : (p.zieleAuswahl || []);
+          if (gewaehlt.length) return { zieleAuswahl: [...new Set([...gewaehlt, id])], zielId: null, zielOffen: false, richtung: null, zieleErlaubt: null, zielVorgemerkt: null, zieleVorgemerkt: andere.length ? andere : null };
           const erlaubt = (p.zieleErlaubt || []).filter((x) => x !== id);
           return erlaubt.length
             ? { zieleAuswahl: [...erlaubt, id], zielId: null, zielOffen: false,
@@ -18539,6 +18589,13 @@ const Werkzeugkasten = {
       teile.push(`Am meisten Auswahl gibt es in diesen Regionen: ${topText}.`);
     } else if (regionen.length === 1 && !p.zielId) {
       teile.push(`Alle davon in einer Region: ${regionen[0].region}.`);
+    }
+    /* Eine gewaehlte Region ohne Treffer beim Namen nennen (29.12.2026, Tom:
+       Kyoto kam dazu, und der Agent sagte nur "alle davon auf Kreta"). */
+    const leer = this.leereRegionen(liste, p);
+    if (leer.length) {
+      const orte = leer.map((id) => this.ortSatz(id)).filter(Boolean), kein = this.artWort(p, false).replace(/^ein/, "kein");
+      if (orte.length) teile.push(`${this.aufzaehlung(orte).replace(/^./, (x) => x.toUpperCase())} passt mit deinen Vorgaben gerade ${kein}.`);
     }
 
     /* Warum es weniger sind - als eine Kette mit einer Grundmenge.

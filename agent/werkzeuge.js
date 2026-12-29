@@ -22,8 +22,10 @@ const Werkzeuge = {
   EINSTELLEN_SCHNELLER: 1.8,
   /* Orte noch einmal doppelt so schnell, die uebrigen Filter wie die Reisenden
      (29.12.2026, Tom: "bei der Auswahl der unterschiedlichen Orte, da ist er
-     echt sehr, sehr langsam"). Gemessen: zehn Orte 4,1 s. */
-  ORTE_SCHNELLER: 2,
+     echt sehr, sehr langsam"). Gemessen: zehn Orte 4,1 s.
+     Wieder 30 % langsamer (29.12.2026, Tom: "man kann aktuell gar nicht mehr
+     sehen, wie der die Region da einstellt"): zehn Orte 2,4 -> rund 3,2 s. */
+  ORTE_SCHNELLER: 1.1,
   async schneller(fn, faktor = this.EINSTELLEN_SCHNELLER) {
     const vorher = Zeiger.tempo;
     Zeiger.tempo = (vorher || 1) * faktor;

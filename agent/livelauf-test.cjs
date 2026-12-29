@@ -59,6 +59,33 @@ for (const [t, n] of [["Im März gibt es 358 Hotels in 14 Regionen.", 358], ["Mi
   } else pruefe("folgenSatz liefert einen Satz", ohne, "Satz");
 }
 
+// 10b Vermutete Zahlen und Angebote sind keine gesagte Zahl (29.12.2026, "5 statt 98")
+for (const [t, n] of [["Auf Kreta gibt es 10 Ferienwohnungen. Am meisten nimmt die Region weg: ohne diese Vorgabe wären es 98 statt 10. Zum Preis:", 10], ["Es bleiben 10 Ferienwohnungen. Ohne die Region wären es 98 Ferienwohnungen.", 10],
+  ["Mit deinen Vorgaben bleiben nur 10 Ferienwohnungen übrig. Andere Regionen dazunehmen: 76 Ferienwohnungen. Was soll ich ändern?", 10], ["Mit Pool bleiben 144 Hotels statt 342.", 144], ["Alles klar, jetzt sind es 5 statt 10.", 5]]) pruefe(`gesagte Zahl: ${t}`, WK.zuletztGesagteZahl(bot(t)), n);
+
+// 13 Region dazunehmen: zum festen Ziel, nicht zu allen Regionen der Richtung (29.12.2026, Kreta + Kyoto)
+{
+  const lf = (du, ersetzen) => ({ gespraech: [{ role: "user", content: du }], zieleErsetzenGesagt: ersetzen, zugSeit: 1 });
+  for (const richtung of ["warm", "kalt"]) for (const monat of [1, 3, 7, 10]) {
+    const erlaubt = WK.regionenFuerRichtung(themen[richtung], { richtung, monat }), quer = D.ZIELE.map((z) => z.id).filter((id) => !erlaubt.includes(id)).slice(0, 2);
+    if (!quer.length) continue;
+    const basis = { richtung, monat, zieleErlaubt: erlaubt, erwachsene: 2 }, [x, y] = erlaubt;
+    for (const [n, fest, soll] of [["ein Ziel", { zielId: x }, [x]], ["eigene Auswahl", { zieleAuswahl: [x, y] }, [x, y]], ["nur Richtung", {}, erlaubt], ["Richtung plus Dazugenommenes", { zieleAuswahl: [...erlaubt, "xx"], zieleDazu: ["xx"] }, erlaubt]]) {
+      const p = { ...basis, ...fest }, k = kern({ ...lf("nimm das noch dazu", false), profil: p });
+      pruefe(`${richtung} ${monat} ${n}: genommen`, WK.zielDazunehmen(k, p, quer, []));
+      pruefe(`${richtung} ${monat} ${n}: Regionen`, [...p.zieleAuswahl].sort(), [...new Set([...soll, ...quer])].sort());
+      pruefe(`${richtung} ${monat} ${n}: gesagt`, /nehme ich wie gewünscht mit/.test(k.lauf.annahmeOffen?.[0]?.text || ""));
+      if (n === "ein Ziel" || n === "eigene Auswahl") pruefe(`${richtung} ${monat} ${n}: keine Gradfrage`, WK.spanneRueckfrage(p, k.lauf), null);
+    }
+    const w = WK.widerspruchRueckfrage({ ...basis, zielId: x, zielVorgemerkt: quer[0] }, lf("und die andere", undefined));
+    if (w) pruefe(`${richtung} ${monat} Knopf trotzdem`, w.wirkung[w.chips[0]].zieleAuswahl, [x, quer[0]]);
+  }
+}
+
+// 14 Gewaehlte Region ohne Treffer beim Namen nennen (29.12.2026)
+for (const [n, p, soll] of [["Kreta und Kyoto", { zieleAuswahl: ["kreta", "kyoto"] }, ["kyoto"]], ["dazugenommen", { zieleAuswahl: ["kreta", "algarve", "kyoto"], zieleDazu: ["kyoto"] }, ["kyoto"]], ["nur Kreta", { zielId: "kreta" }, []], ["nur Richtung", { richtung: "warm", zieleErlaubt: ["kreta", "krabi"] }, []], ["abgelehnt", { zieleAuswahl: ["kreta", "kyoto"], zieleAus: ["kyoto"] }, []]])
+  pruefe(`leere Region: ${n}`, WK.leereRegionen([{ ziel: "kreta" }], p), soll);
+
 // 3 Vergleich: alle Eintraege zaehlen zusammen
 const H = D.HOTELS.slice(0, 4).map((h) => h.id), [a, b, c, d] = H;
 const lauf = (x) => ({ profil: {}, zugSeit: 3, letzteVorlage: H, kartenReihenfolge: H, gespraech: [{ role: "user", content: "x" }], ...x });
