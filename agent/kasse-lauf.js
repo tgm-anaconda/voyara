@@ -12,6 +12,16 @@ async (page) => {
   const FUELLEN = `rName0.value = "Alex Test"; rName0.dispatchEvent(new Event("input", { bubbles: true })); gMail.value = "a@b.de"; gMail.dispatchEvent(new Event("input", { bubbles: true }));`;
   const FLUGSTAND = `JSON.stringify((() => { const k = Fluege.daten?.kandidaten || [], f = Fluege.daten?.filter || {}, pr = [...k].map((x) => x.preis); return { n: k.length, zeit: f.zeit || null, stopps: f.stopps, ab: k[0]?.flug.fromCode, erster: pr[0], max: Math.max(...pr), gewaehlt: !!Kern.lauf.profil.flugId,
     falsch: k.filter((x) => (f.zeit && !f.zeit.split(",").includes(x.flug.zeitfenster)) || (f.stopps === "umstieg" && !x.flug.stops) || (f.stopps === "direkt" && x.flug.stops)).length }; })())`;
+  const MERKE = `sessionStorage.setItem("__start", Flug.get().flugId || "");`;
+  // Das Modell wiederholt nach der Wahl die alten Flugfelder, wie im echten Lauf
+  const ECHO = `{ const D = window.__voyaraDrehbuch, alt = D.agent.bind(D); D.agent = async (n, w, st, pf) => { const r = await alt(n, w, st, pf), t = [...n].reverse().find((x) => x.role === "user")?.content || ""; for (const c of r.tool_calls || []) if (c.function.name === "stand_merken" && /^Ich nehme den Flug/.test(t)) c.function.arguments = JSON.stringify({ ...JSON.parse(c.function.arguments), flugStopps: "umstieg", flugAb: "Hamburg", flugSuche: "guenstigste" }); return r; }; }`;
+  const GENOMMEN = `JSON.stringify((() => { const id = Flug.get().flugId, f = FLIGHTS.find((x) => x.id === id), p = Kern.lauf.profil, art = Flug.optionen("mallorca").filter((x) => !!x.stops === !!f?.stops && x.fromCode === f?.fromCode), preis = (x) => Flug.preisProPerson(x, p.flugKlasse || null, p.flugKoffer ?? null); return { id, stops: f?.stops, neu: id !== sessionStorage.getItem("__start"), preis: f && preis(f), min: Math.min(...art.map(preis)), billigster: !!f && preis(f) === Math.min(...art.map(preis)) }; })())`;
+  const gebucht = (e) => [!e.flugfenster || "Fenster noch offen", !e.besucht.length || "Hausseite besucht", e.ereignisse.some((x) => /^flug_gewaehlt/.test(x)) || "kein Flug gewaehlt", e.ereignisse.some((x) => /kasse_uebernommen|kasse_zusage_gefragt/.test(x)) || "Buchung nicht fortgesetzt"];
+  const MAERZ = { tu: `Object.assign(Kern.lauf.profil, { monat: 3, anreise: "2027-03-10", von: "2027-03-10", bis: "2027-03-17", naechte: 7, vonPerson: { monat: true, anreise: true, naechte: true } })` };
+  const TAGE = `[Kern.lauf.profil.monat, Kern.lauf.profil.von, Kern.lauf.profil.bis].join(" ")`;
+  const BEIDE = [{ was: "flughafen", art: "ersetzen", werte: ["Düsseldorf", "Köln"] }];
+  const ABSTAND = `JSON.stringify((() => { const k = Fluege.daten?.kandidaten || [], id = Flug.get().flugId, f = FLIGHTS.find((x) => x.id === id), p = Kern.lauf.profil, preis = (x) => Flug.preisProPerson(x, p.flugKlasse || null, p.flugKoffer ?? null), alle = Flug.optionen("mallorca").filter((x) => ["DUS", "CGN"].includes(x.fromCode)).map(preis);
+    return { orte: [...document.querySelectorAll('[data-flugfilter="ort"]')].map((x) => ({ code: x.value, an: x.checked, preis: x.closest("label").querySelector(".count").textContent.trim() })), liste: [...new Set(k.map((x) => x.flug.fromCode))].sort(), sortiert: k.every((x, i) => !i || k[i - 1].preis <= x.preis), id, von: f?.fromCode, preis: f && preis(f), minBeide: alle.length ? Math.min(...alle) : null, geklickt: window.name || null }; })())`;
   const CHIP = { tu: `[...document.querySelectorAll("#agentSuggestions .chip")][0]?.click()`, warte: true };
   // Genau eine Tabelle mit n Haeusern
   const tab = (e, n) => (e.tab.length === 1 && e.tab[0].t.kopf.length === n + 1) || "Tabelle: " + e.tab.map((x) => x.t.kopf.length - 1);
@@ -141,6 +151,42 @@ async (page) => {
     flug_werte_ohne_anlass: { auf: KASSE, s: [{ du: "mach du das", stand: {}, werkzeuge: { buchung_vorbereiten: { id: "h12", flugStopps: "umstieg", flugZeit: "abend" } } }],
       ok: (e) => [!e.flugfenster || "Fenster offen, obwohl nichts zum Flug gesagt", e.ereignisse.some((x) => /kasse_uebernommen/.test(x)) || "nicht uebernommen"] },
     seite_im_auftrag: { auf: KASSE, s: [{ tu: `window.__auftrag = Kern.standFuerModell()` }], pruef: `JSON.stringify(window.__auftrag || "")`, ok: (e) => [/IST im Buchungsformular von Refugi/.test(e.pruef) || "Seite fehlt im Auftrag"] },
+    /* 30.12.2026, Toms Lauf v605: "buch dann den guenstigsten" setzte nur Filter, "buch die" fuehrte auf die
+       Hausseite, und nach der eigenen Wahl ging das Fenster wieder auf, statt dass die Buchung fertig wurde. */
+    flug_buch_guenstigsten: { auf: KASSE, s: [{ tu: MERKE }, { du: "mach noch mit umstieg und mit koffer und buch dann den günstigsten", stand: { nachricht_art: "anweisung", flugStopps: "umstieg", flugKoffer: true } }],
+      pruef: GENOMMEN, ok: (e) => { const d = JSON.parse(e.pruef); return [d.stops > 0 || "kein Umstieg " + e.pruef, d.billigster || "nicht der guenstigste " + e.pruef, ...gebucht(e)]; } },
+    flug_buch_guenstigsten_offen: { auf: KASSE, s: [{ tu: MERKE }, { du: "zeig mir flüge mit umstieg", stand: { nachricht_art: "anweisung", flugStopps: "umstieg" } }, { du: "buch den günstigsten", stand: { nachricht_art: "anweisung" } }],
+      pruef: GENOMMEN, ok: (e) => { const d = JSON.parse(e.pruef); return [d.stops > 0 && d.billigster || "falscher Flug " + e.pruef, ...gebucht(e)]; } },
+    flug_buch_die: { auf: KASSE, s: [{ tu: MERKE }, { du: "zeig mir flüge mit umstieg", stand: { nachricht_art: "anweisung", flugStopps: "umstieg" } }, { du: "buch die", stand: { nachricht_art: "anweisung" }, werkzeuge: { bewertungen_lesen: { id: "h12" } } }],
+      pruef: GENOMMEN, ok: (e) => { const d = JSON.parse(e.pruef); return [d.stops > 0 && d.billigster || "falscher Flug " + e.pruef, ...gebucht(e)]; } },
+    flug_nicht_auf_die_hausseite: { auf: KASSE, s: [{ du: "zeig mir flüge mit umstieg", stand: { nachricht_art: "anweisung", flugStopps: "umstieg" } }, { du: "mach das so", stand: { nachricht_art: "anweisung" }, werkzeuge: { bewertungen_lesen: { id: "h12" } } }],
+      ok: (e) => [!e.besucht.length || "Hausseite besucht", e.flugfenster || "Fenster zu", /Meinst du einen der Flüge im Fenster/.test(e.chat) || "fragt nicht nach"] },
+    flug_dabei_hausfrage: { auf: KASSE, s: [{ du: "zeig mir flüge mit umstieg", stand: { nachricht_art: "anweisung", flugStopps: "umstieg" } }, { du: "Was sagen die Gäste zum Essen?", stand: stand(), werkzeuge: { bewertungen_lesen: { id: "h12", aspekt: "Essen" } }, text: "Beim Essen loben viele die Auswahl." }],
+      ok: (e) => [!/Meinst du einen der Flüge/.test(e.chat) || "Hausfrage abgewiesen", /loben viele/.test(e.chat) || "keine Antwort"] },
+    flug_selbst_dann_fertig: { auf: KASSE, s: [{ tu: MERKE + ECHO }, { du: "mach noch mit umstieg und buch das dann", stand: { nachricht_art: "anweisung", flugStopps: "umstieg" } }, { tu: `Kern.freigabeSetzen("vorbereiten", "test"); const z = document.querySelectorAll("#flugSchirm .fl-zeile")[1]; window.name = z.dataset.flug; z.click()` }],
+      pruef: `JSON.stringify({ geklickt: window.name, id: Flug.get().flugId })`,
+      ok: (e) => { const d = JSON.parse(e.pruef); return [d.id && d.id === d.geklickt || "Wahl ueberschrieben " + e.pruef, ...gebucht(e)]; } },
+    flug_ja_aber_abends: { auf: KASSE, s: [{ tu: `Kern.lauf.flugUebernahme = "offen"` }, { du: "ja aber ich fliege lieber abends", stand: { nachricht_art: "anweisung", flugZeit: "abend" } }, { tu: `document.querySelectorAll("#flugSchirm .fl-zeile")[0].click()` }],
+      ok: (e) => [e.freigabe === "vorbereiten" || "Freigabe " + e.freigabe, ...gebucht(e)] },
+    /* 30.12.2026 (Tom): Mehrere Flughaefen sind ein Filter im Flugfenster, mit Preis je Flughafen. Vorher
+       stand nur der guenstigste da ("wo sind die Preisunterschiede?"). Die alte Regel vom 02.10. gilt nicht mehr. */
+    ab_beide_als_filter: { auf: KASSE, s: [{ du: "zeig mir flüge ab düsseldorf und köln", stand: { nachricht_art: "anweisung", aktionen: BEIDE } }],
+      pruef: ABSTAND, ok: (e) => { const d = JSON.parse(e.pruef); return [e.flugfenster || "Fenster zu", d.orte.length === 2 && d.orte.every((x) => x.an && /^ab [\d.]+ €$/.test(x.preis)) || "Filter " + e.pruef, d.liste.join() === "CGN,DUS" || "Liste " + d.liste, d.sortiert || "nicht nach Preis", /ab Köln/.test(e.chat) && /ab Düsseldorf/.test(e.chat) && /geht ab .* und kostet/.test(e.chat) || "nennt keinen Preisunterschied"]; } },
+    ab_beide_guenstigsten_buchen: { auf: KASSE, s: [{ tu: MERKE }, { du: "zeig mir flüge ab düsseldorf und köln", stand: { nachricht_art: "anweisung", aktionen: BEIDE } }, { du: "buch den günstigsten", stand: { nachricht_art: "anweisung" } }],
+      pruef: ABSTAND, ok: (e) => { const d = JSON.parse(e.pruef); return [["DUS", "CGN"].includes(d.von) && d.preis === d.minBeide || "nicht der guenstigste aus beiden " + e.pruef, ...gebucht(e)]; } },
+    ab_beide_person_waehlt_koeln: { auf: KASSE, s: [{ du: "zeig mir flüge ab düsseldorf und köln", stand: { nachricht_art: "anweisung", aktionen: BEIDE } }, { tu: `document.querySelector('[data-flugfilter="ort"][value="DUS"]').click()` }, { tu: `window.name = document.querySelectorAll("#flugSchirm .fl-zeile")[1].dataset.flug; document.querySelectorAll("#flugSchirm .fl-zeile")[1].click()` }],
+      pruef: ABSTAND, ok: (e) => { const d = JSON.parse(e.pruef); return [d.von === "CGN" && d.id === d.geklickt || "Wahl nicht uebernommen " + e.pruef, !e.flugfenster || "Fenster offen"]; } },
+    ab_beide_dann_nur_koeln: { auf: KASSE, s: [{ du: "zeig mir flüge ab düsseldorf und köln", stand: { nachricht_art: "anweisung", aktionen: BEIDE } }, { du: "nur ab köln", stand: { nachricht_art: "anweisung", aktionen: [{ was: "flughafen", art: "ersetzen", werte: ["Köln"] }] } }],
+      pruef: ABSTAND, ok: (e) => { const d = JSON.parse(e.pruef); return [e.flugfenster || "Fenster zu", d.liste.join() === "CGN" || "Liste " + d.liste]; } },
+    /* 30.12.2026: Die Verstaendnisfrage geht vor der Suche. Vorher lief die Suche im selben Zug mit dem alten Tag los. */
+    tag_frage_vor_suche: { auf: "index.html", s: [MAERZ, { du: "lieber einen monat später am 8.", stand: { nachricht_art: "anweisung", anreise: "2027-04-08" } }],
+      ok: (e) => [/Ihr wollt am 8\. April anreisen\?/.test(e.chat) || "fragt nicht", !/Bitte markiere/.test(e.chat) || "Kontrolle ueberholt die Frage", e.chips[0] === "Ja" || "Chips " + e.chips] },
+    tag_frage_ja_gilt: { auf: "index.html", s: [MAERZ, { du: "lieber einen monat später am 8.", stand: { nachricht_art: "anweisung", anreise: "2027-04-08" } }, { du: "Ja", stand: { nachricht_art: "antwort" } }],
+      pruef: TAGE, ok: (e) => [e.pruef === "4 2027-04-08 2027-04-15" || "Stand " + e.pruef, /Bitte markiere/.test(e.chat) || "geht nicht weiter"] },
+    tag_klar_gilt_sofort: { auf: "index.html", s: [MAERZ, { du: "lieber über april fliegen so am 8", stand: { nachricht_art: "anweisung", von: "2027-04-08", bis: "2027-04-15" } }],
+      pruef: TAGE, ok: (e) => [e.pruef === "4 2027-04-08 2027-04-15" || "Stand " + e.pruef, !/richtig verstanden: Ihr/.test(e.chat) || "fragt unnoetig"] },
+    flug_noch_nicht_buchen: { auf: KASSE, s: [{ tu: MERKE }, { du: "zeig mir den günstigsten mit umstieg, aber noch nicht buchen", stand: { nachricht_art: "anweisung", flugStopps: "umstieg", flugSuche: "guenstigste" } }],
+      ok: (e) => [e.flugfenster || "Fenster zu", e.freigabe === "suchen" || "Freigabe " + e.freigabe, !e.ereignisse.some((x) => /^flug_auftrag|^flug_gewaehlt/.test(x)) || "gebucht trotz nein"] },
   };
   /* Der alte Flugablauf mit Uebernahme-Frage und Empfehlungskarten
      (abgeschaltet am 16.12.2026, nicht geloescht). Mit

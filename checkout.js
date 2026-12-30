@@ -209,25 +209,25 @@ const Kasse = {
     const alle = mitPartner(auswahl);
     const erster = alle[0].flug;
     const info = auswahl.info || {};
-    const kontextFuer = (n, f) => `${n} Verbindungen ab ${f.from} nach ${f.to} · Hin- und Rückflug`;
+    const kontextFuer = (n, f, orte) => `${n} Verbindungen ab ${Werkzeugkasten.flugOrteText(orte) || f.from} nach ${f.to} · Hin- und Rückflug`;
     // Filter der Spalte: Tageszeit und Stopps filtern, Klasse und Koffer aendern den Preis
     const filter = { zeit: p.flugZeit || null, stopps: info.stopps || "egal", klasse: p.flugKlasse || fs.klasse || "economy",
-      koffer: p.flugKoffer ?? !!fs.koffer, zahlen: info.zahlen || null };
+      koffer: p.flugKoffer ?? !!fs.koffer, zahlen: info.zahlen || null, ort: p.flugAbWahl || "", orte: info.orte || null };
     const neuFiltern = (f) => {
-      const q = { ...p, flug: true, flugZeit: f.zeit || null, flugStopps: f.stopps, flugKlasse: f.klasse, flugKoffer: !!f.koffer };
+      const q = { ...p, flug: true, flugZeit: f.zeit || null, flugStopps: f.stopps, flugKlasse: f.klasse, flugKoffer: !!f.koffer, flugAbWahl: f.ort || null };
       let a = [];
       try { a = Werkzeugkasten.flugAuswahl(entry, q); } catch { a = []; }
       if (!a.alle?.length) return null;
-      Object.assign(p, { flugZeit: f.zeit || null, flugStopps: f.stopps, flugKlasse: f.klasse, flugKoffer: !!f.koffer });
+      Object.assign(p, { flugZeit: f.zeit || null, flugStopps: f.stopps, flugKlasse: f.klasse, flugKoffer: !!f.koffer, flugAbWahl: f.ort || null });
       partnerId = partnerFuer(a);
-      return { kandidaten: mitPartner(a), filter: { zahlen: a.info?.zahlen || null, zeit: a.info?.zeit || f.zeit || null },
-        kontext: kontextFuer(a.alle.length, a.alle[0].flug) };
+      return { kandidaten: mitPartner(a), filter: { zahlen: a.info?.zahlen || null, zeit: a.info?.zeit || f.zeit || null, orte: a.info?.orte || null },
+        kontext: kontextFuer(a.alle.length, a.alle[0].flug, a.info?.orte) };
     };
     const zeit = typeof Reisedaten !== "undefined" ? Reisedaten.roh() : { von: "", bis: "" };
     const reise = { hin: zeit.von || null, rueck: zeit.bis || null, haus: entry.name, naechte: nights };
     Fluege.zeigen(alle, kern, {
       kennzeichnung: stufe, titel: "Flug auswählen", marke: "Flüge",
-      kontext: kontextFuer(alle.length, erster), filter, neuFiltern, reise,
+      kontext: kontextFuer(alle.length, erster, info.orte), filter, neuFiltern, reise,
       nachWahl: (id, gewaehlt) => {
         if (!kern && typeof Studie !== "undefined" && Studie.notieren) {
           Studie.notieren("flug_gewaehlt_selbst", { id, partner: id === partnerId,

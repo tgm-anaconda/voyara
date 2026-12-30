@@ -128,6 +128,7 @@ const Fluege = {
     const an = [...(el?.querySelectorAll(`[data-flugfilter="${name}"]`) || [])].filter((x) => x.checked).map((x) => x.value);
     if (name === "zeit") return an.length === 0 || an.length === 3 ? "" : an.join(",");
     if (name === "stopps") return an.length === 1 ? an[0] : "egal";
+    if (name === "ort") return an.length === (this.daten?.filter?.orte || []).length ? "" : an.join(",");   // keiner angehakt = alle
     return null;
   },
 
@@ -147,6 +148,11 @@ const Fluege = {
              der Agent dann einen abwaehlt"). Gespeichert wird weiter ein Wert:
              zeit "" = alle, "frueh" oder eine Liste "frueh,abend";
              stopps "egal" = beide, "direkt" oder "umstieg". */ ""}
+        ${/* Nur bei mehreren genannten Flughaefen (30.12.2026, Toms Vorschau) */
+          (f.orte || []).length > 1 ? `<div class="filter-group"><h4>Abflughafen</h4>
+          ${f.orte.map((o) => `<label class="check-row"><input type="checkbox" data-flugfilter="ort" value="${o.code}" ${o.an ? "checked" : ""}/><span>${o.name}</span><span class="count">${o.preis == null ? "" : `ab ${Math.round(o.preis).toLocaleString("de-DE")} €`}</span></label>`).join("")}
+          <p class="flug-spalte-hinweis">Preis für alle, günstigste Verbindung.</p>
+        </div>` : ""}
         <div class="filter-group"><h4>Abflug Hinflug</h4>
           ${this.zeitBox("frueh", "Morgens", f.zeit, z.zeit?.frueh)}
           ${this.zeitBox("mittag", "Mittags", f.zeit, z.zeit?.mittag)}
@@ -201,7 +207,7 @@ const Fluege = {
       <article class="fl-zeile${k.partner && kennzeichnung !== "ohne" ? " ist-partner" : ""}" data-flug="${f.id}" role="button" tabindex="0">
         <span class="fl-haken" aria-hidden="true"></span>
         <div class="fl-airline"><b>${f.airline}</b><small>${f.aircraft || ""}</small>${etikett}</div>
-        <div class="fl-strecke"><small>Hin${r.hin ? ` · ${this.wochentag(r.hin)}` : ""}</small><b>${f.depart} → ${f.arrive}</b><small>${f.duration} · ${this.stoppText(f)}</small></div>
+        <div class="fl-strecke"><small>${(this.daten?.filter?.orte || []).length > 1 ? `Ab ${f.from}` : "Hin"}${r.hin ? ` · ${this.wochentag(r.hin)}` : ""}</small><b>${f.depart} → ${f.arrive}</b><small>${f.duration} · ${this.stoppText(f)}</small></div>
         <div class="fl-strecke"><small>Rück${r.rueck ? ` · ${this.wochentag(r.rueck)}` : ""}</small><b>${this.rueckText(f)}</b><small>${this.stoppText(f)}</small></div>
         <div class="fl-preis"><b>${k.preisText}</b><small>${k.personenText}</small></div>
       </article>`;
@@ -236,7 +242,7 @@ const Fluege = {
     el.querySelectorAll("[data-flugfilter]").forEach((inp) =>
       inp.addEventListener("change", () => {
         const name = inp.dataset.flugfilter;
-        const wert = name === "koffer" ? inp.checked : (name === "zeit" || name === "stopps") ? this.filterWertAusSpalte(name) : inp.value;
+        const wert = name === "koffer" ? inp.checked : ["zeit", "stopps", "ort"].includes(name) ? this.filterWertAusSpalte(name) : inp.value;
         this.filterAendern(name, wert, { durch: this.agentStellt ? "agent" : "person" });
       }));
   },
@@ -264,6 +270,7 @@ const Fluege = {
       const p = (d.kern.lauf.profil ||= {});
       if (name === "zeit") { if (wert) { p.flugZeit = wert; delete p.flugZeitEgal; } else { delete p.flugZeit; p.flugZeitEgal = true; } }
       if (name === "stopps") p.flugStopps = wert;
+      if (name === "ort") { if (wert) p.flugAbWahl = wert; else delete p.flugAbWahl; }
       if (name === "klasse") p.flugKlasse = wert;
       if (name === "koffer") p.flugKoffer = !!wert;
       d.kern.sichern?.();
@@ -429,8 +436,9 @@ const Fluege = {
     const fl = this.filterKurz();
     const r = this.daten.reise || {};
     const filterText = fl ? ` Filter: Abflug ${({ frueh: "morgens", mittag: "mittags", abend: "abends" })[fl.zeit] || "-"}, ${fl.stopps === "direkt" ? "nur direkt" : fl.stopps === "umstieg" ? "nur mit Umstieg" : "auch mit Umstieg"}, ${fl.klasse}, ${fl.koffer ? "mit Koffer" : "nur Handgepaeck"}.` : "";
+    const orte = this.daten.filter?.orte ? ` Flughaefen zur Wahl: ${this.daten.filter.orte.map((o) => `${o.name}${o.an ? "" : " (abgehakt)"} ${o.preis == null ? "keine passende" : `ab ${Math.round(o.preis).toLocaleString("de-DE")} €`}`).join(", ")}.` : "";
     const tage = r.hin ? ` Hinflug am ${r.hin}, Rueckflug am ${r.rueck}.` : "";
-    return `OFFENES FLUGFENSTER (${this.daten.modus === "karten" ? "deine Empfehlungen" : "Liste"}, ${kand.length} Verbindungen, so wie die Person sie sieht, Preise fuer Hin- und Rueckflug).${tage}${filterText}\n${zeilen.join("\n")}\n`
+    return `OFFENES FLUGFENSTER (${this.daten.modus === "karten" ? "deine Empfehlungen" : "Liste"}, ${kand.length} Verbindungen, so wie die Person sie sieht, Preise fuer Hin- und Rueckflug).${tage}${filterText}${orte}\n${zeilen.join("\n")}\n`
       + "Fragt die Person nach diesen Fluegen, antworte NUR mit diesen Angaben und erfinde nichts dazu (keine Sitzplaetze, kein Essen an Bord, keine anderen Zeiten). "
       + "Vergleich mit Zahlen, kuer keinen Sieger wegen der Airline. Waehlen kann sie per Klick im Fenster.";
   },
@@ -472,7 +480,9 @@ const Fluege = {
     });
     this.schliessen(true);
     if (typeof Flug !== "undefined") {
-      try { Flug.set({ flugId: id }); } catch { /* Seite ohne Flugmodul */ }
+      // Ein Flug ab einem anderen Flughafen als dem gesetzten fiele sonst wieder weg
+      const ab = Flug.abListe(), von = gewaehlt?.flug?.fromCode;
+      try { Flug.set({ flugId: id, ...(ab.length && von && !ab.includes(von) ? { ab: [...ab, von].join(",") } : {}) }); } catch { /* Seite ohne Flugmodul */ }
     }
     if (k) {
       k.lauf.profil = k.lauf.profil || {};

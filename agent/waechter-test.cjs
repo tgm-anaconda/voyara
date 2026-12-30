@@ -7,7 +7,7 @@ const ctx = { console }; vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(__dirname + "/waechter.js", "utf8") + "\nthis.Waechter = Waechter;", ctx);
 const Waechter = ctx.Waechter;
 ctx.Werkzeugkasten = { seiteZeigtStand: (p, l) => !!l.__stand, seitenAuswahlWunsch: () => new Set(), seitenTyp: () => "hotel" };
-const fall = (name, { vor = {}, nach = {}, du, botDavor = "", saetze = [], ereignisse = [], stand = false, verlauf = [] }, erwartet) => ({ name, vor, nach, du, botDavor, saetze, ereignisse, stand, verlauf, erwartet });
+const fall = (name, { vor = {}, nach = {}, du, botDavor = "", saetze = [], gemeldet = null, ereignisse = [], stand = false, verlauf = [] }, erwartet) => ({ name, vor, nach, du, botDavor, saetze, gemeldet, ereignisse, stand, verlauf, erwartet });
 const F = [
   // G1 Monat - der Fehler vom 04.12.2026
   fall("sommer wird juli", { du: "gerne im sommer", nach: { monat: 7 } }, ["beleg_monat"]),
@@ -46,6 +46,19 @@ const F = [
   fall("knopfzeile im text", { du: "such bis 1400", saetze: ["Sauberkeit | Essen | Lage Budget 1400 € gesamt statt Budget 900 € gesamt - damit kommen 28 Hotels dazu."] }, ["text_bruchstueck"]),
   fall("roher aenderungssatz", { du: "such bis 1400", saetze: ["Budget 1400 € gesamt statt Budget 900 € gesamt - damit kommen 28 Hotels dazu."] }, ["text_bruchstueck"]),
   fall("ganzer aenderungssatz ok", { du: "such bis 1400", saetze: ["Mit 1.400 € statt 900 € kommen 28 Hotels dazu, jetzt sind es 30 statt 2."] }, []),
+  // G12 gemeldet, aber weg (Toms Lauf mit v605)
+  fall("8. april verloren", { du: "lieber im april, so am 8. april", vor: { monat: 3 }, nach: {}, gemeldet: { von: "2027-04-08", monat: 4 }, saetze: ["Ich schaue mal."] }, ["angabe_verloren"]),
+  fall("8. april steht", { du: "lieber am 8. april", vor: { monat: 3 }, nach: { monat: 4, anreise: "2027-04-08" }, gemeldet: { anreise: "2027-04-08" } }, []),
+  fall("8. april nachgefragt", { du: "lieber am 8. april", vor: { monat: 3 }, nach: {}, gemeldet: { anreise: "2027-04-08" }, saetze: ["Habe ich dich richtig verstanden: Ihr wollt am 8. April anreisen?"] }, []),
+  fall("all inclusive verloren", { du: "mit all inclusive", gemeldet: { verpflegung: "ai" }, saetze: ["Wohin soll es gehen?"] }, ["angabe_verloren"]),
+  fall("selbst korrigierter monat", { du: "wie immer im juni, nein, diesmal im september", nach: { monat: 9 }, gemeldet: { monat: 6 } }, []),
+  fall("monat nachgefragt", { du: "wie immer im juni, nein, diesmal im september", gemeldet: { monat: 6 }, saetze: ["Verstehe ich dich richtig, im September?"] }, []),
+  fall("andere frage zaehlt nicht", { du: "im juni", gemeldet: { monat: 6 }, saetze: ["Im September ist es schön. Mit Flug?"] }, ["angabe_verloren"]),
+  fall("korrektur geht verloren", { du: "erst im juni, nein, diesmal im september", vor: { monat: 6 }, gemeldet: { monat: 9 }, saetze: ["Ich schaue mal."] }, ["angabe_verloren"]),
+  fall("selbst korrigierte dauer", { du: "7 nächte, ach nein 10 nächte", nach: { naechte: 10 }, gemeldet: { naechte: 7 } }, []),
+  fall("dauer geht verloren", { du: "7 nächte, ach nein 10 nächte", vor: { naechte: 7 }, gemeldet: { naechte: 10 }, saetze: ["Ich schaue mal."] }, ["angabe_verloren"]),
+  fall("erfundenes darf weg", { du: "ja passt", gemeldet: { verpflegung: "voll", naechte: 12, monat: 9 } }, []),
+  fall("frage aendert nichts", { du: "was kostet es im august?", gemeldet: { monat: 8 } }, []),
   // G10 Datum (aus "Dezember, am 27." wurde am 06.12. der 27.12. des Folgejahres)
   fall("datum ein jahr zu weit", { du: "27", nach: { von: (() => { const d = new Date(Date.now() + 400 * 86400000); return d.toISOString().slice(0, 10); })(), anreise: "x" } }, ["datum_unplausibel"]),
   fall("datum in drei wochen ok", { du: "am 27.", nach: { von: (() => { const d = new Date(Date.now() + 21 * 86400000); return d.toISOString().slice(0, 10); })(), anreise: "x" } }, []),
@@ -55,6 +68,7 @@ for (const f of F) {
   const prot = [];
   const kern = { lauf: { profil: { ...f.vor }, verlauf: [{ rolle: "bot", text: f.botDavor }], protokoll: [] }, notieren(e, d) { prot.push({ ereignis: e, ...d }); this.lauf.protokoll.push({ ereignis: e, ...d }); } };
   Waechter.beginnen(kern, f.du);
+  if (f.gemeldet) Waechter.gemeldet(kern, "stand_merken", f.gemeldet);
   Object.assign(kern.lauf.profil, f.nach);
   kern.lauf.__stand = f.stand;
   for (const s of f.saetze) { Waechter.satz(kern, s); kern.lauf.verlauf.push({ rolle: "bot", text: s }); }

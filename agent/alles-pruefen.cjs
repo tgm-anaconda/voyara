@@ -27,6 +27,10 @@ const SUITEN = [
   ["Kern erinnert, Modell entscheidet", "erinnerung-test.cjs", (r) => r.code === 0, /\d+ richtig.*/],
   ["Eingrenzen, Flugwunsch, Textbedenken", "eingrenzen-test.cjs", (r) => r.code === 0, /\d+ richtig.*/],
   ["Unsaubere Modellantworten", "livelauf-test.cjs", (r) => r.code === 0, /\d+ richtig, \d+ falsch/],
+  ["Toms Lauf mit v605", "lauf605-test.cjs", (r) => r.code === 0, /\d+ richtig, \d+ falsch/],
+  ["Nichts geht still verloren", "verlust-test.cjs", (r) => r.code === 0, /\d+ richtig, \d+ falsch/],
+  // Jedes Feld in jedem Stand: nichts verloren, nichts unnoetig gefragt, nichts anderes geaendert (30.12.2026)
+  ...[1, 2, 3, 4].map((i) => [`Jede Angabe kommt an (${i} von 4)`, `eingang-test.cjs ${i}/4 --kurz`, (r) => r.code === 0, /\d+ richtig, \d+ falsch/]),
   ["Mehrere Angaben auf einmal", "mehrfach-test.cjs", (r) => r.code === 0, /\d+ richtig, \d+ falsch/],
   ["Aktionen dazu, weg, ersetzen", "aktionen-test.cjs", (r) => r.code === 0, /\d+ richtig, \d+ falsch/],
   ["Welches Haus, welches Thema", "hausfrage-test.cjs", (r) => r.code === 0, /\d+ richtig.*/],
@@ -38,7 +42,7 @@ const SUITEN = [
 let rot = 0;
 /* Vier Suiten zugleich (24.12.2026): Jede laeuft in ihrem eigenen Prozess und
    haengt von keiner anderen ab; die Ausgabe bleibt in fester Reihenfolge. */
-const laufParallel = (datei) => new Promise((f) => execFile("node", [path.join(__dirname, datei)], { encoding: "utf8", maxBuffer: 6e7, timeout: 580000 },
+const laufParallel = (datei) => new Promise((f) => execFile("node", [path.join(__dirname, datei.split(" ")[0]), ...datei.split(" ").slice(1)], { encoding: "utf8", maxBuffer: 6e7, timeout: 580000 },
   (e, aus, err) => f(e ? { aus: String(aus || "") + String(err || ""), code: e.code || 1 } : { aus, code: 0 })));
 (async () => {
 const ergebnis = []; let naechste = 0;

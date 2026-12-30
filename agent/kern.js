@@ -1973,6 +1973,7 @@ const Kern = {
     this.lauf.festeWerteErlaubt = false;
     await this.eingabeInnen(text, opts);
     this.festeWerteSichern(fest);
+    if (!liefSchon && this.lauf.flugNehmen) await this.flugAuftragAusfuehren();
     if (!String(text || "").trim() || liefSchon) return;
     if (zaehle() > vorher) return;
     this.stilleAuffangen(text, standVor);
@@ -2279,8 +2280,11 @@ const Kern = {
     try {
       const seiteJetzt = Werkzeugkasten.seitenSchluessel();
       if (seiteJetzt && this.lauf.seiteNachAgent && seiteJetzt !== this.lauf.seiteNachAgent) {
-        this.lauf.gesuchtMit = null;
-        this.lauf.gefiltertMit = null;
+        /* Nicht sofort neu suchen (30.12.2026, Tom): Nach einem eigenen Filterklick
+           lief auf "Feste Grenze" eine Arbeit an, bei der es nichts zu tun gab. Der
+           Stand gilt als veraltet; gesucht wird, sobald sich etwas aendert oder
+           Vorschlaege anstehen. */
+        for (const f of ["gesuchtMit", "gefiltertMit"]) if (this.lauf[f]) this.lauf[f] = Werkzeugkasten.SEITE_PERSON + Werkzeugkasten.ohnePerson(this.lauf[f]);
         this.notieren("seite_von_person_geaendert", {});
       }
     } catch { /* egal */ }
@@ -4547,12 +4551,16 @@ const Kern = {
            des Nutzers vom 25.10.2026. */
         const phase = Werkzeugkasten.phaseText(call.function.name, this.lauf.profil || null, args);
         this._ansichtBleibt = this.ansichtBleibt(call.function.name, args);
-        if (phase) { try { await this.fensterSchliessen(call.function.name); } catch { /* ohne Fenster */ } }
-        if (phase) this.phase(phase);
+        const fremd = Werkzeugkasten.fremdBeiFlugwahl(this, call.function.name);
+        if (fremd) a.fremd = fremd;
+        if (phase && !fremd) { try { await this.fensterSchliessen(call.function.name); } catch { /* ohne Fenster */ } }
+        if (phase && !fremd) this.phase(phase);
       }
       let r;
       if (this.istAngehalten()) {
         r = { ergebnis: { abgebrochen: true, hinweis: "Die Person hat selbst uebernommen oder Stopp gesagt. Frag kurz, wie es weitergehen soll." } };
+      } else if (a.fremd) {
+        r = a.fremd; a.fremd = null;   // Flugwahl laeuft: nachgefragt statt auf die Hausseite (fremdBeiFlugwahl)
       } else {
         r = await Werkzeugkasten.ausfuehren(call.function.name, args, this, a.stufe);
       }
@@ -6178,7 +6186,43 @@ const Kern = {
      Etikett "Partner-Airline" (nur wenn es angezeigt wird), "mein Favorit",
      die Position ("die erste") oder der Name der Airline. Gewaehlt wird
      sichtbar per Klick auf die Karte - derselbe Weg wie bei der Person. */
+  /* "Buch dann den guenstigsten", "buch die" (30.12.2026, Tom): Das ist ein klarer
+     Auftrag. Bis dahin stellte er nur die Filter ein, und "buch die" fuehrte auf die
+     Hausseite. Ob es ein Auftrag ist, bestaetigt das Modell; genommen wird sichtbar
+     per Klick, bei neuen Filtern im selben Satz erst danach (flugAuftragAusfuehren). */
+  async flugAuftragLesen(t, opts) {
+    const l = this.lauf, w = Werkzeugkasten;
+    l.flugNehmen = null; l.flugBestaetigt = null; l.flugWeiter = false;
+    if (!w.flugInKasse()) return false;
+    const a = w.flugAuftragIm(t, l);
+    if (!a) return false;
+    const k = a.id ? Fluege.daten.kandidaten.find((x) => x.id === a.id) : null;
+    const was = k ? `die eben genannte Flugverbindung mit ${k.flug.airline} um ${k.flug.depart} Uhr` : `die ${a.wort} Flugverbindung`;
+    if (!await this.kernAbsichtBestaetigt(t, opts, "flug_nehmen", `Der Assistent soll ${was} fuer die Person ${a.buchen ? "nehmen und buchen" : "nehmen"}`)) return false;
+    if (a.buchen && !this.darf("vorbereiten")) this.freigabeSetzen("vorbereiten", "flug_auftrag");
+    if (l.flugUebernahme === "offen") l.flugUebernahme = "beantwortet";
+    l.chips = []; AgentPanel.setSuggestions([]);
+    l.flugNehmen = a;
+    this.notieren("flug_auftrag", { suche: a.suche, id: a.id, buchen: a.buchen, filter: a.filter });
+    if (a.filter || !Fluege.offen) return false;   // erst liest das Modell die Filter, danach wird genommen
+    this.gespraechPush({ role: "user", content: t });
+    return this.flugAuftragAusfuehren();
+  },
+  async flugAuftragAusfuehren() {
+    const l = this.lauf, a = l.flugNehmen;
+    if (!a || this.laeuft || l.ausstehend || this.istAngehalten?.() || typeof Fluege === "undefined" || !Fluege.offen) return false;
+    l.flugNehmen = null;
+    const k = Werkzeugkasten.flugZumAuftrag(a), el = k && document.querySelector(`#flugSchirm [data-flug="${k.id}"]`);
+    if (!el) return false;
+    l.flugBestaetigt = k.id;
+    this.notieren("flug_bezug_gewaehlt", { id: k.id, satz: a.suche || "genannt" });
+    await Zeiger.klicke(el, { hinweis: "wählt diese Verbindung" });
+    if (Fluege.offen && el.isConnected) el.click();   // im Bericht ist das Fenster verdeckt
+    return true;
+  },
   async flugBezugWaehlen(t, opts = {}) {
+    if (typeof Werkzeugkasten !== "undefined" && await this.flugAuftragLesen(t, opts)) return true;
+    if (this.lauf.flugNehmen) return false;
     if (typeof Fluege === "undefined" || !Fluege.offen || !Fluege.bezugAufloesen) return false;
     if (!/\b(nehm\w*|nimm|w(ä|ae)hl\w*|buch\w*|den|die|das)\b/i.test(t) || /\?\s*$/.test(t)) return false;
     const id = Fluege.bezugAufloesen(t);
@@ -6199,7 +6243,9 @@ const Kern = {
     if (!this.lauf.flugWartet) return false;
     if (!(this.lauf.profil || {}).flugId) return false;
     // Eine Frage zum Gepaeck ist kein "weiter": bleibt offen, bis das Modell es so liest
-    if (!await this.modellSiehtEsAuch(t, opts, "flug_weiter", "Hat sich fuer einen Flug entschieden oder moechte weitermachen (keine Frage, keine Aenderung)")) return false;
+    const bestaetigt = this.lauf.flugBestaetigt === this.lauf.profil.flugId;   // vom Agenten auf ihren Auftrag genommen
+    this.lauf.flugBestaetigt = null;
+    if (!bestaetigt && !await this.modellSiehtEsAuch(t, opts, "flug_weiter", "Hat sich fuer einen Flug entschieden oder moechte weitermachen (keine Frage, keine Aenderung)")) return false;
     this.lauf.flugWartet = null;
     /* Ohne Flugempfehlung (16.12.2026): Hat er nur beim Flug geholfen
        (Freigabe "suchen"), ist die Wahl das Ende - er bereitet nichts vor,
@@ -6214,6 +6260,7 @@ const Kern = {
       this.sichern();
       return true;
     }
+    this.lauf.flugWeiter = true;   // Der Flug steht: Flugfelder im naechsten Aufruf oeffnen das Fenster nicht noch einmal (30.12.2026)
     this.lauf.fortsetzenMit = "buchung_vorbereiten";
     return false;
   },
@@ -6336,11 +6383,21 @@ const Kern = {
       if (ja) { this.amHausBuchen(id, "umstellen_bestaetigt"); return false; }
       return false;
     }
+    if (l.flugNehmen) return false;   // meint den Flug, siehe flugAuftragLesen
     if (!id || !this.BUCH_JETZT.test(roh) || l.abschlussFrage || l.abschlussFaellig || l.zimmerFrage || l.flugFrageOffen) return false;
     // In der Kasse uebernimmt das kasseBedienen; hier nur, wenn dort nichts lief
     if (l.fortsetzenMit) return false;
     // Seit 08.12.2026 (Stufe 5): erst bestaetigt das Modell, dass gebucht werden soll
-    if (await this.kernAbsichtBestaetigt(t, opts, "buchen_am_haus", "Die Person moechte diese Unterkunft jetzt buchen")) this.amHausBuchen(id, "auftrag_am_haus");
+    if (await this.kernAbsichtBestaetigt(t, opts, "buchen_am_haus", "Die Person moechte diese Unterkunft jetzt buchen")) {
+      /* "Mach noch mit Umstieg und buch das dann" (30.12.2026): erst der Flug, dann
+         die Buchung. Sonst wurde mit dem alten Flug weitergebucht. */
+      if (Werkzeugkasten.flugErinnerung({}, l, roh).length) {
+        if (!this.darf("vorbereiten")) this.freigabeSetzen("vorbereiten", "auftrag_mit_flugwunsch");
+        this.notieren("buchen_nach_flugwunsch", { id });
+        return false;
+      }
+      this.amHausBuchen(id, "auftrag_am_haus");
+    }
     return false;
   },
   amHausBuchen(id, ausloeser) {
@@ -6425,7 +6482,14 @@ const Kern = {
     /* "Nimm doch den teuersten Flug" ist ein Flugwunsch, kein Ja auf "Soll ich die
        Buchung vorbereiten?" (28.12.2026). Den liest das Modell mit stand_merken. */
     if (STELLSCHRAUBEN.flugEmpfehlung === false && Werkzeugkasten.flugErinnerung({}, this.lauf, roh).length) {
-      if (this.lauf.flugUebernahme === "offen") { this.lauf.flugUebernahme = "beantwortet"; this.lauf.chips = []; AgentPanel.setSuggestions([]); }
+      if (this.lauf.flugUebernahme === "offen") {
+        this.lauf.flugUebernahme = "beantwortet"; this.lauf.chips = []; AgentPanel.setSuggestions([]);
+        // "Ja, aber ich fliege lieber abends": Das Ja gilt weiter (30.12.2026, Tom)
+        if (/^(ja|gern\w*|jo|jep|klar|ok|okay)\b/i.test(roh) && !this.darf("vorbereiten")
+          && await this.kernAbsichtBestaetigt(t, opts, "flug_uebernahme", "Ja, der Assistent soll die Buchung vorbereiten (mit einem Flugwunsch dazu)")) {
+          this.lauf.flugUebernahme = "ja"; this.freigabeSetzen("vorbereiten", "flug_uebernahme");
+        }
+      }
       return false;
     }
     if (this.lauf.flugUebernahme === "offen") {

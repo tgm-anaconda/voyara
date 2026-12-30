@@ -281,10 +281,10 @@ const Politik = {
       woerter: ["pool", "schwimmbad", "schwimmen", "planschen"] },
     { id: "wellness", label: "Wellness", merkmal: "spa", aspekt: "wellness",
       woerter: ["wellness", "spa", "sauna", "therme", "massage", "hot pot", "dampfbad"] },
-    { id: "familie", label: "Familienfreundlichkeit", merkmal: "familyFriendly",
-      woerter: ["famili", "kinderfreundlich", "mit kindern", "mit kind", "spielplatz", "zum spielen", "was zum spielen", "beschäftigung für die kinder", "beschaeftigung fuer die kinder", "kinder brauchen", "für die kinder", "fuer die kinder", "die kleinen"] },
+    { id: "familie", label: "Familienfreundlichkeit", merkmal: "familyFriendly", aspekt: "spielplatz", punkteAusMerkmal: true,
+      woerter: ["famili", "kinderfreundlich", "kinderfreu", "mit kindern", "mit kind", "spielplatz", "zum spielen", "was zum spielen", "beschäftigung für die kinder", "beschaeftigung fuer die kinder", "kinder brauchen", "für die kinder", "fuer die kinder", "die kleinen"] },
     { id: "kinderclub", label: "Kinderclub", merkmal: "kidsClub", aspekt: "betreuung",
-      woerter: ["kinderclub", "kids club", "kidsclub", "kinderbetreuung", "miniclub", "kinderanimation", "kinderprogramm"] },
+      woerter: ["kinderclub", "kinder club", "kinder-club", "kinderdisco", "kinder disco", "kinder-disco", "minidisco", "mini disco", "kids club", "kidsclub", "kinderbetreuung", "miniclub", "kinderanimation", "kinderprogramm"] },
     { id: "meerblick", label: "Meerblick", merkmal: "seaView", aspekt: "aussicht",
       woerter: ["meerblick", "meeresblick", "blick aufs meer", "blick auf das meer", "blick aufs wasser", "sea view", "seaview"] },
     /* Dazu (25.11.2026): seit "gerne einen Whirlpool" ein Wunsch ist und
@@ -451,7 +451,7 @@ const Politik = {
         if (!k) continue;
 
         // Aspektbilanz: was steht in den Bewertungen dazu?
-        if (k.aspekt && typeof aspektbilanz === "function") {
+        if (k.aspekt && !k.punkteAusMerkmal && typeof aspektbilanz === "function") {
           // Gerechnet wird mit den eigentlichen Noten, genannt werden die gezeigten (27.12.2026)
           const eintrag = (aspektbilanz(item, 800, true) || []).find((a) => a.id === k.aspekt);
           if (eintrag && eintrag.erwaehnungen >= 12) {

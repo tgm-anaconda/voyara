@@ -405,6 +405,9 @@ const Zeiger = {
   },
 
   klickringZeigen() {
+    // Kein gruener Kreis neben dem Mauszeiger mehr (30.12.2026, Tom: "extrem verwirrend").
+    // Der Klick bleibt am Zeiger selbst sichtbar (.drueckt).
+    return;
     // Der Ring liegt auf z-index 8999, also ueber dem Vollbild-Chat - er
     // waere in Arm B das sichtbarste Leck von allen.
     if (this.armB()) return;

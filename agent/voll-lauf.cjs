@@ -32,11 +32,13 @@ const ARME = ["schublade", "fenster"];
 
 /* Wie viele Szenen hat ein Lauf? Gezaehlt am 13.12.2026 (Feld gesamt der Ergebnisse). Waechst ein Lauf,
    faengt ein zusaetzliches letztes Stueck den Rest auf (ein leeres Stueck meldet 0/0 und zaehlt als gruen). */
-const SZENEN_ZAHL = { kasse: 37, flug: 12, protokoll: 6, seitenauswahl: 6, spaet: 18, altfehler: 29, sammel: 25, reihenfolge: 48, haus: 24 };
+const SZENEN_ZAHL = { kasse: 72, flug: 12, protokoll: 6, seitenauswahl: 6, spaet: 18, altfehler: 29, sammel: 25, reihenfolge: 48, haus: 24 };
 const szenenZahl = (n) => (SZENEN_ZAHL[n] || 1) + 1;
 
 const auftraege = [];
 if (!NUR || NUR === "pruefen") auftraege.push({ name: "alles-pruefen", cmd: ["node", ["agent/alles-pruefen.cjs"]], aus: "pruefen.txt", art: "pruefen" });
+// Alle Angaben, alle Paare, alle Staende (30.12.2026)
+if (!NUR || NUR === "pruefen") for (let i = 1; i <= 7; i++) auftraege.push({ name: `eingang [${i}]`, cmd: ["node", ["agent/eingang-test.cjs", `${i}/7`]], aus: `eingang_${i}.txt`, art: "liste" });
 if (!NUR || NUR === "abnahme") for (const arm of ARME) {
   const env = arm === "schublade" && FILM ? { FILM, AUFKLAPPEN: "1" } : {};
   auftraege.push({ name: `abnahme ${arm}${env.FILM ? " (Film)" : ""}`, cmd: ["node", ["agent/unsichtbar.cjs", path.join(WURZEL, "agent/abnahme-lauf.js"), arm]], env, aus: `abnahme_${arm}.json`, art: "lauf" });
@@ -44,7 +46,7 @@ if (!NUR || NUR === "abnahme") for (const arm of ARME) {
 if (!NUR || NUR === "szenen") for (const arm of ARME) for (const n of LAEUFE) {
   const z = szenenZahl(n);
   for (let von = 0; von < z; von += STUECK) {
-    const bis = Math.min(z, von + STUECK);
+    const bis = von + STUECK >= z ? 999 : von + STUECK;   // das letzte Stueck nimmt alles mit, auch neue Szenen (30.12.2026)
     auftraege.push({ name: `${n},${arm}${z > STUECK ? ` [${von}-${bis - 1}]` : ""}`, cmd: ["node", ["agent/unsichtbar.cjs", path.join(WURZEL, `agent/${n}-lauf.js`), arm, "http://localhost:8777/", String(von), String(bis)]],
       aus: `e_${n}_${arm}_${von}.json`, art: "lauf" });
   }

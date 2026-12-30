@@ -30,6 +30,8 @@
    G7 fremder_filter   Nach der Suche wirkt kein Filter, der weder im Stand
                        steht noch erfragt wurde.
    G8 schleife         Dieselbe Frage nicht dreimal hintereinander.
+   G12 angabe_verloren Was die Person nennt und das Modell meldet, steht am Ende
+                       des Zugs im Stand oder kommt in der Antwort vor (30.12.2026).
    Dazu als Hinweis (kein Verstoss): zug_lang - ein Arbeitszug ueber 30 s,
    mit Rundgang ueber die Haeuser ueber 45 s. */
 const Waechter = {
@@ -58,6 +60,39 @@ const Waechter = {
     if (l.waechter) this.abschliessen(kern);
     l.waechter = { texte: [String(text || "")], profil: this.bild(l.profil), verlauf: (l.verlauf || []).length,
       protokoll: (l.protokoll || []).length, start: Date.now(), knapp: [], botDavor: this.letzterBot(l) };
+  },
+  // Was das Modell meldet, bevor der Kern es prueft (30.12.2026, G12)
+  gemeldet(kern, name, a) {
+    const w = kern?.lauf?.waechter;
+    if (!w || !["stand_merken", "reisedaten_aendern"].includes(name) || !a || a.nurPruefen || a.nachricht_art === "frage") return;
+    for (const f of ["monat", "anreise", "von", "naechte", "maxPreis", "budgetGesamt", "verpflegung", "typ", "ziel"]) if (a[f] != null) (w.gemeldet ||= {})[f] = a[f];
+  },
+  MONATE: ["januar", "februar", "märz", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "dezember"],
+  VERPFLEGUNG: { ai: /all[\s-]?in/i, voll: /vollpension/i, halb: /halbpension/i, fruehstueck: /fr(ü|ue)hst(ü|ue)ck/i },
+  /* Der Fehler aus Toms Lauf mit v605: "Lieber im April, so am 8." - das Modell
+     meldete den 8. April, der Kern strich ihn, niemand sagte etwas. Einzelne
+     Szenen merken das nur, wenn sie genau diesen Satz nachstellen. Hier gilt es
+     fuer jede Nachricht jeder Szene. Bei Fragen und Verneinungen nicht. */
+  verloren(kern) {
+    const l = kern.lauf, w = l.waechter, g = w.gemeldet, p = l.profil || {}, text = w.texte.join(" ").toLowerCase();
+    if (!g || /\?\s*$/.test(text) || /\b(nicht|nichts|kein\w*|statt|ohne|au(ß|ss)er|oder|egal|sondern|letzte\w*)\b/.test(text)) return [];
+    const bot = (l.verlauf || []).slice(w.verlauf || 0).filter((n) => n.rolle === "bot").map((n) => String(n.text || "")).join(" ").toLowerCase(), v = [];
+    const zahl = (n) => new RegExp(`(^|[^\\d.,])${n}(?![\\d]|[.,]\\d)`);
+    const pruefe = (feld, wert, gesagt, da, angesprochen) => { if (wert != null && gesagt && !da && !angesprochen) v.push({ regel: "angabe_verloren", feld, wert }); };
+    const m = Number(g.monat), tag = String(g.anreise || g.von || "").match(/^\d{4}-(\d{2})-(\d{2})$/);
+    // "im Juni, nein, diesmal im September": Gilt der spaeter genannte Wert, ist nichts verloren
+    const spaeter = (alt, neu) => neu >= 0 && neu > alt;
+    const monatDa = Number(p.monat) === m || (p.monate || []).includes(m) || spaeter(text.lastIndexOf(this.MONATE[m - 1] || "-"), text.lastIndexOf(this.MONATE[p.monat - 1] || "-"));
+    pruefe("monat", g.monat, text.includes(this.MONATE[m - 1] || "-"), monatDa, /monat|wann|ausgebucht/.test(bot) || bot.includes(this.MONATE[m - 1] || "-") || (bot.match(/[^.!?]*\?/g) || []).some((f) => this.MONATE.some((n) => f.includes(n))));
+    if (tag) { const t = Number(tag[2]), mo = Number(tag[1]);
+      pruefe("anreise", tag[0], new RegExp(`(^|\\D)0?${t}\\.?\\s*(0?${mo}(\\D|$)|${this.MONATE[mo - 1].slice(0, 3)})`).test(text), [p.anreise, p.von, p.anreiseAb, p.anreiseBis].some((x) => String(x || "").endsWith(tag[0].slice(4))), new RegExp(`(^|\\D)0?${t}\\.`).test(bot) || /anreis|datum|welche[nr]? tag|wann|ausgebucht/.test(bot)); }
+    pruefe("naechte", g.naechte, zahl(g.naechte).test(text) && /n(ä|ae)cht|tage/.test(text), Number(p.naechte) === Number(g.naechte) || spaeter(text.search(zahl(g.naechte)), text.search(zahl(p.naechte || "-"))), /n(ä|ae)chte|wie lange|dauer/.test(bot));
+    for (const f of ["maxPreis", "budgetGesamt"]) pruefe(f, g[f], zahl(g[f]).test(text) && /€|euro/.test(text), [p.maxPreis, p.budgetGesamt].some((x) => Number(x) === Number(g[f])), /€|preis|budget/.test(bot));
+    const vp = this.VERPFLEGUNG[g.verpflegung];
+    if (vp) pruefe("verpflegung", g.verpflegung, vp.test(text), p.verpflegung === g.verpflegung, /verpfleg|pension|inclusive|fr(ü|ue)hst/.test(bot));
+    pruefe("typ", g.typ, g.typ === "hotel" ? /\bhotel\b/.test(text) : /ferienwohnung|apartment/.test(text), p.typ === g.typ || p.artEgal === true, /ferienwohnung|hotel/.test(bot));
+    pruefe("ziel", g.ziel, typeof g.ziel === "string" && text.includes(g.ziel.toLowerCase()), p.zielId === g.ziel || (p.zieleAuswahl || []).includes(g.ziel), /region|wohin|ziel/.test(bot) || bot.includes(String(g.ziel).toLowerCase()));
+    return v;
   },
   nachtrag(kern, text) {
     const w = kern?.lauf?.waechter;
@@ -157,6 +192,7 @@ const Waechter = {
       const tage = (von - new Date(heute.getFullYear(), heute.getMonth(), heute.getDate())) / 86400000;
       if (tage < 0 || tage > 366) v.push({ regel: "datum_unplausibel", von: jetzt.von });
     }
+    v.push(...this.verloren(kern));
     /* G11 (26.12.2026): kein Rohwert im Bericht - jede Zeile aller Laeufe */
     for (const z of (l.log || []).slice(-40)) if (z?.art === "schritt" && /undefined|\bnull\b|NaN|\[object|\b\d{4}-\d\d\b|: ?(\n|$)|: ,|, ,/.test(String(z.text)))
       v.push({ regel: "schritt_rohwert", satz: String(z.text).slice(0, 160) });

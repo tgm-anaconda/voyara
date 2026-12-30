@@ -104,7 +104,7 @@
   "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
  },
  "kern:kasseBedienen": {
-  "muster": 5,
+  "muster": 6,
   "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
  },
  "kern:kasseZusageAntwort": {
@@ -232,7 +232,7 @@
   "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
  },
  "werkzeugkasten:betragAusText": {
-  "muster": 9,
+  "muster": 13,
   "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
  },
  "werkzeugkasten:buchung_vorbereiten": {
@@ -320,7 +320,7 @@
   "art": "nur Hinweis fuer die zweite Lesung des Modells und Rueckfrage; setzt nichts"
  },
  "werkzeugkasten:grundlagePruefen": {
-  "muster": 16,
+  "muster": 17,
   "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
  },
  "werkzeugkasten:gruppeOhneZahl": {
@@ -408,7 +408,7 @@
   "art": "filtert nur den Text des Modells"
  },
  "werkzeugkasten:stand_merken": {
-  "muster": 61,
+  "muster": 64,
   "art": "Abgleich der Modellwerte; laesst das Modell ein Feld aus, nur Rueckfrage (Ziel, Flug, Art, Naechte, Grad); Kalenderrechnung (Ostern, in 70 Tagen) mit Ansage"
  },
  "werkzeugkasten:suchen": {
@@ -428,7 +428,7 @@
   "art": "filtert nur den Text des Modells"
  },
  "werkzeugkasten:verneinungPruefen": {
-  "muster": 2,
+  "muster": 3,
   "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
  },
  "werkzeugkasten:verpflegung": {
@@ -436,7 +436,7 @@
   "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
  },
  "werkzeugkasten:wortVerneint": {
-  "muster": 3,
+  "muster": 4,
   "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
  },
  "werkzeugkasten:zeit": {
@@ -472,11 +472,35 @@
   "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
  },
  "werkzeugkasten:zusageTeil": {
-  "muster": 9,
+  "muster": 10,
   "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
  },
  "werkzeugkasten:zwang": {
   "muster": 3,
   "art": "Fahrplan nach den Feldern des Modells; Woerter nur fuer FAQ-Themen und Naehe, dort liest das Modell zweimal"
+ },
+ "werkzeugkasten:datumNetz": {
+  "muster": 3,
+  "art": "fragt nur nach, wenn ein vom Modell gemeldeter Tag nicht im Stand ankam; setzt nichts selbst"
+ },
+ "werkzeugkasten:monatAusDatum": {
+  "muster": 2,
+  "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
+ },
+ "werkzeugkasten:flugAuftragIm": {
+  "muster": 5,
+  "art": "Vermutung; ob es ein Auftrag ist, bestaetigt das Modell (kernAbsichtBestaetigt), ohne Modell keine Handlung"
+ },
+ "werkzeugkasten:fremdBeiFlugwahl": {
+  "muster": 2,
+  "art": "haelt nur an und fragt nach, fuehrt nichts aus"
+ },
+ "werkzeugkasten:wunschWoerter": {
+  "muster": 1,
+  "art": "liest nur, ob das Wort des Modells in ihrer Nachricht steht (fuer den Satz)"
+ },
+ "werkzeugkasten:ohneZahlPruefen": {
+  "muster": 2,
+  "art": "entscheidet nur, ob eine Rueckfrage zum Preis noetig ist; steht der Preis und geht es um etwas anderes, bleibt er stehen"
  }
 }
