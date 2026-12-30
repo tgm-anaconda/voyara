@@ -321,7 +321,7 @@ export default async function handler(req, res) {
   if (JSON.stringify(verlauf).length > MAX_ZEICHEN_GESPRAECH || JSON.stringify(werkzeuge || []).length > MAX_ZEICHEN_WERKZEUGE) return fehler(res, 413, "Gespräch zu lang.");
 
   const system = [{ role: "system", content: ROLLE }];
-  if (typeof stand === "string" && stand.trim()) system.push({ role: "system", content: stand.slice(0, 6000) });
+  if (typeof stand === "string" && stand.trim()) system.push({ role: "system", content: stand.slice(0, 10000) });
 
   const koerper = {
     messages: [...system, ...verlauf],

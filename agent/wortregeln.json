@@ -187,6 +187,10 @@
   "muster": 2,
   "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
  },
+ "werkzeugkasten:aktionenLesen": {
+  "muster": 2,
+  "art": "liest nur die Feldnamen, die das Modell schickt, nicht den Satz der Person"
+ },
  "werkzeugkasten:andereNachlesen": {
   "muster": 4,
   "art": "entscheidet nur, ob das Modell ein zweites Mal liest"
@@ -348,7 +352,7 @@
   "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
  },
  "werkzeugkasten:knopfzeileEntfernen": {
-  "muster": 5,
+  "muster": 6,
   "art": "filtert nur den Text des Modells"
  },
  "werkzeugkasten:korrekturPruefen": {

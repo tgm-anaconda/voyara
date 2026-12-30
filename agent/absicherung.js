@@ -347,6 +347,7 @@ const Absicherung = {
     if (!x || kern.lauf.chipFest) return;
     const uhr = new Promise((f) => setTimeout(() => f(null), this.WARTEN_MS));
     for (const [th, prom] of Object.entries(x.je)) {
+      if (Werkzeugkasten.aktionFuer?.(kern, { reisende: "reisende", zeit: "monat" }[th])) continue;   // das Modell hat die Aenderung schon benannt
       const geliefert = this.GRUPPE[th].some((f) => a[f] != null && a[f] !== "" && !(Array.isArray(a[f]) && !a[f].length));
       // Das Modell nannte eine Dauer, der Kern konnte sie nicht deuten: dann zaehlt die zweite Lesung (27.12.2026)
       const gestrichen = th === "dauer" && !!kern.lauf.zugSeit && kern.lauf.dauerGestrichen === kern.lauf.zugSeit;

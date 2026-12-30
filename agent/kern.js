@@ -1785,6 +1785,7 @@ const Kern = {
       `Seite, die die Person gerade sieht: ${seite}.`,
       `Konto der Person fuer die Buchung: ${konto}.`,
       `Stand (was feststeht): ${this.standKurz()}.`,
+      ...[Werkzeugkasten.aktionRegel?.(this.lauf.profil)].filter(Boolean),
     ];
     /* Die offene Ausweitungsfrage steht im Auftrag, nicht nur im Chat.
        Sonst muesste das Modell sie aus dem Verlauf heraussuchen, um zu
@@ -2043,6 +2044,7 @@ const Kern = {
     const zurueck = [];
     for (const [f, wert] of Object.entries(fest || {})) {
       if (p[f] != null) continue;                                   // da, vielleicht geaendert - erlaubt
+      if (Werkzeugkasten.aktionFeld?.(this, f)) continue;            // vom Modell ausdruecklich geaendert (30.12.2026)
       if (this.lauf.gesperrt?.felder?.includes(f)) continue;         // in der Sammelfrage als falsch markiert
       if (this.lauf.festeWerteErlaubt && ["anreise", "von", "bis"].includes(f)) continue;   // reisedaten_aendern
       if ((f === "maxPreis" || f === "budgetGesamt") && (p.preisEgal || p.maxPreis != null || p.budgetGesamt != null)) continue;

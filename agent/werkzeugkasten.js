@@ -72,7 +72,7 @@ const Werkzeugkasten = {
      schwierigen Saetzen: altes Formular 5 richtig, dieses 10, erfundene
      Feldnamen 5 -> 0. Zwei Regeln: erst die Werte, dann die Einordnung;
      und ueberall dieselben Namen. */
-  FORMULAR_META: ["nachricht_art", "frage_beantwortet", "selbst_genannt", "unsicher", "belege", "ausweiten", "hausfrage", "ziele_ersetzen", "vorgaben_weg"],
+  FORMULAR_META: ["nachricht_art", "frage_beantwortet", "selbst_genannt", "unsicher", "belege", "ausweiten", "hausfrage", "ziele_ersetzen", "vorgaben_weg", "aktionen"],
   FORMULAR_FELDER: ["monat", "naechte", "wochen", "dauer_aenderung", "personenGesamt", "erwachsene", "kinder", "kinderAlter", "typ", "artEgal", "ziel", "zieleAuswahl", "zieleAus", "richtung",
     "flug", "flugAb", "flugKlasse", "anreise", "maxPreis", "budgetGesamt", "preisEgal", "verpflegung", "verpflegungEgal", "ausstattung", "wuensche", "anzahlVorschlaege", "zimmer"],
   formularOrdnen(defs, lauf = null) {
@@ -99,6 +99,17 @@ const Werkzeugkasten = {
       d.function.parameters.properties = { hausfrage: { ...hausfrage, description: "IMMER ausfuellen, bei jeder Nachricht. Will die Person etwas ueber die vorgeschlagenen, das geoeffnete oder ein genanntes Haus wissen (auch vergleichen), trag Haus und Thema ein. Sonst ids, angaben und bewertungen als leere Listen und vergleich = nein: bei Wuenschen fuer die Suche, beim Buchen oder Oeffnen eines Hauses, bei Fragen zur Seite allgemein oder zu Fluegen." }, ...rest };
       d.function.parameters.required = [...new Set(["hausfrage", ...(d.function.parameters.required || [])])];
     }
+    // Aktionen: Pflicht, sobald etwas steht, das sich aendern laesst - ein freiwilliges Feld laesst das Modell gern weg
+    { const steht = this.aktionStand(lauf?.profil || {}), alt = d.function.parameters.properties;
+      if (!Object.keys(steht).length) delete alt.aktionen;
+      else {
+        const { aktionen, ...rest } = alt;
+        // Kein Feld darf der Regel widersprechen ("alle bisher genannten" bei den Wuenschen)
+        for (const was of Object.keys(steht)) for (const f of this.AKTION_FELDER[was]) if (rest[f] && f !== "flugAbEgal" && f !== "ziele_ersetzen")
+          rest[f] = { ...rest[f], description: `Hier steht schon etwas. Aendert die Person daran etwas (dazu, weg, ersetzen), gehoert das NUR in aktionen, dann dieses Feld leer lassen. ${String(rest[f].description || "").replace(" (alle bisher genannten, nicht nur die neuen)", "")}` };
+        d.function.parameters.properties = { aktionen, ...rest };
+        d.function.parameters.required = [...new Set(["aktionen", ...(d.function.parameters.required || [])])];
+      } }
     d.function.description = "Merkt sich, was die Person ueber ihre Reise gesagt hat. Trag JEDEN Wert, den sie in dieser Nachricht nennt, in sein Feld ein "
       + "(Dauer in naechte - in Wochen genannt aber in wochen, ohne umzurechnen -, Preis pro Nacht in maxPreis, Budget fuer alles in budgetGesamt, Hotel oder Ferienwohnung in typ, Zahl der Reisenden in personenGesamt oder erwachsene/kinder, Monat in monat) - "
       + "auch bei einer Korrektur und auch, wenn du nicht danach gefragt hast. Nur diese Feldnamen gelten. Nichts eintragen, was sie nicht gesagt hat, und nichts wiederholen, was schon im Stand steht.";
@@ -232,6 +243,12 @@ const Werkzeugkasten = {
           hausfrage: { type: "object", additionalProperties: false, required: ["ids", "vergleich", "angaben", "bewertungen"],
             description: "NUR ausfuellen, wenn die Person etwas ueber bestimmte Haeuser wissen will (die vorgeschlagenen, das geoeffnete oder ein genanntes) - auch wenn sie sie vergleichen will. Sonst weglassen, auch bei Fragen zur Seite allgemein, zu Fluegen, zum Buchen und bei Wuenschen fuer die Suche.",
             properties: Werkzeugkasten.hausfrageFelder() },
+          /* Aktionen (30.12.2026, siehe Werkzeugkasten.aktionenLesen) */
+          aktionen: { type: "array", items: { type: "object", additionalProperties: false, required: ["was", "art", "werte"], properties: {
+              was: { type: "string", enum: ["flugAb", "ziel", "wuensche", "ausstattung", "monat", "erwachsene", "kinder"] },
+              art: { type: "string", enum: ["dazu", "weg", "ersetzen"] },
+              werte: { type: "array", items: { type: "string" }, description: "Nur das, was dazukommt, wegfaellt oder ab jetzt allein gilt - nie die ganze Liste. flugAb: Name des Flughafens; ziel, wuensche, ausstattung: id wie im gleichnamigen Feld; monat: 1-12; erwachsene, kinder: wie viele dazukommen oder wegfallen, z. B. \"1\"." } } },
+            description: "IMMER ausfuellen. Was die Person an dem AENDERT, was schon im Stand steht; der Kern fuehrt genau das aus und laesst alles andere stehen. dazu = kommt zum Bisherigen ('Koeln geht auch', 'nimm noch Kreta dazu', 'Juli ginge auch', 'ruhig soll es auch sein', 'meine Mutter kommt noch mit' = erwachsene dazu 1). weg = faellt weg, der Rest bleibt ('Hamburg doch nicht', 'ohne Kreta', 'den Pool brauchen wir nicht', 'die Kinder bleiben zuhause'). ersetzen = gilt ab jetzt allein ('doch lieber Koeln', 'nur noch Mallorca', 'Kreta statt Krabi' = ersetzen Kreta). Zwei Aenderungen sind zwei Eintraege. Eine FRAGE aendert nichts ('fliegt ihr auch ab Muenchen?', 'wie ist es auf Kreta?'): leere Liste. Nennt sie etwas zum ersten Mal oder aendert sie nichts davon: leere Liste. Was hier steht, nicht noch einmal in den anderen Feldern eintragen." },
           vorgaben_weg: { type: "array", items: { type: "string", enum: ["sterne", "preis", "bewertung", "strand"] }, description: "Zusammen mit ausweiten=ja, wenn die Person SELBST sagt, welche Vorgaben fallen sollen ('lass die Sterne und den Preis offen' = sterne, preis). Sonst weglassen." },
           ziele_ersetzen: { type: "boolean", description: "Nur wenn du ziel oder zieleAuswahl eintraegst und vorher schon Regionen feststanden: true, wenn die neuen Regionen die bisherigen ersetzen ('doch lieber Kreta', 'nur noch Mallorca', 'statt Krabi'). false, wenn sie dazukommen ('auch Kreta', 'nimm Sardinien noch mit rein')." },
           will_neue_auswahl: { type: "boolean", description: "true, wenn die Person andere oder weitere Haeuser sehen will als die gerade vorgelegten (z. B. 'such mir nochmal 3 Ferienwohnungen raus', 'zeig mir was anderes', 'neu suchen', 'andere Haeuser, diesmal mit Pool') - auch wenn sie gerade auf einer Hausseite oder in der Kasse steht. Nicht bei Fragen zu den vorgelegten Haeusern." },
@@ -989,6 +1006,7 @@ const Werkzeugkasten = {
         werten: (z) => { const neu = [].concat(z.wuensche || []).map((x) => String(x).toLowerCase()).filter((x) => fehlt.includes(x)); if (!neu.length) return false;
           a.wuensche = [...new Set([...(Array.isArray(a.wuensche) ? a.wuensche : (p.kriterien || []).map((k) => k.id)), ...neu])]; return true; } });
     }
+    { const x = this.aktionPunkt(a, kern); if (x) raus.push(x); }
     // Zwei Flughaefen im Satz, nur einer eingetragen (29.12.2026)
     { const imF = this.flughaefenIm(du), hatF = [...new Set([a.flugAb, ...[].concat(a.flugAbAuswahl || [])].flatMap((x) => this.abflugNamen(x)))];
       if (!frage && imF.length > 1 && hatF.length === 1 && !this.FLUG_NICHT.test(du) && !/\b(doch|lieber)\b|\?\s*$/i.test(du)) raus.push({ thema: "flughaefen", felder: ["flugAbAuswahl"],
@@ -2534,9 +2552,13 @@ const Werkzeugkasten = {
       let laenge;
       const treffer = bek.find((k) => restText === k || restText.startsWith(`${k} `) || restText.startsWith(`${k}.`) || restText.startsWith(`${k}?`));
       if (treffer) laenge = treffer.length;
-      else { const w = restText.match(/^[^\s.!?]+/); laenge = w ? w[0].length : 0; }
+      else {
+        // "Keine Kinder | Ein Kind. An welchem Tag ...": endet der Eintrag mit einem Punkt, gehoert er ganz zur Liste (30.12.2026)
+        const w = restText.match(/^[^\s.!?|]+(?: [^\s.!?|]+){0,2}[.!](?=\s|$)/) || restText.match(/^[^\s.!?]+/); laenge = w ? w[0].length : 0;
+      }
       if (ende === pos && !treffer) laenge = (restText.match(/^[^\s.!?]+/) || [""])[0].length;   // Marke ohne Strich: ein Eintrag
-      t = `${t.slice(0, start)} ${t.slice(off + laenge)}`;
+      // "Bitte waehle aus:" ohne Liste dahinter bleibt nicht stehen
+      t = `${t.slice(0, start).replace(/(^|[.!?]\s+)(bitte\s+)?w(ä|ae)hle?n?\b[^.!?:]*:\s*$/i, "$1").replace(/(^|[.!?]\s+)bitte\s[^.!?:]*:\s*$/i, "$1")} ${t.slice(off + laenge)}`;
     }
     t = t.replace(/\s{2,}/g, " ").replace(/\s+([.!?,])/g, "$1").trim();
     return { text: t, entfernt: t !== vorher };
@@ -5701,11 +5723,233 @@ const Werkzeugkasten = {
   abflugNamen(wert) {
     return typeof Flug === "undefined" ? [] : Flug.codeListe(wert).map((c) => Flug.flughaefen().find((h) => h.code === c)?.name || c);
   },
+  /* Aktionen (30.12.2026, Tom: "bestimmte aktionen die der kern kann und was das
+     modell dann ausloesen kann ... so soll das ueberall gebaut sein").
+     ------------------------------------------------------------------
+     Bis dahin schickte das Modell nur neue Listen, und der Kern erriet aus
+     Woertern wie "nicht" oder "dazu", was sich aendern soll. "hamburg doch
+     nicht" liess Hamburg stehen. Jetzt sagt das Modell dazu, weg oder
+     ersetzen, und der Kern rechnet aus dem Stand aus, was danach gilt:
+     1. aktionenLesen, vor allen Pruefungen: Ergebnis in die normalen Felder,
+        damit Suche, Maske und Verstanden-Liste wie immer folgen.
+     2. aktionenSichern, am Ende: Steht im Stand etwas anderes, gilt die Aktion.
+     Schickt das Modell keine Aktion, bleibt alles beim bisherigen Weg. Einzige
+     Ausnahme: Eine Frage aendert keine Liste, die schon steht. */
+  AKTION_FELDER: { flughafen: ["flugAb", "flugAbAuswahl", "flugAbEgal"], region: ["ziel", "zieleAuswahl", "zieleAus", "ziele_ersetzen"], wunsch: ["wuensche"],
+    ausstattung: ["ausstattung"], monat: ["monat", "monate"], reisende: ["erwachsene", "kinder", "personenGesamt"] },
+  aktionStand(p) {
+    const s = { flughafen: this.abflugNamen(p.flugAb), region: this.festeZiele(p), wunsch: (p.kriterien || []).map((k) => k.id), ausstattung: (p.ausstattung || []).slice(),
+      monat: (p.monate || []).length ? p.monate.map(Number) : p.monat ? [Number(p.monat)] : [], reisende: p.erwachsene != null || p.personen != null ? [p.erwachsene ?? null, p.kinder ?? null] : [] };
+    return Object.fromEntries(Object.entries(s).filter(([, v]) => v.length));
+  },
+  /* Die Regel fuer das Modell (30.12.2026, Tom: "das modell muss das richtige
+     vorgehen irgendwie als regel mitbekommen"). Steht bei jeder Nachricht direkt
+     unter dem Stand, mit dem, was gerade eingetragen ist. */
+  aktionRegel(p) {
+    const s = this.aktionStand(p || {}), L = { flughafen: "flugAb", region: "ziel", wunsch: "wuensche", ausstattung: "ausstattung", monat: "monat" };
+    const da = Object.entries(s).map(([was, w]) => (was === "reisende" ? (w[0] == null ? null : `erwachsene ${w[0]}${w[1] != null ? `, kinder ${w[1]}` : ""}`) : `${L[was]}: ${w.join(", ")}`)).filter(Boolean);
+    if (!da.length) return "";
+    return `REGEL FUER AENDERUNGEN: Eingetragen ist ${da.join("; ")}. Aendert die Person daran etwas, trag es NUR in aktionen ein. Geh der Reihe nach vor: `
+      + "1. Fragt sie nur etwas ('fliegt ihr auch ab X?')? Dann aktionen leer. "
+      + "2. Soll etwas Eingetragenes wegfallen ('X doch nicht', 'ohne X', 'X raus')? Dann art weg, werte X. Den Rest nennst du nicht. "
+      + "3. Kommt etwas dazu und das Bisherige bleibt ('X geht auch', 'X ginge auch', 'noch X', 'X mit aufnehmen')? Dann art dazu, werte X. "
+      + "4. Nur wenn das Neue ALLES Bisherige abloest ('doch lieber X', 'nur noch X'): art ersetzen, werte X. "
+      + "'X raus, dafuer Y' sind zwei Aktionen: weg X und dazu Y. Alles, was noch nicht eingetragen ist, und alle anderen Angaben (Verpflegung, Preis, Dauer, Flugklasse, Alter) gehoeren wie immer in ihr eigenes Feld.";
+  },
+  // Was das Modell nennt, in unseren Namen. null: kennen wir nicht - dann laeuft der bisherige Weg (Dortmund, "Asien")
+  aktionWerte(was, werte) {
+    const w = [].concat(werte ?? []).map((x) => String(x).trim()).filter(Boolean), merkmale = this.aktionMerkmale();
+    const je = { flughafen: (x) => this.abflugNamen(x), region: (x) => (typeof ZIEL_NACH_ID !== "undefined" && ZIEL_NACH_ID[x.toLowerCase()] ? [x.toLowerCase()] : typeof ZIELE !== "undefined" ? ZIELE.filter((z) => this.glatt(z.name) === this.glatt(x)).map((z) => z.id) : []),
+      wunsch: (x) => (typeof Politik !== "undefined" && Politik.kriterium(x.toLowerCase()) ? [x.toLowerCase()] : []), ausstattung: (x) => merkmale.filter((m) => m.toLowerCase() === x.toLowerCase()),
+      monat: (x) => { const n = typeof MONATSNAMEN !== "undefined" ? MONATSNAMEN.findIndex((m) => this.glatt(m) === this.glatt(x)) + 1 : 0, m = n || Number(x); return Number.isInteger(m) && m >= 1 && m <= 12 ? [m] : []; } }[was];
+    const raus = w.map(je);
+    return raus.length && raus.every((x) => x.length) ? [...new Set(raus.flat())] : null;
+  },
+  aktionMerkmale() {
+    return this._aktionMerkmale ||= this.alleDefinitionen().find((d) => d.function.name === "stand_merken").function.parameters.properties.ausstattung.items.enum;
+  },
+  /* Namen, unter denen das Modell eine Aktion schickt (echter Test 30.12.2026: Es
+     haelt sich nicht an die Liste und nimmt die Feldnamen aus dem Formular). */
+  AKTION_NAME: { flugab: "flughafen", flugabauswahl: "flughafen", flughafen: "flughafen", ziel: "region", zielid: "region", zieleauswahl: "region", zieleaus: "region", region: "region",
+    wuensche: "wunsch", wunsch: "wunsch", ausstattung: "ausstattung", monat: "monat", monate: "monat", erwachsene: "reisende", kinder: "reisende" },
+  AKTION_EGAL: { verpflegung: "verpflegungEgal", maxPreis: "preisEgal", budgetGesamt: "preisEgal", typ: "artEgal", mindestbewertung: "bewertungEgal", mindestSterne: "bewertungEgal", maxStrandMeter: "strandEgal" },
+  // Kam etwas nur als Aktion, gehoert es aber in ein normales Feld (erste Nennung, Verpflegung, Alter), kommt es dorthin
+  aktionInsFeld(a, was, x, kern) {
+    const w = [].concat(x.werte ?? []).map((y) => String(y).trim()).filter(Boolean), leer = (f) => a[f] == null || (Array.isArray(a[f]) && !a[f].length);
+    if (was && !["reisende"].includes(was)) {
+      if (x.art === "weg" || !w.length || !this.AKTION_FELDER[was].every(leer)) return;
+      if (was === "flughafen") { if (w.length > 1) a.flugAbAuswahl = w; else a.flugAb = w[0]; }
+      if (was === "region") { if (w.length > 1) a.zieleAuswahl = w; else a.ziel = w[0]; if (this.festeZiele(kern.lauf.profil || {}).length) a.ziele_ersetzen = x.art === "ersetzen"; }
+      if (was === "wunsch") a.wuensche = w;
+      if (was === "ausstattung") { a.ausstattung = w; a.ausstattung_filter ||= "fragen"; }
+      if (was === "monat") { const m = this.aktionWerte("monat", w); if (m) { if (m.length > 1) a.monate = m; else a.monat = m[0]; } }
+      return;
+    }
+    const P = this.alleDefinitionen().find((d) => d.function.name === "stand_merken").function.parameters.properties, f = Object.keys(P).find((k) => k === x.was);
+    if (!f || !leer(f)) return;
+    if (x.art === "weg") { const e = this.AKTION_EGAL[f]; if (e && leer(e)) a[e] = true; return; }
+    if (!w.length) return;
+    const { type, enum: e, items } = P[f], zahl = (y) => (Number.isFinite(Number(y)) ? Number(y) : null);
+    const v = type === "array" ? w.map((y) => (["integer", "number"].includes(items?.type) ? zahl(y) : y)).filter((y) => y != null) : ["integer", "number"].includes(type) ? zahl(w[0]) : type === "boolean" ? (/^(true|ja)$/i.test(w[0]) ? true : /^(false|nein)$/i.test(w[0]) ? false : null) : type === "string" && (!e || e.includes(w[0])) ? w[0] : null;
+    if (v == null || (Array.isArray(v) && !v.length)) return;
+    a[f] = v; a.selbst_genannt = [...new Set([].concat(a.selbst_genannt || [], f))];
+    kern.notieren("aktion_ins_feld", { feld: f });
+  },
+  aktionWort(was, w) {
+    return was === "region" ? (typeof ZIEL_NACH_ID !== "undefined" && ZIEL_NACH_ID[w]?.name) || String(w) : was === "monat" ? (typeof MONATSNAMEN !== "undefined" && MONATSNAMEN[w - 1]) || String(w)
+      : was === "wunsch" ? (typeof Politik !== "undefined" && Politik.kriterium(w)?.name) || String(w) : String(w);
+  },
+  /* Passt die Aktion nicht zum Satz, liest das Modell noch einmal (30.12.2026).
+     "koeln geht auch" kam als ersetzen, "mai doch nicht" als ersetzen Mai, die
+     Frage "fliegt ihr auch ab muenchen?" als ersetzen Muenchen. Der Kern
+     entscheidet das nicht, er legt dem Modell die moeglichen Ergebnisse vor. */
+  aktionZweifel(was, art, jetzt, w, text, a) {
+    const im = (y) => this.glatt(text).includes(this.glatt(this.aktionWort(was, y))), re = (y) => new RegExp(this.aktionWort(was, y).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+    if (a.nachricht_art === "frage" || /\?\s*$/.test(text)) return "frage";
+    if (art !== "weg" && w.some((y) => im(y) && this.wortVerneint(text, re(y)))) return "verneint";
+    if (art !== "ersetzen") return null;
+    if (/\b(auch|noch|dazu|zus(ä|ae)tzlich|ebenfalls|au(ß|ss)erdem)\b/i.test(text) && !/\bnur\b/i.test(text)) return "dazu";
+    const faellt = jetzt.filter((y) => !w.includes(y));
+    return faellt.some(im) && !faellt.every(im) ? "rest" : null;
+  },
+  aktionPunkt(a, kern) {
+    const o = kern.lauf.aktionOffen;
+    if (!o) return null;
+    const felder = {}, plan = {};
+    for (const x of o.offen) {
+      const { was, jetzt, w } = x, genannt = jetzt.filter((y) => this.glatt(o.text).includes(this.glatt(this.aktionWort(was, y))) && !w.includes(y));
+      const moeglich = [[...new Set([...jetzt, ...w])], w, jetzt.filter((y) => !w.includes(y)), [...new Set([...jetzt.filter((y) => !genannt.includes(y)), ...w])], jetzt].filter((z) => z.length);
+      const je = new Map(); for (const z of moeglich) { const k = z.map((y) => this.aktionWort(was, y)).sort().join(" und "); if (!je.has(k)) je.set(k, z); }
+      plan[`danach_gilt_${was}`] = { x, je };
+      felder[`danach_gilt_${was}`] = { type: "string", enum: [...je.keys()], description: `Bisher: ${jetzt.map((y) => this.aktionWort(was, y)).join(" und ")}. Was gilt nach dieser Nachricht? 'X geht auch' = Bisheriges und X. 'X doch nicht' = Bisheriges ohne X. 'doch lieber X' = nur X. Fragt sie nur etwas, bleibt es beim Bisherigen.` };
+    }
+    return { thema: "aktion", felder: Object.keys(felder), schema: felder, hinweis: "Sie hat vielleicht etwas an ihren Vorgaben geaendert. Waehl fuer jedes Feld genau das Ergebnis, das nach ihrer letzten Nachricht gelten soll.",
+      werten: (z) => {
+        let ja = false; const neu = [];
+        for (const [f, { x, je }] of Object.entries(plan)) { const e = je.get(z[f]); if (!e) continue; ja = true; neu.push({ was: x.was, ergebnis: e }); }
+        if (ja) { kern.lauf.aktionOffen = null; this.aktionenAnwenden(a, kern, { ...o.ziel, ...Object.fromEntries(neu.map((n) => [n.was, n.ergebnis])) }, o.da); }
+        return ja;
+      } };
+  },
+  // Keine zweite Lesung: der bisherige Weg, als haette das Modell nur Werte geschickt
+  aktionOhneLesung(a, kern) {
+    const o = kern.lauf.aktionOffen;
+    if (!o) return;
+    kern.lauf.aktionOffen = null;
+    for (const x of o.offen) if (x.zweifel === "verneint" && x.art === "dazu") o.ziel[x.was] = [...new Set([...x.jetzt, ...x.w])];
+      else if (x.zweifel === "rest") o.ziel[x.was] = [...new Set([...x.jetzt.filter((y) => !this.glatt(o.text).includes(this.glatt(this.aktionWort(x.was, y)))), ...x.w])];   // nur das Genannte faellt weg
+      else if (x.zweifel !== "frage" && x.zweifel !== "verneint") this.aktionInsFeld(a, x.was, { art: x.art, werte: x.w }, kern);
+    kern.notieren("aktion_ohne_lesung", { was: o.offen.map((x) => x.was) });
+    this.aktionenAnwenden(a, kern, o.ziel, o.da);
+  },
+  aktionenLesen(a, kern) {
+    const l = kern.lauf, p = l.profil || {}, da = this.aktionStand(p), geschickt = Array.isArray(a.aktionen), liste = geschickt ? a.aktionen.filter((x) => x && x.was && x.art) : [];
+    const text = String([...(l.gespraech || [])].reverse().find((n) => n.role === "user")?.content || "");
+    delete a.aktionen;
+    l.aktion = null; l.aktionOffen = null;
+    if (!geschickt) return;
+    const ziel = {}, gab = {}, offen = [];
+    for (const x of liste) {
+      let was = this.AKTION_NAME[String(x.was).toLowerCase()], art = /^zieleaus$/i.test(x.was) ? "weg" : x.art;
+      if (art === "weg" && (was === "wunsch" || was === "ausstattung") && !(da[was] || []).some((y) => [].concat(x.werte ?? []).includes(y))) was = was === "wunsch" ? "ausstattung" : "wunsch";
+      if (!was || !da[was]) { this.aktionInsFeld(a, was, { ...x, art }, kern); continue; }   // noch nichts da, oder kein Feld mit mehreren Werten
+      if (was === "reisende") {
+        const i = /kinder/i.test(x.was) ? 1 : 0, n = Number([].concat(x.werte ?? [])[0]), jetzt = ziel.reisende || da.reisende.slice(), alt = jetzt[i] ?? (i && jetzt[0] != null ? 0 : null);
+        if (!Number.isInteger(n) || n < 0) continue;
+        if (alt == null) { this.aktionInsFeld(a, was, { ...x, art }, kern); continue; }
+        const neu = art === "dazu" ? alt + n : art === "weg" ? alt - n : n;
+        if (neu < 0 || (i === 0 && neu < 1)) continue;
+        jetzt[i] = neu; ziel.reisende = jetzt;
+      } else {
+        const w = this.aktionWerte(was, x.werte);
+        if (!w) { this.aktionInsFeld(a, was, { ...x, art }, kern); continue; }
+        const jetzt = ziel[was] || da[was], zweifel = liste.filter((y) => this.AKTION_NAME[String(y.was).toLowerCase()] === was).length === 1 && !l.chipFest ? this.aktionZweifel(was, art, jetzt, w, text, a) : null;
+        if (zweifel) { offen.push({ was, art, jetzt, w, zweifel }); kern.notieren("aktion_unklar", { was, art, werte: w.slice(0, 6), grund: zweifel }); continue; }
+        /* "Koeln statt Hamburg" kommt als weg und dazu oder als ersetzen und dazu:
+           Was in dieser Nachricht schon ersetzt hat, bleibt die Grundlage. */
+        ziel[was] = art === "weg" ? jetzt.filter((y) => !w.includes(y)) : art === "ersetzen" && !gab[was] ? w : [...new Set([...jetzt, ...w])];
+        if (art === "ersetzen") gab[was] = true;
+        // Pool als Wunsch und als Bedingung: faellt er weg, dann ueberall
+        const auch = { wunsch: "ausstattung", ausstattung: "wunsch" }[was];
+        if (art === "weg" && auch && (ziel[auch] || da[auch] || []).some((y) => w.includes(y))) ziel[auch] = (ziel[auch] || da[auch]).filter((y) => !w.includes(y));
+      }
+      kern.notieren("aktion", { was, art, werte: [].concat(x.werte ?? []).slice(0, 6) });
+    }
+    if (a.nachricht_art === "frage") for (const was of Object.keys(da)) {
+      const weg = was !== "reisende" && !ziel[was] ? this.AKTION_FELDER[was].filter((f) => a[f] != null) : [];
+      if (weg.length) { weg.forEach((f) => delete a[f]); kern.notieren("frage_aendert_nichts", { was }); }
+    }
+    if (offen.length) {
+      for (const x of offen) for (const f of this.AKTION_FELDER[x.was]) delete a[f];
+      l.aktionOffen = { offen, ziel, da, text };
+      return;
+    }
+    this.aktionenAnwenden(a, kern, ziel, da);
+  },
+  aktionenAnwenden(a, kern, ziel, da) {
+    const l = kern.lauf, p = l.profil || {};
+    if (!Object.keys(ziel).length) return;
+    l.aktion = { zug: l.zugSeit || 0, ziel, vorher: da };
+    const nenne = (...f) => { a.selbst_genannt = [...new Set([].concat(a.selbst_genannt || [], f))]; };
+    for (const [was, z] of Object.entries(ziel)) {
+      for (const f of this.AKTION_FELDER[was]) delete a[f];
+      if (was === "flughafen" && z.length) { a.flugAb = z.join(", "); nenne("flugAb"); }
+      if (was === "region") {
+        const raus = da.region.filter((id) => !z.includes(id)), neu = z.filter((id) => !da.region.includes(id));
+        if (neu.length) { if (z.length > 1) a.zieleAuswahl = z; else a.ziel = z[0]; a.ziele_ersetzen = raus.length > 0; nenne(z.length > 1 ? "zieleAuswahl" : "ziel"); }
+        else if (raus.length) { a.zieleAus = raus; nenne("zieleAus"); }
+      }
+      if (was === "wunsch") { a.wuensche = z; nenne("wuensche"); }
+      if (was === "ausstattung") { a.ausstattung = z; if (z.length) a.ausstattung_filter = "filtern"; nenne("ausstattung"); }
+      if (was === "monat" && z.length) { if (z.length > 1) a.monate = z; else a.monat = z[0]; nenne("monat"); }
+      if (was === "reisende") {
+        if (z[0] != null) a.erwachsene = z[0]; nenne("erwachsene");
+        if (z[1] != null) { a.kinder = z[1]; nenne("kinder"); }
+        // Alter: neue kommen zu den bekannten dazu; faellt nur ein Teil weg, wird neu gefragt
+        const alt = p.kinderAlter || [], neuA = Array.isArray(a.kinderAlter) ? a.kinderAlter : [];
+        if (!neuA.length && alt.length && z[1] > 0 && z[1] < alt.length) l.aktion.alterOffen = true;
+        if (neuA.length && neuA.length !== z[1] && alt.length + neuA.length === z[1]) a.kinderAlter = [...alt, ...neuA];
+      }
+    }
+  },
+  /* Fuer Themen mit Aktion hat das Modell gesagt, was sich aendert. Eine zweite
+     Lesung liest nur die Nachricht ("meine Mutter kommt mit" = 1) und wuerde streiten. */
+  aktionFuer(kern, was) {
+    const x = kern.lauf.aktion;
+    return !!x && x.zug === (kern.lauf.zugSeit || 0) && !!x.ziel[was];
+  },
+  aktionFeld(kern, f) {
+    return Object.entries(this.AKTION_FELDER).some(([was, felder]) => (felder.includes(f) || (was === "region" && f === "zielId")) && this.aktionFuer(kern, was));
+  },
+  aktionenSichern(kern) {
+    const l = kern.lauf, p = l.profil || {}, x = l.aktion;
+    if (!x || x.zug !== (l.zugSeit || 0)) return;
+    const ist = this.aktionStand(p), gleich = (u, v) => JSON.stringify([...(u || [])].sort()) === JSON.stringify([...(v || [])].sort()), person = (f, da) => { p.vonPerson ||= {}; if (da) p.vonPerson[f] = true; else delete p.vonPerson[f]; };
+    for (const [was, z] of Object.entries(x.ziel)) {
+      if (was === "reisende" ? z.every((n, i) => n == null || n === [p.erwachsene, p.kinder][i]) : gleich(ist[was], z)) {
+        if (was === "region" && z.length === 1 && (p.zieleAuswahl || []).length) p.zieleAuswahl = [];   // die alte Auswahl gilt nicht neben dem neuen Ziel
+        if (was === "reisende" && x.alterOffen) p.kinderAlter = [];
+        continue;
+      }
+      if (was === "flughafen") { if (z.length) p.flugAb = z.join(", "); else delete p.flugAb; p.flugAbAuswahl = []; p.flugAbEgal = false; person("flugAb", z.length); }
+      if (was === "region") { p.zielId = z.length === 1 ? z[0] : null; p.zieleAuswahl = z.length > 1 ? z : []; if (z.length) p.zieleAus = (p.zieleAus || []).filter((id) => !z.includes(id)); person("zielId", z.length === 1); person("zieleAuswahl", z.length > 1); }
+      if (was === "wunsch") p.kriterien = z.map((id) => ({ id, gewicht: 1 }));
+      if (was === "ausstattung") p.ausstattung = z;
+      if (was === "monat") { if (z.length > 1) p.monate = z; else { delete p.monate; delete p.monatAusVergleich; } if (!z.includes(Number(p.monat))) p.monat = z[0] ?? null; person("monat", z.length); }
+      if (was === "reisende") { p.erwachsene = z[0]; if (z[1] != null) p.kinder = z[1]; p.personen = z[0] + (z[1] || 0); person("erwachsene", true); if (z[1] != null) person("kinder", true); if ((p.kinderAlter || []).length !== (z[1] || 0)) p.kinderAlter = []; }
+      kern.notieren("aktion_gesichert", { was, stand: ist[was] || null, gilt: z });
+    }
+    // Eine Rueckfrage zu dem, was gerade eindeutig geaendert wurde, waere ueberfluessig
+    const F = Object.keys(x.ziel).flatMap((w) => this.AKTION_FELDER[w]).concat("zielId", "personen"), k = l.kandidatFrage;
+    if (k && k.zug === l.zugSeit && Object.keys(k.werte || {}).length && Object.keys(k.werte).every((f) => F.includes(f) || f === "zielOffen" || f === "kinderAlter")) l.kandidatFrage = null;
+    if (l.grundlageFrage?.zug === l.zugSeit && F.includes(l.grundlageFrage.feld)) l.grundlageFrage = null;
+    if (x.ziel.region) l.zielKonflikt = null;
+  },
   FLUG_DAZU: /\b(dazu|hinzu|zus(ä|ae)tzlich|mit (auf|rein|dazu)|au(ß|ss)erdem|ebenfalls)\b/i,
   FLUG_KRITERIUM: /billig|g(ü|ue)nstig|je nachdem|kommt drauf|entscheid|such du|egal welche|\boder\b/i,
   FLUG_NICHT: /\b(statt|stattdessen|anstatt|nur|nicht|kein\w*|ohne|raus|weg|streich\w*)\b/i,
   mehrereFlughaefen(kern, a, p, text) {
-    if (typeof Flug === "undefined" || a.flug === false || this.flughafenNurGefragt(a, text)) return;
+    if (typeof Flug === "undefined" || a.flug === false || this.aktionFuer(kern, "flughafen") || this.flughafenNurGefragt(a, text)) return;
     const da = this.abflugNamen(p.flugAb), auswahl = [...new Set((Array.isArray(a.flugAbAuswahl) ? a.flugAbAuswahl : []).flatMap((x) => this.abflugNamen(x)))];
     const neu = [...new Set([...this.abflugNamen(a.flugAb), ...auswahl])], nicht = this.FLUG_NICHT.test(text);
     if (!neu.length) {
@@ -6911,8 +7155,10 @@ const Werkzeugkasten = {
       const p = kern.lauf.profil;
       kern.lauf.flugPreisVorZug = null;
       if ([...Werkzeugkasten.FLUG_WUNSCH, "flugSuche"].some((f) => a[f] != null) && typeof Kasse !== "undefined") { Werkzeugkasten.flugVorherMerken(kern); kern.lauf.flugPreisVorZug = kern.lauf.flugVorher?.preis ?? null; kern.lauf.flugVorher = null; }
+      Werkzeugkasten.aktionenLesen(a, kern);
       const erinnerung = Werkzeugkasten.erinnern(a, kern);
       if (erinnerung) await erinnerung;
+      Werkzeugkasten.aktionOhneLesung(a, kern);
       {
         const h = Werkzeugkasten.hausfrageLesen(a.hausfrage);
         kern.lauf.hausfrage = h ? { ...h, zug: kern.lauf.zugSeit || 0 } : null;
@@ -7520,7 +7766,7 @@ const Werkzeugkasten = {
                lange fliegen, am liebsten Malle" stand eine Verneinung da und
                Malle auch, nur nicht zusammen. Sonst fragt der Kern nach. */
             const abgelehnt = Kern.ausschlussLesen(String(letzteNachricht.gespraech[0]?.content || "")).includes(id);
-            if (id && (abgelehnt || listeBelegt)) ids.push(id);
+            if (id && (abgelehnt || listeBelegt || Werkzeugkasten.aktionFuer(kern, "region"))) ids.push(id);
             else if (id) {
               weg.push(id);
               // Genannt ist sie, nur ob abgelehnt, ist unklar: fragen (25.11.2026, "Malle scheidet aus")
@@ -8882,7 +9128,7 @@ const Werkzeugkasten = {
           kern.notieren("wunsch_ohne_feld", { wuensche: unbekannt.slice(0, 3) });
         }
         // "und noch ein Pool dazu": die bisherigen Wuensche bleiben, auch wenn das Modell nur den neuen meldet (29.12.2026)
-        if (ids.length && Werkzeugkasten.FLUG_DAZU.test(naheTextW) && !Werkzeugkasten.FLUG_NICHT.test(naheTextW)) for (const id of alt) if (!ids.includes(id)) ids.push(id);
+        if (ids.length && !Werkzeugkasten.aktionFuer(kern, "wunsch") && Werkzeugkasten.FLUG_DAZU.test(naheTextW) && !Werkzeugkasten.FLUG_NICHT.test(naheTextW)) for (const id of alt) if (!ids.includes(id)) ids.push(id);
         p.kriterien = ids.map((id) => ({ id, gewicht: 1 }));
         geaendert.push("wuensche");
         Werkzeugkasten.getraenkeHinweis(kern, p);
@@ -9499,6 +9745,7 @@ const Werkzeugkasten = {
           kern.notieren("wunsch_ist_bedingung", { entfernt: vorher - p.kriterien.length });
         }
       }
+      Werkzeugkasten.aktionenSichern(kern);
       const aendRoh = kern.lauf.lageFuer ? Werkzeugkasten.aenderungsSatz(p, vorStand, geaendert, kern.lauf) : null;
       const aend = aendRoh ? aendRoh.charAt(0).toUpperCase() + aendRoh.slice(1) : null;
       if (aend) {
@@ -9506,6 +9753,7 @@ const Werkzeugkasten = {
         kern.notieren("aenderung_erklaert", { felder: geaendert, satz: aend.slice(0, 120) });
       }
       Werkzeugkasten.kernWerteSichern(kern, kernWerte);
+      Werkzeugkasten.aktionenSichern(kern);
       Werkzeugkasten.gruppeBegrenzen(kern);
       kern.notieren("stand", { felder: geaendert });
       const geklaert = Werkzeugkasten.kombinationKlaeren(kern, { beides: a.artEgal === true && a.nachricht_art !== "frage" && !Werkzeugkasten.ausChip(kern, "artEgal")
