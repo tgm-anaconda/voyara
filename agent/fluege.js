@@ -278,6 +278,19 @@ const Fluege = {
     this.neuZeichnen(neu?.kontext);
   },
 
+  // "Doch ab Koeln" im offenen Fenster: dieselbe Ansicht, neue Liste (30.12.2026)
+  flughafenWechseln(flugAb) {
+    const d = this.daten;
+    if (!this.offen || !d?.filter || !d.neuFiltern || d.modus === "karten") return false;
+    let neu = null;
+    try { neu = d.neuFiltern({ ...d.filter, ab: flugAb || null, ort: "" }); } catch { neu = null; }
+    if (!neu?.kandidaten?.length) return false;
+    d.filter = { ...d.filter, ort: "", ...(neu.filter || {}) };
+    d.kandidaten = this.sortiert(neu.kandidaten);
+    d.kern?.notieren("flugfilter_geaendert", { filter: "flughafen", zu: flugAb || null, durch: "agent", anzahl: d.kandidaten.length });
+    this.neuZeichnen(neu.kontext);
+    return true;
+  },
   /* "Den teuersten", "den fruehesten" (28.12.2026): Der Agent ordnet die Liste
      danach, gewaehlt wird weiter von der Person. null = nach Abflug wie immer. */
   sortiert(liste) {
@@ -478,6 +491,8 @@ const Fluege = {
       airline: gewaehlt?.flug?.airline || null,
       sekunden: Math.round((Date.now() - this.geoeffnet) / 1000),
     });
+    const genommen = k?.lauf?.flugBestaetigt === id && gewaehlt?.flug ? Werkzeugkasten.flugGenommenSatz(gewaehlt.flug, k.lauf.flugGenommenAls,
+      k.lauf.flugGenommenAls === "guenstigste" && !k.lauf.umstiegGefragt ? Werkzeugkasten.umstiegPreis(k) : null) : null;
     this.schliessen(true);
     if (typeof Flug !== "undefined") {
       // Ein Flug ab einem anderen Flughafen als dem gesetzten fiele sonst wieder weg
@@ -487,6 +502,7 @@ const Fluege = {
     if (k) {
       k.lauf.profil = k.lauf.profil || {};
       k.lauf.profil.flugId = id;
+      k.lauf.flugGewaehltId = id;
       k.lauf.flugGefragt = true;
       k.lauf.flugFrageOffen = null;   // gewaehlt: eine offene Flugfrage ist erledigt
       k.standAnzeigen?.();
@@ -494,7 +510,13 @@ const Fluege = {
       /* Die Wahl geht als Nachricht der Person zurueck in das Gespraech.
          Sonst wuesste das Modell im naechsten Zug nicht, dass entschieden
          ist, und fragte noch einmal. */
-      k.nachricht?.(`Ich nehme den Flug mit ${gewaehlt?.flug?.airline || "dieser Verbindung"}.`);   // flugAntwort setzt die Buchung fort
+      const wahl = `Ich nehme den Flug mit ${gewaehlt?.flug?.airline || "dieser Verbindung"}.`;   // flugAntwort setzt die Buchung fort
+      /* Hat der Agent auf Auftrag gewaehlt, sagt er es selbst (30.12.2026): Vorher stand der
+         Satz als Nachricht der Person da, die sie nie geschrieben hat. */
+      if (genommen && k.eingabe) {
+        k.sagenUndMerken(genommen);
+        k.eingabe(wahl, { gezeigt: true, vonAktion: true });
+      } else k.nachricht?.(wahl);
     }
     /* Ohne Kern - die Person hat selbst auf "Jetzt buchen" geklickt und
        waehlt hier ihren Flug. Dann geht es nach der Wahl weiter, wohin sie

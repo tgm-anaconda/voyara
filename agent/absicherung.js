@@ -401,7 +401,7 @@ const Absicherung = {
     const l = kern.lauf;
     const roh = String(t || "").trim();
     if (typeof Modell === "undefined" || !Modell.nachlesen || !roh || l.chipFest) return;
-    if (!(l.rueckfrageOffen || l.anzahlMeinst || l.seitenAuswahlOffen)) return;
+    if (!(l.rueckfrageOffen || l.anzahlMeinst || l.anzahlFrageOffen || l.anzahlNochOffen || l.seitenAuswahlOffen)) return;
     const chips = [...(l.chips || []), ...Object.keys(l.chipWirkung || {})].map((c) => String(c).trim().toLowerCase());
     if (chips.includes(roh.toLowerCase())) return;
     const g = (l.gespraech || []).filter((n) => typeof n.content === "string" && n.content && ["user", "assistant"].includes(n.role));

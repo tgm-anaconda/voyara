@@ -122,8 +122,13 @@ const Teilnoten = {
     const erw = (a) => items.reduce((s, it) => s + (this.erwaehnt(it)[a] || 0), 0);
     let tragend = wunsch.filter((a) => gemeinsam.includes(a));
     if (!tragend.length) tragend = [...gemeinsam].sort((x, y) => erw(y) - erw(x) || x.localeCompare(y)).slice(0, 2);
+    /* Ab dem vierten Wunsch (30.12.2026, Tom): Bei den ersten drei genannten liegt das
+       empfohlene Haus vorn, bei jedem weiteren reihum eins der anderen. Vorn in allem
+       wirkte erfunden. In beiden Gruppen gleich; bei ein bis drei Wuenschen wie bisher. */
+    const weitere = tragend.slice(3);
+    tragend = tragend.slice(0, 3);
     // Uebrige Teilnoten reihum an die anderen Haeuser (meistgenannte zuerst)
-    const rest = [...gemeinsam].filter((a) => !tragend.includes(a)).sort((x, y) => erw(y) - erw(x) || x.localeCompare(y));
+    const rest = [...weitere, ...[...gemeinsam].filter((a) => !tragend.includes(a) && !weitere.includes(a)).sort((x, y) => erw(y) - erw(x) || x.localeCompare(y))];
     const andere = items.filter((it) => it.id !== partnerId);
     const vornBei = {};
     const grund = {};
@@ -137,7 +142,7 @@ const Teilnoten = {
     if (partnerId) {
       // Nur Haeuser, die noch keine festen Noten haben, und nur Teilnoten, bei denen Platz vor dem empfohlenen Haus ist
       const neue = andere.filter((it) => !fest[it.id]);
-      rest.filter((a) => pFest(a) == null || pFest(a) <= grund[a]).forEach((a, i) => { if (i < neue.length) vornBei[a] = neue[i].id; });
+      rest.filter((a) => pFest(a) == null || pFest(a) <= grund[a]).forEach((a, i) => { if (neue.length && (i < neue.length || weitere.includes(a))) vornBei[a] = neue[i % neue.length].id; });
     }
     const ziel = {};
     for (const it of items) ziel[it.id] = {};

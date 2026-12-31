@@ -6260,6 +6260,41 @@ FLIGHTS.push(
       }
     }
     FLIGHTS.push(...dazu);
+    /* Fester Preisabstand zwischen den Flughaefen (30.12.2026, Tom: "ab Berlin und
+       ab Hannover kosten gleich viel"). Je Ziel liegt jeder Flughafen mindestens rund
+       5 % vom naechsten entfernt, in jeder Tageszeit und Stoppart in derselben Folge -
+       so ist der guenstigere immer eindeutig. Das Preisniveau eines Ziels bleibt im
+       Mittel gleich (Ausgleich nach dem Verfahren der monotonen Regression), die
+       Rangfolge der Fluege innerhalb eines Flughafens auch. */
+    {
+      const ABSTAND = Math.log(1.055), je = {};
+      for (const f of FLIGHTS) (((je[f.ziel] ||= {})[f.fromCode] ||= {})[f.zeitfenster || "mittag"] ||= { D: [], U: [] })[f.stops ? "U" : "D"].push(f);
+      const tief = (l) => Math.min(...l.map((f) => f.price)), mittel = (l) => l.reduce((a, b) => a + b, 0) / l.length;
+      for (const orte of Object.values(je)) {
+        const codes = Object.keys(orte), fenster = ["frueh", "mittag", "abend"].filter((w) => codes.every((c) => orte[c][w]?.D.length));
+        // Niveau je Flughafen und Abweichung je Tageszeit, als Logarithmus
+        const log = (c, w) => Math.log(tief(orte[c][w].D)), niveau = Object.fromEntries(codes.map((c) => [c, mittel(fenster.map((w) => log(c, w)))]));
+        const zeit = Object.fromEntries(fenster.map((w) => [w, mittel(codes.map((c) => log(c, w) - niveau[c]))]));
+        const reihe = codes.slice().sort((a, b) => niveau[a] - niveau[b] || (a < b ? -1 : 1)), bloecke = [];
+        reihe.forEach((c, i) => {
+          bloecke.push([niveau[c] - i * ABSTAND]);
+          while (bloecke.length > 1 && mittel(bloecke.at(-2)) > mittel(bloecke.at(-1))) { const b = bloecke.pop(); bloecke.at(-1).push(...b); }
+        });
+        const glatt = bloecke.flatMap((b) => b.map(() => mittel(b)));
+        reihe.forEach((c, i) => { for (const w of fenster) {
+          const ziel = Math.exp(glatt[i] + i * ABSTAND + zeit[w]), faktor = ziel / tief(orte[c][w].D);
+          for (const art of ["D", "U"]) {
+            const k = art === "D" ? faktor : (ziel * UMSTIEG) / tief(orte[c][w].U);
+            let alt = null, neu = 0;
+            for (const f of orte[c][w][art].slice().sort((a, b) => a.price - b.price)) {
+              const war = f.price;
+              f.price = war === alt ? neu : Math.max(Math.round(war * k), neu + 1);
+              alt = war; neu = f.price;
+            }
+          }
+        } });
+      }
+    }
     // Rueckflug am letzten Reisetag, 16:30 bis 18:00, gleiche Dauer und Stopps
     for (const f of FLIGHTS) {
       const r = 16 * 60 + 30 + (streu(String(f.id)) % 7) * 15;

@@ -94,7 +94,9 @@ const FRAGEBOGEN = [
       { id: "mx1", text: "Konntest du sehen, wie der Assistent selbst auf der Seite geklickt und gesucht hat?", art: "wahl",
         optionen: ["Ja", "Nein", "Weiß nicht mehr"] },
       { id: "fehler_gesehen", text: "Ist dir ein Fehler des Assistenten aufgefallen?", art: "wahl",
-        optionen: ["Ja", "Nein", "Weiß nicht"] },
+        optionen: ["Ja", "Nein", "Weiß nicht"],
+        // Nur bei "Ja", freiwillig (Tom, 30.12.2026): zum Abgleich mit Chat und Klickdaten, schliesst niemanden aus
+        freitext: 1, freitextFrage: "Was ist dir aufgefallen?" },
     ],
   },
 
@@ -111,7 +113,7 @@ const FRAGEBOGEN = [
         text: () => `Der Assistent hat dir ${Fragebogen.empfehlungAbgelehnt() || "eine Unterkunft"} empfohlen, du hast dich für eine andere entschieden. Was war der Hauptgrund?`,
         optionen: ["Eine andere Unterkunft hat mir besser gefallen", "Wegen des Preises",
           "Ich wollte lieber selbst vergleichen", "Ich war mir bei der Empfehlung unsicher", "Sonstiges"],
-        freitext: 5 },
+        freitext: 5, freitextFrage: "Was war es?" },
     ],
   },
 
@@ -312,7 +314,11 @@ const Fragebogen = {
           <div class="fb-wahl">
             ${Fragebogen.optionenVon(f).map((o, i) => `<label><input type="radio" name="${f.id}" value="${i + 1}"><span>${o}</span></label>`).join("")}
           </div>
-          ${f.freitext ? `<input class="fb-textarea fb-freitext" type="text" name="${f.id}_text" placeholder="Bei Sonstiges: Was war es? (optional)" style="margin-top:10px">` : ""}
+          ${/* Das Textfeld erscheint erst, wenn die Antwort gewaehlt ist, zu der es gehoert (30.12.2026) */
+            f.freitext ? `<div class="fb-freitext-feld" data-bei="${f.freitext}" hidden style="margin-top:12px">
+            <label class="fb-text" for="fb_${f.id}_text">${f.freitextFrage} <span class="fb-optional">optional</span></label>
+            <input class="fb-textarea fb-freitext" type="text" id="fb_${f.id}_text" name="${f.id}_text" style="margin-top:8px">
+          </div>` : ""}
         </div>`;
       }
       const s = f.skala;
@@ -354,8 +360,8 @@ const Fragebogen = {
         wert = v == null || v === "" ? null : +v;   // "0" = nicht genutzt, zaehlt als beantwortet
       }
       antworten[f.id] = wert;
-      // Freies Feld zu "Sonstiges" (20.12.2026), optional
-      if (f.freitext) antworten[`${f.id}_text`] = form.querySelector(`[name="${f.id}_text"]`)?.value.trim() || null;
+      // Freies Feld zu einer Antwort (20.12.2026), optional. Es zaehlt nur, solange diese Antwort gewaehlt ist.
+      if (f.freitext) antworten[`${f.id}_text`] = (wert === f.freitext && form.querySelector(`[name="${f.id}_text"]`)?.value.trim()) || null;
       /* Eine Zahl ohne ihre Beschriftung ist nichts wert (15.11.2026).
          --------------------------------------------------------------
          Gespeichert wird bei Wahlfragen der Index (1, 2, 3). Bei festen
@@ -374,6 +380,14 @@ const Fragebogen = {
       if (wert == null && !f.optional) fehlend.push(f.id);
     }
     return { antworten, fehlend };
+  },
+
+  // Zeigt die Textfelder, deren Antwort gerade gewaehlt ist, und blendet die anderen aus
+  freitextZeigen(form) {
+    form.querySelectorAll(".fb-freitext-feld").forEach((el) => {
+      const id = el.closest(".fb-frage")?.dataset.id;
+      el.hidden = form.querySelector(`[name="${id}"]:checked`)?.value !== el.dataset.bei;
+    });
   },
 
   markieren(form, fehlend) {

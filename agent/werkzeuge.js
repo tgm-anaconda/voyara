@@ -752,7 +752,7 @@ const Werkzeuge = {
 
   // Der Agent scrollt die Liste durch, statt sie stumm auszulesen. Ohne diese
   // Geste wirken seine Aussagen, als kaemen sie aus dem Nichts.
-  async ergebnisseLesen(anzahl = 5, { halteIds = null } = {}) {
+  async ergebnisseLesen(anzahl = 5, { halteIds = null, vorVorlage = false } = {}) {
     const alle = [...document.querySelectorAll(".result-card")];
     const karten = alle.slice(0, anzahl);
     if (!karten.length) return { ok: true, text: "Keine Treffer zum Ansehen.", daten: { treffer: [] } };
@@ -777,7 +777,9 @@ const Werkzeuge = {
        ein Kandidat in der Naehe einer Stelle, haelt er dort. */
     {
       const n = sichtbareKarten.length;
-      const anteile = n >= 6 ? [0.2, 0.5, 0.8] : n >= 3 ? [0.5] : [];
+      /* Seit 30.12.2026 haelt er vor der Vorlage nirgends mehr an (Tom): einmal ruhig
+         durch, angesehen werden die Haeuser gleich danach im Rundgang. */
+      const anteile = vorVorlage ? [] : n >= 6 ? [0.2, 0.5, 0.8] : n >= 3 ? [0.5] : [];
       const pos = new Map(sichtbareKarten.map((k, i) => [this.kartenDaten(k)?.id, i]));
       const kandidaten = (Array.isArray(halteIds) ? halteIds : []).filter((id) => pos.has(id)).map((id) => pos.get(id));
       const gewaehlt = [];
@@ -1543,6 +1545,31 @@ const Werkzeuge = {
     if (typeof Kern !== "undefined") Kern.notieren?.("bewertungen_unten_gehalten", { ms: this.UNTEN_HALT_MS });
   },
 
+  // Ein kurzer Blick auf die Eckdaten der Hausseite (30.12.2026, "Mehr erfahren")
+  async eckdatenAnsehen() {
+    const block = document.querySelector("#aboutPanel .fact")?.parentElement;
+    if (block && !Zeiger.abbruch) { if (typeof Kern !== "undefined") Kern.phase?.("Sieht sich die Eckdaten an"); await Zeiger.lies(block, { dauer: 420, faktor: 0.6, hinweis: "Eckdaten" }); }
+  },
+  /* Einmal zuegig durch alle Bewertungen, mit Halt nur an den uebergebenen Saetzen
+     (30.12.2026). Dieselbe Bewegung wie im Rundgang (bewertungenGezielt). */
+  async bewertungenDurch(id, texte = [], thema = "") {
+    const panel = this.finde("#reviewPanel"), item = typeof getItemById === "function" ? getItemById(id) : null;
+    if (!panel) return { ok: false, daten: { gelesen: 0 } };
+    if (typeof Kern !== "undefined") Kern.phase?.(thema ? `Liest Bewertungen zu ${thema}` : "Liest die Bewertungen");
+    const alle = item?.reviewCount || 30;
+    if (typeof window.bewertungenAufstocken === "function" && panel.querySelectorAll(".review-item").length < alle) { window.bewertungenAufstocken(alle); await Zeiger.warte(200); }
+    const wahl = texte.map((t) => [...panel.querySelectorAll(".aspekt-satz")].find((s) => s.textContent.trim() === String(t).trim())).filter(Boolean);
+    const karten = [...panel.querySelectorAll(".review-item")], halte = [...new Set(wahl.map((s) => s.closest(".review-item")))].sort((x, y) => karten.indexOf(x) - karten.indexOf(y));
+    const lesen = (s) => (Zeiger.abbruch ? null : Zeiger.lies(s, { dauer: this.lesezeit(s.textContent.trim()), zeile: true, faktor: 0.5, hinweis: `${thema}: ${s.dataset.wertung === "1" ? "Lob" : "Kritik"}` }));
+    if (karten.length >= 4) {
+      await this.scrollDurch({ elemente: karten, halte, zaehlwort: "Bewertungen", tempoMs: 16, zielSek: karten.length > 15 ? 2.4 : 1.6, zurueck: false, haltFaktor: 0.5, maxPxS: 34000,
+        beiHalt: async (karte) => { for (const s of wahl.filter((x) => x.closest(".review-item") === karte)) await lesen(s); } });
+      await this.untenKurzHalten();
+    } else for (const s of wahl) await lesen(s);
+    if (typeof Kern !== "undefined") Kern.notieren?.("mehr_durchgescrollt", { id, karten: karten.length, halte: halte.length });
+    return { ok: true, daten: { gelesen: wahl.length } };
+  },
+
   async bewertungenGezielt(id, { aspekt = "", anzahl = 3, plus = 2, minus = 1, ausschluss = [], durchscrollen = true, vorrat = 0, wechselSatz = -1, live = null } = {}) {
     const panel = this.finde("#reviewPanel");
     const themen = (Array.isArray(aspekt) ? aspekt : [aspekt]).map((a) => ({ aid: this.ASPEKT_ID(a), roh: a })).filter((x) => x.aid);
@@ -1556,7 +1583,8 @@ const Werkzeuge = {
     const gelesenAlle = Object.values((typeof Kern !== "undefined" && Kern.lauf?.gelesenZitate) || {}).flat().map((z) => z?.text || "");
     const schon = new Set([...(ausschluss || []), ...this.schonMarkiert(), ...gelesenAlle]);
     const waehle = (aid, auchGelesen, ti = 0) => {
-      const alle = [...panel.querySelectorAll(`.review-item .aspekt-satz[data-aspekt="${aid}"]`)].filter((s) => auchGelesen || !schon.has(s.textContent.trim()));
+      // Nur Saetze, die bei allen Haeusern aehnlich schwer wiegen (30.12.2026, data/bewertungen.js SATZ_KURZ)
+      const alle = [...panel.querySelectorAll(`.review-item .aspekt-satz[data-aspekt="${aid}"]`)].filter((s) => (auchGelesen || !schon.has(s.textContent.trim())) && (typeof satzVergleichbar !== "function" || satzVergleichbar(s.textContent.trim())));
       const gut = alle.filter((s) => s.dataset.wertung === "1"), schlecht = alle.filter((s) => s.dataset.wertung !== "1");
       const nP = Math.min(plus, gut.length), nM = Math.min(minus, schlecht.length);
       const rest = anzahl - nP - nM;

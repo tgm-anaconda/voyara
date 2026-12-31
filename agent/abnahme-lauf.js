@@ -43,6 +43,9 @@ async (page) => {
     // Schnellblick (12.12.2026): erst kurz bei allen nachsehen, beim zweiten Mal aus dem Wissen
     { du: "Welches ist am nächsten am Flughafen?", roh: true, stand: R({ nachricht_art: "frage", frage_beantwortet: "keine_frage_offen" }), werkzeuge: { haus_details: { id: "__vorlage0", vergleich: "unterschiede", angaben: ["flughafen"] } }, text: "Am nächsten am Flughafen liegt das erste Haus.", merke: "flughafen" },
     { du: "Und welches war nochmal am nächsten am Flughafen?", roh: true, stand: R({ nachricht_art: "frage", frage_beantwortet: "keine_frage_offen" }), werkzeuge: { haus_details: { id: "__vorlage0", vergleich: "unterschiede", angaben: ["flughafen"] } }, text: "Wie vorhin nachgesehen: das erste Haus.", merke: "flughafen2" },
+    // Mehr erfahren (30.12.2026): Eckdaten, dann ein Durchgang mit Halt an den zitierten Saetzen; danach der Vergleich
+    { du: "Vergleich bitte alle Vorschläge", roh: true, stand: R({ nachricht_art: "auftrag", frage_beantwortet: "keine_frage_offen" }), werkzeuge: { haeuser_vergleichen: { ids: "__vorlageAlle" } }, merke: "vergleich" },
+    { du: "Erzähl mir mehr über das erste", roh: true, stand: R({ nachricht_art: "auftrag", frage_beantwortet: "keine_frage_offen" }), werkzeuge: { haus_oeffnen: { id: "__vorlage0" } }, merke: "mehr" },
   ];
   const nach = (e, m) => (e.schritte.find((s) => s.merke === m) || {}).neu || "";
   const ev = (e, name) => e.prot.filter((x) => x.ereignis === name);
@@ -97,9 +100,15 @@ async (page) => {
       "A19 Bewertungen: Halte über die ganze Liste verteilt": [
         (() => { const d = ev(e, "kommentare_durchgescrollt").filter((x) => x.karten > 60 && (x.haltStellen || []).length >= 3); return (d.length && d.every((x) => Math.max(...x.haltStellen) > x.karten * 0.5)) || "Halte nur vorne: " + d.map((x) => `${Math.max(...(x.haltStellen || [0]))}/${x.karten}`).join(","); })(),
       ],
+      "A28 Mehr erfahren: ein Durchgang mit Halt an den zitierten Sätzen (30.12.2026)": [
+        ev(e, "mehr_durchgescrollt").some((x) => x.karten > 60 && x.halte >= 1 && x.halte <= 2) || "Durchgang fehlt: " + JSON.stringify(ev(e, "mehr_durchgescrollt")),
+        !/sobald du mir deinen Ort nennst/.test(e.chat) || "Hausfrage als Abflugfrage gelesen",
+        /lobt ein Gast .+, (ein anderer bemängelt|zu .+ bemängelt ein anderer) .+\./.test(nach(e, "mehr")) || "Zitat fehlt: " + nach(e, "mehr").slice(0, 300),
+        /meine Empfehlung/.test(nach(e, "vergleich")) || "Vergleich ohne Empfehlung: " + nach(e, "vergleich").slice(0, 300),
+      ],
       "A21 Mehr erfahren: Lage plus gelesene Aussagen je Wunsch": [
         (e.mehr || []).length > 0 || "keine Zusammenfassung",
-        (e.mehr || []).every((t) => /Das Haus (liegt|ist)/.test(t) && /Bewertungen, die ich dazu gelesen habe/.test(t)) || "Schema fehlt: " + String((e.mehr || [])[0] || "").slice(0, 200),
+        (e.mehr || []).every((t) => /^Aus allen [\d.]+ Bewertungen: /.test(t) && /lobt ein Gast .+\./.test(t) && t.length < 750) || "Schema fehlt: " + String((e.mehr || [])[0] || "").slice(0, 200),
       ],
       /* A25-A27 17.12.2026 (Toms Film-Rückmeldung zu v564) */
       "A25 Nach einem Bewertungs-Wunsch keine Trefferzahl-Prüfung": [
@@ -172,7 +181,7 @@ async (page) => {
         const du = iu >= 0 ? String(nachrichten[iu].content || "") : "";
         const schritt = S.find((x) => x.du === du) || {};
         const gerufen = nachrichten.slice(iu + 1).filter((m) => m.role === "assistant" && m.tool_calls).flatMap((m) => m.tool_calls.map((t) => t.function.name));
-        const ersetzeV = (args) => { const K = typeof Kern !== "undefined" ? Kern : null; const v = K?.lauf && typeof Werkzeugkasten !== "undefined" && Werkzeugkasten.vorlageSichtbar ? Werkzeugkasten.vorlageSichtbar(K.lauf) : (K?.lauf?.letzteVorlage || []); return JSON.parse(JSON.stringify(args || {}).replace(/"__vorlage0"/g, JSON.stringify(v[0] || ""))); };
+        const ersetzeV = (args) => { const K = typeof Kern !== "undefined" ? Kern : null; const v = K?.lauf && typeof Werkzeugkasten !== "undefined" && Werkzeugkasten.vorlageSichtbar ? Werkzeugkasten.vorlageSichtbar(K.lauf) : (K?.lauf?.letzteVorlage || []); return JSON.parse(JSON.stringify(args || {}).replace(/"__vorlage0"/g, JSON.stringify(v[0] || "")).replace(/"__vorlageAlle"/g, JSON.stringify(v))); };
         const standArgs = schritt.roh ? { ...(schritt.stand || {}) } : { nachricht_art: "antwort", frage_beantwortet: "ja", ...(schritt.stand || {}) };
         if (typeof pflicht === "string" && pflicht) return ruf(pflicht, pflicht === "stand_merken" ? standArgs : ersetzeV((schritt.werkzeuge || {})[pflicht] || {}));
         if (!gerufen.includes("stand_merken")) return ruf("stand_merken", standArgs);
@@ -237,7 +246,7 @@ async (page) => {
           try { await pg.evaluate((t) => { Kern.eingabe(t); return true; }, schritt.du); } catch { /* Seitenwechsel */ }
         }
         await pg.waitForTimeout(400); if (!(await ruhe())) haengt = "bei: " + schritt.du; await weg();
-        const z = await pg.evaluate((v) => ({ monat: Kern.lauf.profil?.monat ?? null, neu: (Kern.lauf.verlauf || []).slice(v).filter((n) => n.rolle === "bot").map((n) => n.text).join(" | ") }), vorher).catch(() => ({}));
+        const z = await pg.evaluate((v) => ({ monat: Kern.lauf.profil?.monat ?? null, neu: (Kern.lauf.verlauf || []).slice(v).filter((n) => n.rolle === "bot").map((n) => [n.text, n.nachTabelle].filter(Boolean).join(" ")).join(" | ") }), vorher).catch(() => ({}));
         const ereig = await pg.evaluate((v) => (Kern.lauf.protokoll || []).slice(v).map((x) => x.ereignis).filter((x) => !["phase", "verlauf_geflickt", "schritte_abgelegt"].includes(x)).join(","), protVorher).catch(() => "");
         schritte.push({ du: schritt.du, merke: schritt.merke, ms: Date.now() - t0, ereig, ...z });
       }

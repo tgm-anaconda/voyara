@@ -78,6 +78,12 @@ const bogen = async (b, arm, kz, andere) => {
       const r = f.querySelectorAll("input[type=radio]"), id = f.dataset.id;
       if (r.length) r[id === "aufmerksam" ? 1 : id === "grund_andere" ? 4 : id === "neigung1" ? 2 : 0].click();
       for (const [sel, v] of [[".fb-zahl", "30"], [".fb-freitext", "Pool"]]) { const z = f.querySelector(sel); if (z) { z.value = v; z.dispatchEvent(new Event("input", { bubbles: true })); } } } });
+    // Das Textfeld steht nur bei der Antwort, zu der es gehoert (30.12.2026)
+    const ff = await pg.evaluate(() => [...document.querySelectorAll(".fb-block:not([hidden]) .fb-freitext-feld")].map((el) => {
+      const f = el.closest(".fb-frage"), r = [...f.querySelectorAll("input[type=radio]")], jetzt = r.find((x) => x.checked), da = () => el.getClientRects().length > 0;
+      const mit = da(); r.find((x) => x.value !== el.dataset.bei).click(); const ohne = da(); jetzt.click();
+      return [f.dataset.id, mit, ohne, da(), el.querySelector("label").textContent.replace(/\s+/g, " ").trim()]; }));
+    for (const x of ff) pruefe(n + "Textfeld nur bei seiner Antwort: " + x[0], x.slice(1), [true, false, true, x[0] === "fehler_gesehen" ? "Was ist dir aufgefallen? optional" : "Was war es? optional"]);
     await pg.click(".einstieg-fuss button"); await warte(80);
   }
   pruefe(n + "Rahmen ueberall gleich", lagen.size, 1);
@@ -87,6 +93,7 @@ const bogen = async (b, arm, kz, andere) => {
   pruefe(n + "keine alten Spalten", Object.keys(x).filter((k) => /^f_(z_|k_|d_|t_|e_|p_einkommen|m_(etikett|optik|zweck))/.test(k)), []);
   pruefe(n + "aufmerksam, neigung1 roh und umgepolt", [x.f_aufmerksamOk, x.f_neigung1, x.f_neigung1_umgepolt], [1, 3, 5]);
   pruefe(n + "grund_andere im Export", [x.f_grund_andere ?? null, x.f_grund_andere_text ?? null], andere ? [5, "Pool"] : [null, null]);
+  pruefe(n + "aufgefallener Fehler im Export", [x.f_fehler_gesehen, x.f_fehler_gesehen_text], [1, "Pool"]);
   pruefe(n + "passt zu partnerGebucht", Object.entries(x).find(([k]) => /partnerGebucht$/.test(k))?.[1], andere ? 0 : 1);
   await c.close();
   return alle.slice(0, 6).join();

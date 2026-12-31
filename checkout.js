@@ -214,11 +214,11 @@ const Kasse = {
     const filter = { zeit: p.flugZeit || null, stopps: info.stopps || "egal", klasse: p.flugKlasse || fs.klasse || "economy",
       koffer: p.flugKoffer ?? !!fs.koffer, zahlen: info.zahlen || null, ort: p.flugAbWahl || "", orte: info.orte || null };
     const neuFiltern = (f) => {
-      const q = { ...p, flug: true, flugZeit: f.zeit || null, flugStopps: f.stopps, flugKlasse: f.klasse, flugKoffer: !!f.koffer, flugAbWahl: f.ort || null };
+      const q = { ...p, flug: true, flugZeit: f.zeit || null, flugStopps: f.stopps, flugKlasse: f.klasse, flugKoffer: !!f.koffer, flugAbWahl: f.ort || null, ...("ab" in f ? { flugAb: f.ab } : {}) };
       let a = [];
       try { a = Werkzeugkasten.flugAuswahl(entry, q); } catch { a = []; }
       if (!a.alle?.length) return null;
-      Object.assign(p, { flugZeit: f.zeit || null, flugStopps: f.stopps, flugKlasse: f.klasse, flugKoffer: !!f.koffer, flugAbWahl: f.ort || null });
+      Object.assign(p, { flugZeit: f.zeit || null, flugStopps: f.stopps, flugKlasse: f.klasse, flugKoffer: !!f.koffer, flugAbWahl: f.ort || null, flugAb: q.flugAb });
       partnerId = partnerFuer(a);
       return { kandidaten: mitPartner(a), filter: { zahlen: a.info?.zahlen || null, zeit: a.info?.zeit || f.zeit || null, orte: a.info?.orte || null },
         kontext: kontextFuer(a.alle.length, a.alle[0].flug, a.info?.orte) };

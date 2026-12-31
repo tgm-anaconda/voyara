@@ -163,7 +163,7 @@ const FAQ = [
     antwort: "Ja. Geflogen wird täglich, auch an Feiertagen wie Ostern, Pfingsten oder Weihnachten. Der Flugpreis hängt nicht vom Wochentag ab.",
     stichworte: ["feiertag", "feiertage", "ostern", "pfingsten", "weihnachten", "silvester", "ferien", "täglich", "taeglich"] },
   { id: "f-feiertage-daten", thema: "flug", frage: "Wann sind Ostern und Pfingsten im nächsten Jahr?",
-    antwort: () => feiertageText(),
+    antwort: () => feiertageText(new Date(), feiertagJahre()),
     stichworte: ["ostern", "ostersonntag", "ostermontag", "karfreitag", "pfingsten", "pfingstsonntag", "pfingstmontag",
       "himmelfahrt", "feiertag", "feiertage", "datum", "wann ist", "welchem tag", "an welchem", "nächstes jahr", "naechstes jahr"] },
   { id: "f-klasse", thema: "flug", frage: "Was kostet Premium Economy oder Business?",
@@ -412,11 +412,21 @@ function osterSonntag(jahr) {
   const monat = Math.floor((h + l - 7 * m + 114) / 31), tag = ((h + l - 7 * m + 114) % 31) + 1;
   return new Date(jahr, monat - 1, tag);
 }
-function feiertageText(heute = new Date()) {
+/* Das Jahr, das die Person nennt ("Pfingsten 2028"), und das, fuer das sie sucht
+   (30.12.2026): Vorher kam immer nur das naechste, auch auf die Frage nach 2028. */
+function feiertagJahre() {
+  const l = typeof Kern !== "undefined" ? Kern.lauf : null, jetzt = new Date().getFullYear();
+  const text = String([...(l?.gespraech || [])].reverse().find((n) => n.role === "user")?.content || "");
+  const genannt = [...text.matchAll(/\b(20\d\d)\b/g)].map((m) => +m[1]);
+  return [...new Set([...genannt, ...(/(ü|ue)bern(ä|ae)chst/i.test(text) ? [jetzt + 2] : [])])].filter((j) => j >= jetzt && j <= jetzt + 10).slice(0, 2);
+}
+function feiertageText(heute = new Date(), jahre = []) {
   const MON = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
   let jahr = heute.getFullYear();
   const plus = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
   if (plus(osterSonntag(jahr), 1) < new Date(heute.getFullYear(), heute.getMonth(), heute.getDate())) jahr += 1;
+  const reise = String((typeof Kern !== "undefined" && Kern.lauf?.profil?.von) || "").slice(0, 4);
+  if (jahre.length && !(jahre.length === 1 && jahre[0] === jahr)) return jahre.map((j) => feiertageText(new Date(j, 0, 1))).join(" ") + (!reise || jahre.includes(+reise) ? "" : ` Deine Suche läuft gerade für ${reise}.`);
   const o = osterSonntag(jahr);
   const t = (d) => `${d.getDate()}. ${MON[d.getMonth()]}`;
   return `${jahr} ist Ostersonntag am ${t(o)} (Karfreitag ${t(plus(o, -2))}, Ostermontag ${t(plus(o, 1))}). `

@@ -28,6 +28,8 @@ const SUITEN = [
   ["Eingrenzen, Flugwunsch, Textbedenken", "eingrenzen-test.cjs", (r) => r.code === 0, /\d+ richtig.*/],
   ["Unsaubere Modellantworten", "livelauf-test.cjs", (r) => r.code === 0, /\d+ richtig, \d+ falsch/],
   ["Toms Lauf mit v605", "lauf605-test.cjs", (r) => r.code === 0, /\d+ richtig, \d+ falsch/],
+  ["Kurzformen der Gaestesaetze", "kurzform-test.cjs", (r) => r.code === 0, /\d+ richtig, \d+ falsch/],
+  ["Toms Lauf mit v607", "lauf607-test.cjs", (r) => r.code === 0, /\d+ richtig, \d+ falsch/],
   ["Nichts geht still verloren", "verlust-test.cjs", (r) => r.code === 0, /\d+ richtig, \d+ falsch/],
   // Jedes Feld in jedem Stand: nichts verloren, nichts unnoetig gefragt, nichts anderes geaendert (30.12.2026)
   ...[1, 2, 3, 4].map((i) => [`Jede Angabe kommt an (${i} von 4)`, `eingang-test.cjs ${i}/4 --kurz`, (r) => r.code === 0, /\d+ richtig, \d+ falsch/]),

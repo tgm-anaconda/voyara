@@ -3263,7 +3263,7 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     pruefe("Zusammenfassung: Lob stammt aus Loblisten", zitate.every(([l]) => vm.runInContext(`typeof stimmeEinordnen === "function" ? stimmeEinordnen(${JSON.stringify(l || "")})?.wertung : null`, ctx) === 1) ? "ja" : JSON.stringify(zitate), "ja");
     pruefe("Zusammenfassung: Kritik stammt aus Kritiklisten", zitate.every(([, k]) => vm.runInContext(`typeof stimmeEinordnen === "function" ? stimmeEinordnen(${JSON.stringify(k || "")})?.wertung : null`, ctx) === -1) ? "ja" : JSON.stringify(zitate), "ja");
     pruefe("Zusammenfassung: fuer ein Paar keine Kinder- oder Hundesaetze", texte.some((x) => /kinder|hund/i.test((x.match(/Ein Gast schreibt:.*$/) || [""])[0])) ? "doch" : "keine", "keine");
-    pruefe("Zusammenfassung: beide Wuensche werden genannt", texte.every((x) => /Getränke & Bar/.test(x) && /Familienfreundlichkeit/.test(x)) ? "ja" : "nein", "ja");
+    pruefe("Zusammenfassung: beide Wuensche werden genannt", texte.every((x) => /Getränke & Bar/.test(x) && /Familienfreundlichkeit|Familie \(Spielplatz\)/.test(x)) ? "ja" : "nein", "ja");
     pruefe("Satzlisten: 'kaum herauszubekommen' ist Lob",
       vm.runInContext(`typeof stimmeEinordnen !== "function" ? null : stimmeEinordnen("Unsere Kinder waren morgens als Erste im Wasser und mittags kaum herauszubekommen.")?.wertung`, ctx), 1);
   }
@@ -3486,10 +3486,10 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     const wkText = fs.readFileSync(alt && fs.existsSync(quelle + "werkzeugkasten.js") ? quelle + "werkzeugkasten.js" : B + "agent/werkzeugkasten.js", "utf8");
     const wText = fs.readFileSync(alt && fs.existsSync(quelle + "werkzeuge.js") ? quelle + "werkzeuge.js" : B + "agent/werkzeuge.js", "utf8");
     pruefe("Block C: die Vorlage waehlt aus der Liste mit Flugpuffer", /sortiere\(Werkzeugkasten\.budgetMitFlugPuffer\(imKatalog\.slice\(\), p\)\) : liste/.test(wkText), true);
-    pruefe("C12: keine Bewertungen mehr in der Trefferliste, Halte bei den Kandidaten",
-      [/Werkzeuge\.bewertungenSichten\(/.test(wkText), /ergebnisseLesen\(8, \{ halteIds \}\)/.test(wkText), /halteIds = null/.test(wText)], [false, true, true]);
+    pruefe("C12: keine Bewertungen mehr in der Trefferliste, vor der Vorlage ohne Halte (30.12.2026)",
+      [/Werkzeuge\.bewertungenSichten\(/.test(wkText), /ergebnisseLesen\(8, \{ halteIds, vorVorlage: true \}\)/.test(wkText), /anteile = vorVorlage \? \[\]/.test(wText)], [false, true, true]);
     const hs = versuch(() => WK.hausSchema(H.find((h) => (h.reviewCount || 0) > 100), {}, 0));
-    pruefe("C13: die Zusammenfassung sagt, wie viele gelesen wurden", typeof hs === "string" && /Die Teilnoten stammen aus allen [\d.]+ Bewertungen\./.test(hs), true);   // seit 06.12.2026 die echte Zahl (Ben)
+    pruefe("C13: die Zusammenfassung sagt, wie viele gelesen wurden", typeof hs === "string" && /^Aus allen [\d.]+ Bewertungen: /.test(hs), true);   // seit 06.12.2026 die echte Zahl (Ben)
     pruefe("C13: der Zeiger nennt 'X von Y Bewertungen laden'", /von \$\{item\.reviewCount\.toLocaleString\("de-DE"\)\} Bewertungen laden/.test(wText), true);
     pruefe("C11: die vorsichtige Preisstufe ist 10 Prozent", versuch(() => WK.PREIS_STUFE), 1.1);
     // Ein knappes Gesamtbudget bekommt eine Rueckfrage mit 10 % mehr

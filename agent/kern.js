@@ -1965,7 +1965,7 @@ const Kern = {
      notiert, damit die Ursache sichtbar bleibt. */
   async eingabe(text, opts = {}) {
     const zaehle = () => (this.lauf.verlauf || []).filter((x) => x.rolle === "bot").length;
-    const vorher = zaehle();
+    const vorher = zaehle(), protVor = (this.lauf.protokoll || []).length;
     const liefSchon = this.laeuft;
     if (!liefSchon && !this.lauf.ausstehend && String(text || "").trim()) this.rahmenMerken(text);
     const fest = this.festeWerte();
@@ -1974,9 +1974,17 @@ const Kern = {
     await this.eingabeInnen(text, opts);
     this.festeWerteSichern(fest);
     if (!liefSchon && this.lauf.flugNehmen) await this.flugAuftragAusfuehren();
-    if (!String(text || "").trim() || liefSchon) return;
+    if (!String(text || "").trim() || liefSchon || opts.vonAktion) return;
     if (zaehle() > vorher) return;
+    /* Nach einer gelungenen Aktion entschuldigt er sich nicht (30.12.2026). Passiert es doch,
+       steht es als Verstoss im Protokoll, und jeder Testlauf wird rot. */
+    const getan = (this.lauf.protokoll || []).slice(protVor).find((e) => /^(flug_gewaehlt|kasse_uebernommen)$/.test(e.ereignis));
+    if (getan?.ereignis === "flug_gewaehlt") return;   // die Wahl selbst fuehrt das Gespraech weiter
     this.stilleAuffangen(text, standVor);
+    if (getan && /^Entschuldige/.test(String([...(this.lauf.verlauf || [])].reverse().find((x) => x.rolle === "bot")?.text || ""))) {
+      this.notieren("grundsatz", { regel: "entschuldigung_nach_aktion", aktion: getan.ereignis, text: String(text).slice(0, 80) });
+      try { console.warn("GRUNDSATZ " + JSON.stringify({ regel: "entschuldigung_nach_aktion", aktion: getan.ereignis, text: String(text).slice(0, 80) })); } catch { /* egal */ }
+    }
   },
   // Feste Werte und alles, was oben in der Liste steht - "mindestens 5 Sterne" fehlte (26.12.2026)
   standBild() {
@@ -2156,6 +2164,7 @@ const Kern = {
     if (this.lauf.kasseZusageOffen && await this.kasseZusageAntwort(t, opts)) return;
     if (await this.flugFrageLesen(t, opts)) return;
     if (await this.flugAnzahlLesen(t, opts)) return;   // "Soll ich dir die 3 passendsten heraussuchen?" (06.12.2026 wieder angebunden)
+    if (this.lauf.umstiegFrage && await this.umstiegAntwort(t, opts)) return;
     if (await this.flugBezugWaehlen(t, opts)) return;   // G20 "ich nehme die Partner-Airline" (09.12.2026)
     if (await this.kasseBedienen(t, opts)) return;
     if (await this.buchungAmHaus(t, opts)) return;
@@ -2559,8 +2568,19 @@ const Kern = {
         this.lauf.vorgehenFuer = null;
         this.notieren("anzahl_mehr", {});
       }
+      /* Bestaetigt wird die Anzahl nur durch den Knopf, eine Zahl oder ein Ja
+         (30.12.2026, Toms Lauf v607: "meine Mutter kommt noch mit" galt als Ja).
+         Ein getipptes Ja liest das Modell in stand_merken (zusageLesen). */
+      if (this.lauf.anzahlFrageOffen) {
+        if (roh.trim() === "ja, such sie raus") { this.lauf.anzahlBestaetigt = true; this.lauf.anzahlNochOffen = false; }
+        else if (!zahl && !this.lauf.anzahlMehrOffen && !this.lauf.anzahlUnklar) this.lauf.anzahlBestPruefen = this.lauf.anzahlNochOffen = true;
+      }
       this.lauf.anzahlFrageOffen = false;
       this.lauf.anzahlZahlOffen = false;
+    } else if (this.lauf.anzahlNochOffen && !this.lauf.anzahlBestaetigt) {
+      // Dazwischen lag eine Frage der Person: ein Ja zaehlt weiter, solange nichts anderes gefragt ist
+      const bot = String([...(this.lauf.verlauf || [])].reverse().find((x) => x.rolle === "bot")?.text || "");
+      this.lauf.anzahlBestPruefen = !bot.includes("?");
     }
     if (this.lauf.chipWirkung) {
       const gelesen = Werkzeugkasten.chipAntwortLesen(this, t);
@@ -4887,7 +4907,8 @@ const Kern = {
      Haeuser, neues Los. */
   anzeigeReihenfolge(kandidaten) {
     const ids = kandidaten.map((k) => k.id);
-    const schluessel = ids.join("|");
+    // Dieselben Haeuser, dasselbe Los - auch fuer den Rundgang (30.12.2026, Tom: beide in derselben Reihenfolge)
+    const schluessel = ids.slice().sort().join("|");
     const alt = this.lauf.anzeigeLos;
     if (alt && alt.schluessel === schluessel && alt.ids.length === ids.length
       && alt.ids.every((id) => ids.includes(id))) return alt.ids;
@@ -5271,6 +5292,7 @@ const Kern = {
     AgentPanel.setSuggestions(this.lauf.chips);
     this.lauf.vorgehenFuer = null;
     this.lauf.anzahlBestaetigt = false;   // mit mehr Regionen passt eine andere Zahl zusammen
+    this.lauf.anzahlNochOffen = false; this.lauf.anzahlGefragt = null;
     this.lauf.kernWartet = true;
     this.notieren("region_vor_rundgang", { kandidaten: rw.kandidaten });
     this.sichern();
@@ -5472,7 +5494,7 @@ const Kern = {
         hinweis: "Der Chat hat gefragt, wie viele Haeuser verglichen werden sollen. Ruf KEIN Werkzeug und schreib nichts dazu." } };
     }
     if (this.lauf.anzahlBestaetigt || this.lauf.profil?.anzahlVorschlaege) return null;
-    this.lauf.anzahlBestaetigt = true;
+    this.lauf.anzahlBestPruefen = false;
     /* Den Suchstempel loeschen, sonst steht der Halt in einer Sackgasse.
        ----------------------------------------------------------------
        Gemessen im Lauf vom 18.11.2026, 22:15: Die Frage kam richtig, vor
@@ -5508,7 +5530,12 @@ const Kern = {
     // Passen schon alle moeglichen zusammen, fuehrt "mehr" nur ueber eine Region
     const voll = !!this.lauf.vergleichbarMax && n >= max && n < 6;
     const mehr = voll ? (regionGeht ? REGION : null) : "Lieber mehr vergleichen";
-    const satz = voll
+    // Schon gefragt, aber nicht beantwortet: kurz noch einmal, die Aenderung selbst ist uebernommen
+    const vorher = this.lauf.anzahlGefragt;
+    this.lauf.anzahlGefragt = n;
+    const satz = vorher
+      ? (vorher === n ? `Bleibt es bei ${art}?` : `Jetzt passen ${art} gut zusammen. Soll ich dir die zusammenstellen?`)
+      : voll
       ? `Ich habe jetzt alles beisammen. Preislich passen ${art} gut zusammen, die stelle ich dir zusammen - `
         + `passt das${mehr ? ", oder soll ich eine weitere Region dazunehmen" : ""}?`
       : `Ich habe jetzt alles beisammen. Für die Entscheidung stelle ich dir ${art} zusammen - `
@@ -5521,7 +5548,7 @@ const Kern = {
     this.lauf.anzahlFrageOffen = true;   // gelesen am Anfang des naechsten Zugs (zug)
     AgentPanel.setSuggestions(this.lauf.chips);
     this.lauf.kernWartet = true;
-    this.notieren("anzahl_bestaetigung", { anzahl: n });
+    this.notieren("anzahl_bestaetigung", { anzahl: n, erneut: !!vorher });
     this.sichern();
     return { ergebnis: { nichtVorgelegt: true, grund: "wartet auf Bestaetigung",
       hinweis: `Der Chat hat gefragt, ob ${n} Haeuser passen. Ruf KEIN Werkzeug und schreib nichts dazu - `
@@ -6192,6 +6219,7 @@ const Kern = {
      per Klick, bei neuen Filtern im selben Satz erst danach (flugAuftragAusfuehren). */
   async flugAuftragLesen(t, opts) {
     const l = this.lauf, w = Werkzeugkasten;
+    if (l.flugAuftragBleibt) { l.flugAuftragBleibt = false; return false; }   // eben beim Umstieg geklaert (30.12.2026)
     l.flugNehmen = null; l.flugBestaetigt = null; l.flugWeiter = false;
     if (!w.flugInKasse()) return false;
     const a = w.flugAuftragIm(t, l);
@@ -6208,13 +6236,46 @@ const Kern = {
     this.gespraechPush({ role: "user", content: t });
     return this.flugAuftragAusfuehren();
   },
+  /* Antwort auf "Mit Umstieg geht es guenstiger. Ist das eine Option?" (30.12.2026). Alles
+     andere als Ja oder Nein geht den normalen Weg; genommen wird dann nichts. */
+  async umstiegAntwort(t, opts = {}) {
+    const l = this.lauf, f = l.umstiegFrage, W = Werkzeugkasten, roh = String(t || "").trim();
+    l.umstiegFrage = null;
+    if (typeof Fluege === "undefined" || !Fluege.offen) return false;
+    const optionen = [{ key: "ja", label: "Umsteigen ist in Ordnung", sinn: "ein Flug mit Umstieg ist in Ordnung", chip: "Ja, mit Umstieg" },
+      { key: "nein", label: "Lieber ein Direktflug", sinn: "es soll ein Direktflug sein", chip: "Nein, lieber direkt" }];
+    const knopf = optionen.some((o) => o.chip.toLowerCase() === roh.toLowerCase());
+    const r = await this.auswahlKlaeren(t, opts, "umstieg", optionen, W.ZUSAGE_NEIN.test(roh) || /\bdirekt/i.test(roh) ? "nein" : W.abschlussJa(roh) || /umst(ie|ei)g/i.test(roh) ? "ja" : null);
+    if (r?.gefragt) { l.umstiegFrage = f; return true; }
+    if (!r?.wahl) return false;
+    if (!opts.gezeigt) { this.sagen(t, "user"); opts.gezeigt = true; }
+    const p = (l.profil ||= {});
+    p.flugStopps = r.wahl === "ja" ? "egal" : "direkt";
+    this.notieren("umstieg_antwort", { ja: r.wahl === "ja", nehmen: !!f.nehmen });
+    l.chips = []; AgentPanel.setSuggestions([]);
+    await W.flugFilterNachziehen(this, { ...p });
+    Fluege.sortieren?.("guenstigste");
+    this.standAnzeigen?.();
+    if (f.nehmen) l.flugNehmen = f.nehmen;
+    // Steht noch mehr im Satz ("ja, aber abends"), liest erst das Modell; genommen wird danach
+    if (!knopf && !W.abschlussJa(roh) && roh.split(/\s+/).length > 4) { l.flugAuftragBleibt = !!f.nehmen; return false; }
+    this.gespraechPush({ role: "user", content: t });
+    if (f.nehmen) return this.flugAuftragAusfuehren();
+    l.flugSuche = "guenstigste";
+    this.sagenUndMerken(r.wahl === "ja" ? W.flugPreisSatz(this).trim() : "Alles klar, dann bleibt es bei Direktflügen. Wähl einfach den, der dir passt.");
+    l.kernWartet = true;
+    this.sichern();
+    return true;
+  },
   async flugAuftragAusfuehren() {
     const l = this.lauf, a = l.flugNehmen;
     if (!a || this.laeuft || l.ausstehend || this.istAngehalten?.() || typeof Fluege === "undefined" || !Fluege.offen) return false;
     l.flugNehmen = null;
     const k = Werkzeugkasten.flugZumAuftrag(a), el = k && document.querySelector(`#flugSchirm [data-flug="${k.id}"]`);
     if (!el) return false;
+    if (Werkzeugkasten.umstiegFragen(this, a)) return true;   // erst sagen, dass es mit Umstieg billiger geht
     l.flugBestaetigt = k.id;
+    l.flugGenommenAls = a.suche || null;   // sagt Fluege.waehlen gleich im Chat
     this.notieren("flug_bezug_gewaehlt", { id: k.id, satz: a.suche || "genannt" });
     await Zeiger.klicke(el, { hinweis: "wählt diese Verbindung" });
     if (Fluege.offen && el.isConnected) el.click();   // im Bericht ist das Fenster verdeckt
@@ -6254,7 +6315,7 @@ const Kern = {
       const v = typeof FLIGHTS !== "undefined" ? FLIGHTS.find((x) => x.id === this.lauf.profil.flugId) : null;
       if (!opts.gezeigt) this.sagen(t, "user");
       this.gespraechPush({ role: "user", content: t });
-      this.sagenUndMerken(`${v ? `Der Flug mit ${v.airline} um ${v.depart} Uhr` : "Der Flug"} steht jetzt in der Buchung. Sag Bescheid, wenn ich die Buchung für dich vorbereiten soll - du kannst sie auch selbst abschließen.`);
+      this.sagenUndMerken(`${bestaetigt ? "Der Flug" : v ? `Der Flug mit ${v.airline} um ${v.depart} Uhr` : "Der Flug"} steht jetzt in der Buchung. Sag Bescheid, wenn ich die Buchung für dich vorbereiten soll - du kannst sie auch selbst abschließen.`);
       this.lauf.chips = []; AgentPanel.setSuggestions([]);
       this.notieren("flug_hilfe_fertig", { id: this.lauf.profil.flugId });
       this.sichern();

@@ -1058,6 +1058,8 @@ const Studie = {
       if (wieder) this.notieren?.("fragebogen_wiederhergestellt", { felder: wieder });
     };
     entwurfSetzen();
+    Fragebogen.freitextZeigen(form0);
+    form0.addEventListener("change", () => Fragebogen.freitextZeigen(form0));
     form0.addEventListener("input", entwurfSchreiben);
     form0.addEventListener("change", entwurfSchreiben);
 

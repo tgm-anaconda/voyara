@@ -181,7 +181,7 @@ const Waechter = {
     for (const n of (l.verlauf || []).slice(w.verlauf || 0)) {
       if (n.rolle !== "bot") continue;
       const t = String(n.text || "");
-      if (/[^\s|]\s*\|\s*[^\s|]/.test(t) || /\b(Budget|Preis) [\d.]+ € \w+ statt (Budget|Preis)\b/.test(t))
+      if (/[^\s|]\s*\|\s*[^\s|]/.test(t) || /\bundefined\b|\bNaN\b|\[object/.test(t) || /\b(Budget|Preis) [\d.]+ € \w+ statt (Budget|Preis)\b/.test(t))
         v.push({ regel: "text_bruchstueck", satz: t.slice(0, 120) });
     }
     /* G10 (06.12.2026): Reisedaten liegen nicht vor dem fruehesten Tag und
