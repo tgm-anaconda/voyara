@@ -30,6 +30,7 @@ const F = [
   fall("pro person oder zusammen", { du: "Für alle zusammen", botDavor: "Gelten die 40 € pro Person oder für alle zusammen?", vor: { maxPreis: 20 }, nach: { maxPreis: 40 } }, []),
   fall("relativ in tagen", { du: "Gerne in ungefähr 70 Tagen", nach: { monat: 2 } }, []),
   fall("alle erwachsen", { du: "wir sind alle erwachsen", vor: { erwachsene: 2, kinder: 1 }, nach: { erwachsene: 3, kinder: 0 } }, []),
+  fall("fuffi", { du: "ein fuffi pro nase", nach: { maxPreis: 100 } }, []),
   fall("budget erfunden", { du: "frühstück", nach: { maxPreis: 200 } }, ["beleg_budget"]),
   // G5 Knappheit
   fall("knapp vor stand", { du: "nur Hotels", saetze: ["Mit 3.500 € bleiben nur 4 Hotels."] }, ["knappheit_ohne_stand"]),

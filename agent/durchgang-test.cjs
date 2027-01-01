@@ -3922,7 +3922,7 @@ const liesReisende = async (text, felder, urteil = "ja") => {
     pruefe("'am Reformationstag': Monat Oktober und Anreise 31.10.", [r1.p.monat, r1.p.anreise], [10, "2027-10-31"]);
     pruefe("... und der Kern sagt es an", (WK.annahmeSaetze(r1.kern.lauf, r1.p).find((x) => /Reformationstag/.test(x)) || "kein Satz"),
       // Seit 09.12.2026 (G16) mit Wochentag und Jahr
-      `Reformationstag ist ${WK.tagMitJahr(31, 10)} - ich rechne mit Anreise an dem Tag. Wenn du ein anderes Jahr oder einen anderen Tag meinst, sag Bescheid.`);
+      `Reformationstag ist ${WK.tagMitJahr(31, 10)} - ich rechne mit Anreise an dem Tag. Wenn du einen anderen Tag meinst, sag Bescheid.`);
     const r2 = await spiel("ja am reformationstag", { anreise: "2026-10-31" }, { monat: 10, vonPerson: { monat: true } }, { gefragt: "anreise", datumFrage: 1 });
     pruefe("Antwort 'am reformationstag' auf die Tagesfrage: 31.10. im richtigen Jahr", r2.p.anreise, "2027-10-31");
     // Freundin ist 17

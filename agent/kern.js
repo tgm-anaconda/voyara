@@ -3817,7 +3817,7 @@ const Kern = {
             this.lauf.uebernahmeSatz = null;
             this.lauf.aenderungSatz = null;
             this.notieren("annahme_gesagt", { satz: offen.slice(0, 120), frei: true });
-            text = `${String(text || "").trim()} ${offen}`.trim();
+            text = `${String(text || "").trim()} ${Werkzeugkasten.zahlNurEinmal(offen, text)}`.trim();
             nachricht.content = text;
           }
           if (fpJetzt.satz && !freierZug) {
@@ -4080,7 +4080,7 @@ const Kern = {
             this.lauf.uebernahmeSatz = null;
             this.lauf.aenderungSatz = null;
             text = ausDemModell
-              || [vorspann, annahmen, fpJetzt.satz].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+              || [vorspann, Werkzeugkasten.zahlNurEinmal(annahmen, vorspann), fpJetzt.satz].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
             nachricht.content = text;
             // Welcher Teil vom Kern stammt. Die Pruefungen beurteilen nur
             // den Teil des Modells - sonst zaehlt jede Kern-Frage als
@@ -6924,7 +6924,12 @@ const Kern = {
     // Nur aus der Zusage (ABSPRACHE): "noch einen Zwanziger drauf" oder "ist 150 realistisch?" ist kein Betrag
     const betrag = Werkzeugkasten.betragAusText(Werkzeugkasten.zusageTeil(satz, "preis"));
     if (betrag == null) return false;
-    const umPreis = this.lauf.gefragt === "preis" || /€|euro|budget|preis|ausgeben|kosten/i.test(satz);
+    /* Auch nach einer Rueckfrage des Kerns zum Preis und bei "50 takken pro Person" (01.01.2027,
+       Tom): `gefragt` ist dann leer, und die Antwort lief ungeprueft durch. */
+    const botZuletzt = String([...(this.lauf.verlauf || [])].reverse().find((x) => x.rolle === "bot")?.text || "");
+    const nachPreisGefragt = /(kosten|preis|budget|ausgeben)[^.!?]*\?/i.test((botZuletzt.match(/[^.!?]*\?/g) || []).slice(-1)[0] || "");
+    const umPreis = this.lauf.gefragt === "preis" || nachPreisGefragt || /€|euro|budget|preis|ausgeben|kosten/i.test(satz)
+      || Werkzeugkasten.GELD_WORT.test(satz) || (Werkzeugkasten.PRO_KOPF_WORT.test(satz) && !Werkzeugkasten.KEIN_GELD_WORT.test(satz));
     if (!umPreis || p.preisEgal) return false;
     // Zahlen, die etwas anderes meinen (Naechte, Personen, Alter, Datum)
     if (/n(ä|ae)cht|tage?\b|woche|person(en)?\b(?!.*€)|jahre?\b|kind|erwachsen|\d{1,2}\.\s*\d{1,2}\./i.test(satz)

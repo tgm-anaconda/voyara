@@ -56,7 +56,7 @@
   "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
  },
  "kern:budgetPruefen": {
-  "muster": 15,
+  "muster": 20,
   "art": "Gegenprobe zur Modell-Lesung (auswahlLesen); ohne Modell keine Handlung"
  },
  "kern:eingabe": {
@@ -196,8 +196,8 @@
   "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
  },
  "werkzeugkasten:aktionenLesen": {
-  "muster": 2,
-  "art": "liest nur die Feldnamen, die das Modell schickt, nicht den Satz der Person"
+  "muster": 3,
+  "art": "Gegenprobe zur Aktion des Modells; bei einer Frage kein Ausschluss"
  },
  "werkzeugkasten:andereNachlesen": {
   "muster": 4,
@@ -236,7 +236,7 @@
   "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
  },
  "werkzeugkasten:bestaetigungRueckfrage": {
-  "muster": 5,
+  "muster": 6,
   "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
  },
  "werkzeugkasten:betragAusText": {
@@ -278,6 +278,10 @@
  "werkzeugkasten:einzigeZahl": {
   "muster": 2,
   "art": "liest Zahlen zum Abgleich mit dem Modellwert, setzt nichts"
+ },
+ "werkzeugkasten:erinnerungen": {
+  "muster": 18,
+  "art": "entscheidet nur, ob das Modell ein zweites Mal liest; den Wert nennt das Modell"
  },
  "werkzeugkasten:fahrplan": {
   "muster": 7,
@@ -371,6 +375,14 @@
   "muster": 2,
   "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
  },
+ "werkzeugkasten:jahrUnbelegt": {
+  "muster": 3,
+  "art": "filtert nur den Text des Modells"
+ },
+ "werkzeugkasten:jahrZuWeit": {
+  "muster": 3,
+  "art": "liest nur ein Jahr ausserhalb der Suche; aendert nichts am Stand, nur Rueckfrage"
+ },
  "werkzeugkasten:kinderAlter": {
   "muster": 4,
   "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
@@ -404,7 +416,7 @@
   "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
  },
  "werkzeugkasten:ohneZahlPruefen": {
-  "muster": 2,
+  "muster": 3,
   "art": "entscheidet nur, ob eine Rueckfrage zum Preis noetig ist; steht der Preis und geht es um etwas anderes, bleibt er stehen"
  },
  "werkzeugkasten:preis": {
@@ -438,6 +450,10 @@
  "werkzeugkasten:saetze": {
   "muster": 4,
   "art": "filtert nur den Text des Modells"
+ },
+ "werkzeugkasten:slangInZahl": {
+  "muster": 1,
+  "art": "liest Zahlen (Fuffi, Hunni) zum Abgleich mit dem Modellwert"
  },
  "werkzeugkasten:stand_merken": {
   "muster": 64,

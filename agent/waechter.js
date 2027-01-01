@@ -43,7 +43,7 @@ const Waechter = {
   MONATWORT: /januar|februar|m(ä|ae)rz|april|\bmai\b|juni|juli|august|september|oktober|november|dezember|\b(jan|feb|apr|jun|jul|aug|sep|sept|okt|nov|dez)\b|\d{1,2}\.\s*\d{1,2}\.?|\d{4}-\d{2}-\d{2}|\bmonat|ostern|pfingsten|weihnacht|silvester|neujahr|\bin\s+(\S+\s+)?(\d+|einem|einer|zwei|drei|vier|f(ü|ue)nf|sechs|acht|zehn)\s+(tag|woche|monat)|n(ä|ae)chste[nm]?\s+(woche|monat)|(ü|ue)bermorgen|\bmorgen\b/i,
   PERSONWORT: /\ballein|\bsolo\b|zu (zweit|dritt|viert|fünft|fuenft|sechst)|\bpaar\b|\bfrau\b|\bmann\b|partner|freund|\behe(frau|mann|paar|partner)|famili|kind|sohn|söhne|soehne|tochter|töchter|baby|eltern|mutter|vater|mama|papa|\boma\b|\bopa\b|schwester|bruder|brüder|kolleg|erwachsen|jungs|mädels|maedels|enkel|\bich\b.*\bmein/i,
   DAUERWORT: /woche|wochenende|\btag|nacht|nächte|naechte|monat|\d{1,2}\.\s*\d{1,2}\.?|\d{4}-\d{2}-\d{2}|bis\s+(zum|ende)/i,
-  BETRAGWORT: /€|euro|\beur\b|\bk\b|tausend|hundert|\d/i,
+  BETRAGWORT: /€|euro|\beur\b|\bk\b|tausend|hundert|\d|fuff|\bzwanni|\bhunni/i,
   JA: /^\s*(ja|jo|jep|gern|gerne|ok|okay|passt|genau|klar|einverstanden|mach das|so machen|klingt gut|nimm|bis\s+\d)/i,
   KNAPP: /\b(nur( noch)?\s+(\d+|ein|eine[mn]?|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|wenige)|keine|kaum|zu wenige?)\s+(passende[n]?\s+|weitere[n]?\s+|freie[n]?\s+)?(Häuser|Haus|Hotels?|Unterkünfte|Unterkunft|Ferienwohnung(en)?|Wohnung(en)?|Treffer|Angebote)\b/i,
 

@@ -62,6 +62,18 @@ async (page) => {
       ok: (p, c) => [p.zielId !== "newyork" || "verneinter Wert kam zurueck", (c.match(/Du möchtest nach New York/g) || []).length === 1 || "fragt dasselbe nochmal"] },
     ja_getippt: { s: [{ du: "im Juli", stand: V({ monat: 7 }) }, { du: "flexibel", stand: V({}) }, { du: "10 Nächte", stand: V({ naechte: 10 }) }, { du: "wir sind 2 erwachsene", stand: V({ erwachsene: 2, kinder: 0, personenGesamt: 2 }) }, { du: "Hotel", stand: V({ typ: "hotel" }) }, { du: "in die Stadt, die niemals schläft", stand: { frage_beantwortet: "nein_klaert_noch", ziel: "newyork" } }, { du: "ja genau", stand: V({ ziel: "wien" }) }],
       ok: (p) => [p.zielId === "newyork" || "Ziel " + p.zielId] },
+    // 01.01.2027, Toms Lauf mit v610
+    nein_blank: { s: [...ALLES(), { du: "nein", stand: V({}) }], ok: (p, c, l) => [/DU: nein\nAGENT: Was soll ich ändern\? Im Moment habe ich:/.test(c) || "fragt nicht nach", !l.sammelBestaetigt?.Ziel || "gilt als bestaetigt", p.zielId === "mallorca" || "Ziel weg"] },
+    jahr_zu_weit: { s: [...ALLES().slice(0, 8), { du: "ich möchte lieber in 2029 reisen", stand: { frage_beantwortet: "nein_klaert_noch", aktionen: [{ was: "anreise", art: "ersetzen", werte: ["2029-07-07"] }] } }, { du: "Ja", stand: V({}) }],
+      ok: (p, c) => [/Juli 2029 ist hier noch nicht buchbar/.test(c) || "sagt es nicht", (c.match(/2029 ist hier/g) || []).length === 1 || "sagt es doppelt", p.monat === 7 || "Monat " + p.monat] },
+    preis_slang: { s: [...ALLES().slice(0, 8), { du: "es soll billig sein", stand: V({ maxPreis: 90, unbestimmt: { preis: "billig" } }) }, { du: "ein fuffi pro nase", stand: V({ maxPreis: 50 }) }],
+      ok: (p, c) => [/Wie viel darf es ungefähr höchstens kosten/.test(c) || "fragt nicht offen", p.maxPreis === 100 && p.preisProPerson === 50 || `Preis ${p.maxPreis}/${p.preisProPerson}`, /50 € pro Person/.test(c) || "sagt die Rechnung nicht"] },
+    preis_slang_bezug: { s: [...ALLES().slice(0, 8), { du: "es soll billig sein", stand: V({ maxPreis: 90, unbestimmt: { preis: "billig" } }) }, { du: "50 takken", stand: V({ maxPreis: 50 }) }, { du: "Pro Person", stand: V({}) }],
+      ok: (p, c) => [/für euch alle zusammen oder pro Person/.test(c) || "fragt nicht nach dem Bezug", p.maxPreis === 100 || "Preis " + p.maxPreis] },
+    schnee_wunsch: { s: [...ALLES().slice(0, 11), { du: "gerne auf sauberkeit und schnee achten", stand: V({ wuensche: ["sauberkeit", "umgebung"] }) }],
+      ok: (p, c) => [(c.match(/Nach Schnee kann ich hier nicht gezielt suchen\. Im Juli ist er auf Mallorca eher nicht zu erwarten\./g) || []).length === 1 || "antwortet nicht genau einmal", (p.kriterien || []).some((k) => k.id === "sauberkeit") || "Sauberkeit verloren"] },
+    ohne_tirol: { s: [{ du: "im Juli", stand: V({ monat: 7 }) }, { du: "flexibel", stand: V({}) }, { du: "10 Nächte", stand: V({ naechte: 10 }) }, { du: "wir sind 2 erwachsene", stand: V({ erwachsene: 2, kinder: 0, personenGesamt: 2 }) }, { du: "Hotel", stand: V({ typ: "hotel" }) }, { du: "eher kalt", stand: V({ richtung: "kalt" }) }, { du: "wobei bitte doch ohne tirol", stand: V({ aktionen: [{ was: "ziel", art: "weg", werte: ["tirol"] }] }) }],
+      ok: (p, c) => [(p.zieleAus || []).includes("tirol") || "Tirol nicht raus", !/Tirol soll nicht in die Suche\?/.test(c) || "fragt noch einmal"] },
   };
 
   const initDrehbuch = () => {

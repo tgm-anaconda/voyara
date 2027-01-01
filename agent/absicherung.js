@@ -197,12 +197,14 @@ const Absicherung = {
      Vermutung -, was sich aendern soll. Die Antwort liest das Modell wie
      jede andere; vor den Vorschlaegen zeigt die Sammelfrage das Geaenderte
      noch einmal. */
+  // Ein blankes Nein auf die Sammelfrage (01.01.2027, Tom: es galt als Ja)
+  NUR_NEIN: /^\W*(nein|nee?|nö+|noe|falsch|(das |es )?(stimmt|passt)( so| leider| gar)* nicht( so| ganz)?|nicht (ganz |so )?richtig)(\W+(danke|leider|nicht|falsch|(das |es )?(stimmt|passt)( so| leider)* nicht))*\W*$/i,
   korrekturAntwort(kern, t, opts = {}) {
     const l = kern.lauf, o = l.sammelOffen;
     if (!o) return false;
     const roh = String(t || "").trim();
     const m = roh.match(/^(alles richtig, außer|das stimmt nicht): (.+)$/i);
-    const nichts = /^nein, nichts stimmt$/i.test(roh);
+    const nichts = /^nein, nichts stimmt$/i.test(roh) || this.NUR_NEIN.test(roh);
     if (!m && !nichts) return false;
     const namen = m ? m[2].split(",").map((x) => x.trim().toLowerCase()) : null;
     const falsch = o.punkte.filter((x) => !namen || namen.includes(x.label.toLowerCase()));
