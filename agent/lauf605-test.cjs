@@ -70,5 +70,8 @@ const zwei = (n) => String(n).padStart(2, "0");
   for (const [du, s, f] of [["buch den günstigsten", "guenstigste", false], ["nimm den billigsten", "guenstigste", false], ["buch einfach die früheste", "frueheste", false], ["mach noch mit umstieg und mit koffer und buch dann den günstigsten", "guenstigste", true], ["buch den günstigsten ab köln", "guenstigste", true]])
     pruefe(`"${du}"`, [WK.flugAuftragIm(du, lf)?.suche || null, !!WK.flugAuftragIm(du, lf)?.filter], [s, f]);
   for (const du of ["buch noch nicht", "buch die nicht", "ich buche die selbst", "buch das hotel", "soll ich den günstigsten nehmen?", "buch das zimmer", "zeig mir den günstigsten", "nimm den günstigsten nicht", "welche ist die beste", "ich nehme später den günstigsten"]) pruefe(`"${du}" ist kein Auftrag`, WK.flugAuftragIm(du, lf), null);
+  // 31.12.2026: "nimm" gilt auch bei geschlossenem Fenster wie "buch"; "nimm die" braucht einen genannten Flug
+  vm.runInContext("Fluege.offen = false;", ctx);
+  for (const [du, s] of [["nimm den günstigsten flug", "guenstigste"], ["ich nehme den frühesten", "frueheste"], ["buch den günstigsten", "guenstigste"], ["nimm die", null], ["zeig mir den günstigsten", null], ["nimm das günstigste zimmer", null], ["nimm lieber business", null], ["nimm den günstigsten nicht", null]]) pruefe(`Fenster zu: "${du}"`, WK.flugAuftragIm(du, lf)?.suche || null, s);
   console.log(`${gut} richtig, ${schlecht} falsch`); process.exit(schlecht ? 1 : 0);
 })();

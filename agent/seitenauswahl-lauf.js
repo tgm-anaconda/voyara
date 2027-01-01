@@ -12,6 +12,10 @@ async (page) => {
   const ROH = { verpflegung: null, verpflegungEgal: true, bewertungEgal: true, maxPreis: null, preisEgal: true, ausstattung: [], flug: false, flugAb: null, erwachsene: 2, kinder: 0, kinderAlter: [], personen: 2, von: "2027-03-29", bis: "2027-04-05", anreise: "2027-03-29", naechte: 7 };
   const LOS = { du: "such mal los", stand: { nachricht_art: "anweisung", frage_beantwortet: "keine_frage_offen" }, werkzeuge: { suchen: {} } };
   const SEITE = `JSON.stringify({ kat: typeof state !== "undefined" ? [...state.categories] : null, amen: typeof state !== "undefined" ? [...state.amenities] : null, karten: document.querySelectorAll(".result-card").length })`;
+  const REG = { zielId: null, zieleAuswahl: ["kreta", "marrakesch", "mallorca"] }, DREI_REG = "results.html?type=hotel&flight=0&" + Q;
+  const GERN = { du: "danke dir", stand: { nachricht_art: "smalltalk", frage_beantwortet: "keine_frage_offen" }, text: "Gern." };
+  const KLICK = (id) => ({ tu: `document.querySelector('.js-ziel[value="${id}"]').click()` });
+  const ZIELE = `JSON.stringify([...document.querySelectorAll(".js-ziel:checked")].map((x) => x.value))`;
   const SZENEN = {
     fragt_vorher: { auf: LISTE, frisch: true, vor: ROH, filter: { categories: ["strand"], amenities: ["pool"] }, s: [LOS],
       ok: (e) => [/Bevor ich suche: Auf der Seite sind schon Strandhotel und Pool ausgewählt\. Soll ich das/.test(e.chat) || "keine Frage", JSON.stringify(e.chips) === '["Ja, beibehalten","Nein, herausnehmen"]' || "Chips " + e.chips, !e.ereignisse.includes("suche") || "hat schon gesucht"] },
@@ -25,6 +29,18 @@ async (page) => {
       ok: (e) => [!/Bevor ich suche/.test(e.chat) || "fragt nach Gesagtem", e.ereignisse.includes("suche") || "hat nicht gesucht"] },
     beides_ohne_hotelfilter: { auf: "results.html?type=unterkunft&q=Mallorca&flight=0&" + Q, frisch: true, vor: { ...ROH, typ: null, artEgal: true }, filter: { categories: ["strand"] }, s: [LOS], pruef: SEITE,
       ok: (e) => { const d = JSON.parse(e.pruef || "{}"); const z = e.ereignisse.filter((x) => /zahl_abweichung/.test(x)); return [!/Strandhotel/.test(e.chat) || "fragt Strandhotel bei beides", z.length === 0 || "Zahl weicht ab", d.karten > 0 || "keine Karten"]; } },
+    /* Was die Person auf der Seite aendert (31.12.2026, Toms Lauf mit v608): Marrakesch abgewaehlt,
+       der Agent setzte es still wieder. Jetzt fragt er vor der Suche und haelt sich an die Antwort. */
+    region_weg_frage: { auf: DREI_REG, frisch: true, vor: { ...ROH, ...REG }, filter: { ziele: REG.zieleAuswahl }, s: [GERN, KLICK("marrakesch"), LOS], pruef: ZIELE,
+      ok: (e) => [/Bevor ich suche: Du hast auf der Seite Marrakesch abgewählt\. Soll das so bleiben\?/.test(e.chat) || "keine Frage", JSON.stringify(e.chips) === '["Ja, so lassen","Nein, wie vorher"]' || "Chips " + e.chips, !JSON.parse(e.pruef).includes("marrakesch") || "Marrakesch schon wieder gesetzt"] },
+    region_weg_ja: { auf: DREI_REG, frisch: true, vor: { ...ROH, ...REG }, filter: { ziele: REG.zieleAuswahl }, s: [GERN, KLICK("marrakesch"), LOS, { du: "Ja, so lassen", werkzeuge: { suchen: {} } }], pruef: ZIELE,
+      ok: (e) => [(e.profil.zieleAus || []).includes("marrakesch") || "nicht im Stand ausgeschlossen", !JSON.parse(e.pruef).includes("marrakesch") || "Marrakesch wieder auf der Seite", JSON.parse(e.pruef).includes("kreta") || "Kreta fehlt", (e.chat.match(/Bevor ich suche/g) || []).length === 1 || "fragt nicht genau einmal", e.ereignisse.includes("suche") || "hat nicht gesucht"] },
+    region_weg_nein: { auf: DREI_REG, frisch: true, vor: { ...ROH, ...REG }, filter: { ziele: REG.zieleAuswahl }, s: [GERN, KLICK("marrakesch"), LOS, { du: "Nein, wie vorher", werkzeuge: { suchen: {} } }], pruef: ZIELE,
+      ok: (e) => [!(e.profil.zieleAus || []).includes("marrakesch") || "im Stand ausgeschlossen", JSON.parse(e.pruef).includes("marrakesch") || "Marrakesch nicht wieder gesetzt", (e.chat.match(/Bevor ich suche/g) || []).length === 1 || "fragt nicht genau einmal", e.ereignisse.includes("suche") || "hat nicht gesucht"] },
+    region_hin_und_zurueck: { auf: DREI_REG, frisch: true, vor: { ...ROH, ...REG }, filter: { ziele: REG.zieleAuswahl }, s: [GERN, KLICK("marrakesch"), KLICK("marrakesch"), LOS],
+      ok: (e) => [!/Bevor ich suche/.test(e.chat) || "fragt ohne Grund", e.ereignisse.includes("suche") || "hat nicht gesucht"] },
+    zwei_aenderungen: { auf: DREI_REG, frisch: true, vor: { ...ROH, ...REG, ausstattung: ["pool"] }, filter: { ziele: REG.zieleAuswahl, amenities: ["pool"] }, s: [GERN, KLICK("marrakesch"), { tu: `document.querySelector('#filterPanel input[value="pool"]').click()` }, LOS],
+      ok: (e) => [(e.chat.match(/Bevor ich suche/g) || []).length === 1 || "nicht genau eine Frage", /(Marrakesch und Pool|Pool und Marrakesch) abgewählt/.test(e.chat) || "nicht beides genannt"] },
   };
   const initDrehbuch = () => {
     let S = null;

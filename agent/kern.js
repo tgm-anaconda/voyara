@@ -1800,7 +1800,7 @@ const Kern = {
         + "Setz die gelockerte Vorgabe NICHT selbst - das macht der Kern, er kennt die Zahlen.");
     }
     const sag = this.lauf.seitenAuswahlGerade;
-    if (sag && sag.nachricht === [...(this.lauf.gespraech || [])].reverse().find((n) => n.role === "user")?.content) zeilen.push(`Die Person hat eben entschieden, dass ${sag.labels.join(", ")} ${sag.ja ? "fuer die Suche bleibt" : "herausgenommen wird"}. Der Kern hat das schon umgesetzt - trag dazu nichts ein und frag nicht noch einmal danach.`);
+    if (sag && sag.nachricht === [...(this.lauf.gespraech || [])].reverse().find((n) => n.role === "user")?.content) zeilen.push(sag.text ? `Die Person hatte auf der Seite ${sag.text} und hat eben entschieden: ${sag.ja ? "das bleibt so" : "es soll wieder wie vorher sein"}. Der Kern hat das schon umgesetzt - trag dazu nichts ein und frag nicht noch einmal danach.` : `Die Person hat eben entschieden, dass ${sag.labels.join(", ")} ${sag.ja ? "fuer die Suche bleibt" : "herausgenommen wird"}. Der Kern hat das schon umgesetzt - trag dazu nichts ein und frag nicht noch einmal danach.`);
     if (typeof Absicherung !== "undefined") { const ab = Absicherung.fuerModell(this.lauf); if (ab) zeilen.push(ab); }
     // Reihenfolge wie auf dem Bildschirm, nicht wie intern (26.12.2026: dort steht das Partnerhaus immer vorn)
     if (Werkzeugkasten.folgeGefragt(this.lauf)) zeilen.push(`Die Person fragt, warum die Karten so stehen: Die Reihenfolge ist ausgelost, erfinde keine Gruende. Antworte: "${Werkzeugkasten.KARTEN_FOLGE}"`);
@@ -2294,7 +2294,8 @@ const Kern = {
            Stand gilt als veraltet; gesucht wird, sobald sich etwas aendert oder
            Vorschlaege anstehen. */
         for (const f of ["gesuchtMit", "gefiltertMit"]) if (this.lauf[f]) this.lauf[f] = Werkzeugkasten.SEITE_PERSON + Werkzeugkasten.ohnePerson(this.lauf[f]);
-        this.notieren("seite_von_person_geaendert", {});
+        try { Werkzeugkasten.seiteDiffMerken(this.lauf, Werkzeuge.seitenAuswahl({ alles: true })); } catch { /* egal */ }
+        this.notieren("seite_von_person_geaendert", { weg: (this.lauf.seiteDiff?.weg || []).map((x) => x.schluessel), dazu: (this.lauf.seiteDiff?.dazu || []).map((x) => x.schluessel) });
       }
     } catch { /* egal */ }
     if (Werkzeugkasten.FILTER_NEU.test(t)) {
@@ -2391,6 +2392,7 @@ const Kern = {
            faellt weg. Danach fragt die Datumsfrage "An welchem Tag im ..."
            - ohne Beispieltag. */
         this.lauf.datumFrage = 1;
+        if (w.konflikt) { p3.anreise = null; p3.von = null; p3.bis = null; p3.flexibel = true; }   // Tag und Monat standen gegeneinander, der Monat gilt (31.12.2026)
         if (p3.anreise) this.lauf.datumFrage = null;   // der alte Tag steht noch, nicht neu fragen (26.12.2026)
         this.notieren("datum_widerspruch_geloest", { wahl: "monat_bleibt", monat: w.gesucht, tag: null });
         this.lauf.datumWiderspruch = null;
@@ -4324,7 +4326,7 @@ const Kern = {
     if (this.lauf.phase === "arbeitet") this.lauf.phase = "gespraech";
     /* Wie die Trefferliste nach dem Zug aussieht (20.11.2026) - zum
        Vergleich am Anfang des naechsten Zugs, siehe dort. */
-    try { this.lauf.seiteNachAgent = Werkzeugkasten.seitenSchluessel(); } catch { /* egal */ }
+    try { this.lauf.seiteNachAgent = Werkzeugkasten.seitenSchluessel(); this.lauf.seiteStandNachAgent = this.lauf.seiteNachAgent ? Werkzeuge.seitenAuswahl({ alles: true }) : null; } catch { /* egal */ }
     /* Stand die Rueckfrage noch offen, als der Zug zu Ende ging, hat
        niemand widersprochen - der gedeutete Wert gilt als bestaetigt.
        Gegenstueck zu "verstaendnis_korrigiert" in `stand_merken`. */

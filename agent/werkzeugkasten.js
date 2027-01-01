@@ -1019,6 +1019,13 @@ const Werkzeugkasten = {
       const genannt = this.hausNennungen(l, true).map((x) => `"${x.wort}" ist ${typeof getItemById === "function" ? getItemById(x.id)?.name : ""} (${x.id})`);
       raus.push({ thema: "hausfrage", felder: ["hausfrage"], hinweis: `Fragt sie etwas zu den Haeusern? Dann trag in hausfrage die ids und das Thema ein. ${genannt.length ? `${genannt.join(", ")}. ` : ""}"Das erste", "das zweite" meint immer den Platz auf dem Bildschirm, nie den Rang. Fragt sie nichts zu Haeusern: leere Listen.` });
     }
+    /* "mit Flug ab Hamburg, Economy" im ersten langen Satz, die Klasse fehlt (31.12.2026,
+       echter Lauf): Der Agent fragte sie spaeter noch einmal. In der Kasse macht das flugErinnerung. */
+    if (!frage && a.flugKlasse == null && a.flug !== false && (p.flug !== false || a.flug === true) && !this.flugInKasse()) {
+      const kl = Object.entries(this.KLASSE_IM_SATZ).filter(([, re]) => re.test(du) && !this.wortVerneint(du, re)).map(([k]) => k);
+      if (kl.length && !(kl.length === 1 && kl[0] === p.flugKlasse)) raus.push({ thema: "flugKlasse", felder: ["flugKlasse"],
+        hinweis: `Im Satz steht vielleicht eine Flugklasse: ${kl.join(" oder ")}. Will sie so fliegen, trag sie ein. Meint sie etwas anderes oder legt sie sich nicht fest: null.`, probe: kl.length === 1 ? { flugKlasse: kl[0] } : null });
+    }
     // Im Buchungsformular: etwas zum Flug gesagt, aber nicht eingetragen (28.12.2026)
     raus.push(...this.flugErinnerung(a, l, du));
     // Ein Eintrag im FAQ koennte passen
@@ -1029,6 +1036,8 @@ const Werkzeugkasten = {
     }
     return raus;
   },
+  // Nur Anlass fuer die zweite Lesung; "Business-Hotel" und "Premium-Zimmer" sind keine Flugklasse
+  KLASSE_IM_SATZ: { economy: /\beconomy|\beco[\s-]?(class|klasse)|holzklasse/i, premium: /\bpremium[\s-]?(eco|class|klasse)/i, business: /\bb[ui]s+i?n(?!\w*[\s-]*(hotel|reise|trip|zimmer|center|gast))|\berste[rn]? klasse|\bfirst[\s-]?class/i },
   flugErinnerung(a, l, du) {
     if (!this.flugInKasse()) return [];
     const FELD = [["flugStopps", /umst(ie|ei)g|direktfl|nonstop|zwischen(stopp|landung)|(nur|lieber|doch|bitte) direkt/i], ["flugZeit", /\b(morgens|vormittags?|fr(ü|ue)hs?|mittags?|nachmittags?|a[bg]e?n?ds?|sp(ä|ae)t(er)?)\b/i], ["flugKlasse", /business|premium|economy|erste klasse/i],
@@ -1378,6 +1387,76 @@ const Werkzeugkasten = {
     kern.lauf.festeWerteErlaubt = true;
     p.flexibel = true;
     if (!monatPasst) { delete p.monat; kern.lauf.fristGesagt = false; }   // fristAbleiten setzt den Monat der Frist und sagt es
+  },
+
+  /* Ein genannter Tag geht vor (31.12.2026, Toms Lauf: "einen tag nach ostern", dann
+     "doch lieber einen tag später").
+     ------------------------------------------------------------------
+     Der Kern hatte den 29. Maerz richtig gerechnet, das Modell schickte dazu ein
+     erfundenes "fruehestens 11. April". Die Frist stellte den Monat auf April, und
+     der naechste Tag (30. Maerz) wurde verworfen, weil er nicht im April liegt -
+     im Chat stand trotzdem "verschoben". Zwei Regeln:
+       tagGegenFrist: Widerspricht eine Frist dem Tag aus derselben Nachricht, gilt
+         der Tag; eine aeltere Frist weicht einem neuen Tag. Nennt die Person selbst
+         eine Frist ("fruehestens", "spaetestens"), bleibt alles wie bisher.
+       monatFolgtTag: Verschiebt die Person einen feststehenden Tag ("einen Tag
+         spaeter") oder liegt der neue Tag im Monat des alten, zieht der Monat mit.
+         Den Tag liest das Modell; jeder andere fremde Monat wird weiter nachgefragt. */
+  FRIST_WORT: /fr(ü|ue)hestens|sp(ä|ae)testens|nicht (vor|nach)|\bab (dem|\d)|\bbis (zum|sp|\d)|erst ab/i,
+  TAG_VERSCHOBEN: /\b(tage?n?|wochen?|n(ä|ae)chte?|monate?n?)\b[^.!?]{0,15}\b(sp(ä|ae)ter|fr(ü|ue)her|eher|danach|davor|vorher|darauf|nach (hinten|vorne?))(?![a-zäöüß])|(?<![a-zäöüß])(sp(ä|ae)ter|fr(ü|ue)her|eher) (los|weg|flieg\w*|anreis\w*|start\w*)|\bverschieb\w*/i,
+  tagZahl(iso) {
+    const m = Number(String(iso || "").slice(5, 7)), t = Number(String(iso || "").slice(8, 10));
+    return m >= 1 && m <= 12 && t >= 1 && t <= 31 ? this.reisejahr(m) * 10000 + m * 100 + t : null;
+  },
+  tagGegenFrist(kern, p, a, text, feiertag = false) {
+    const tag = this.tagZahl(a.anreise);
+    if (!tag || (!feiertag && this.FRIST_WORT.test(String(text || "")))) return;
+    const streit = (ab, bis) => (ab && tag < this.tagZahl(ab)) || (bis && tag > this.tagZahl(bis));
+    if (streit(a.anreiseAb, a.anreiseBis)) {
+      kern.notieren("frist_weicht_tag", { tag: a.anreise, ab: a.anreiseAb || null, bis: a.anreiseBis || null });
+      delete a.anreiseAb; delete a.anreiseBis;
+    }
+    if (streit(p.anreiseAb, p.anreiseBis)) {
+      kern.notieren("frist_weicht_tag", { tag: a.anreise, ab: p.anreiseAb || null, bis: p.anreiseBis || null, alt: true });
+      for (const f of ["anreiseAb", "anreiseBis"]) { delete p[f]; if (p.vonPerson) delete p.vonPerson[f]; }
+    }
+  },
+  // "einen Tag später" bei feststehendem Tag: nennt kein Datum, meint aber eins (rechnen tut das Modell)
+  tagVerschoben(p, text) {
+    const t = String(text || "");
+    // Steht ein eigener Tag dabei ("einen Monat später am 8."), wird wie bisher zurueckgefragt
+    if (/(?<![a-zäöüß])(am|den|dem|der|zum)\s+\d{1,2}(?!\d)/i.test(t)) return false;
+    return !!(p?.anreise || p?.von) && this.TAG_VERSCHOBEN.test(t) && !/\?\s*$/.test(t);
+  },
+  monatFolgtTag(p, roh, text) {
+    const alt = p?.anreise || p?.von;
+    if (!p?.monat || !alt || !/^\d{4}-\d{2}-\d{2}$/.test(String(roh || ""))) return null;
+    const m = Number(String(roh).slice(5, 7)), t = Number(String(roh).slice(8, 10));
+    if (!(m >= 1 && m <= 12) || m === Number(p.monat) || t < 1 || t > new Date(this.reisejahr(m), m, 0).getDate()) return null;
+    return m === Number(String(alt).slice(5, 7)) || this.tagVerschoben(p, text) ? { monat: m, iso: `${this.reisejahr(m)}-${String(m).padStart(2, "0")}-${String(t).padStart(2, "0")}` } : null;
+  },
+  /* Vor der Suche muss die Zeit stimmen (31.12.2026): Stehen Tag und Monat noch
+     gegeneinander, fragt der Kern, statt mit beidem zu suchen. Die Antwort liest
+     der Weg von `datumWiderspruch`. */
+  zeitKonfliktHalt(kern, p) {
+    const l = kern?.lauf, tag = p?.anreise || p?.von;
+    if (!l || !tag || !p.monat || typeof AgentPanel === "undefined" || typeof MONATSNAMEN === "undefined") return null;
+    const m = Number(String(tag).slice(5, 7)), t = Number(String(tag).slice(8, 10)), marke = `${tag}|${p.monat}`;
+    if (!(m >= 1 && m <= 12) || m === Number(p.monat) || l.zeitKonfliktGefragt === marke) return null;
+    l.zeitKonfliktGefragt = marke;
+    const neu = MONATSNAMEN[m - 1], alt = MONATSNAMEN[p.monat - 1];
+    const satz = `Bevor ich suche: Als Anreise habe ich den ${t}. ${neu}, als Reisemonat aber ${alt}. Möchtest du im ${neu} oder im ${alt} reisen?`;
+    l.datumWiderspruch = { tag: t, genannt: m, gesucht: Number(p.monat), name: null, konflikt: true, satz, chips: [`Im ${neu}`, `Im ${alt}`] };
+    kern.notieren("zeit_konflikt_gefragt", { tag, monat: p.monat });
+    kern.sagen(satz);
+    kern.gespraechPush({ role: "assistant", content: satz });
+    l.chips = [`Im ${neu}`, `Im ${alt}`]; l.chipWirkung = null; l.chipThema = null;
+    AgentPanel.setSuggestions?.(l.chips);
+    l.vorgehenFuer = null;
+    l.kernWartet = true;
+    kern.sichern?.();
+    return { ergebnis: { nichtVorgelegt: true, grund: "wartet auf die Antwort zum Reisemonat",
+      hinweis: "Der Chat hat die Person gefragt, welcher Monat gilt. Ruf KEIN Werkzeug und schreib nichts dazu." } };
   },
 
   fristAbleiten(kern, p) {
@@ -3070,8 +3149,8 @@ const Werkzeugkasten = {
     const W = [["guenstigste", /g(ü|ue)nstigst|billigst/i, "guenstigste"], ["teuerste", /teuerst/i, "teuerste"], ["frueheste", /fr(ü|ue)hest/i, "frueheste"], ["spaeteste", /sp(ä|ae)test/i, "spaeteste"], ["kuerzeste", /k(ü|ue)rzest|schnellst/i, "kuerzeste"]];
     const s = W.filter(([, re]) => re.test(t));
     if (s.length > 1) return null;
-    // Mit "nimm" bei geschlossenem Fenster zeigt er die Verbindungen wie bisher nur
-    if (s.length) return offen || buchen ? { suche: s[0][0], wort: s[0][2], id: null, buchen, filter: this.flugErinnerung({ flugSuche: s[0][0] }, l, t).length > 0 || this.flughaefenIm(t).length > 0 } : null;
+    // "Nimm den guenstigsten" ist ein Auftrag wie "buch", auch bei geschlossenem Fenster (31.12.2026)
+    if (s.length) return { suche: s[0][0], wort: s[0][2], id: null, buchen, filter: this.flugErinnerung({ flugSuche: s[0][0] }, l, t).length > 0 || this.flughaefenIm(t).length > 0 };
     const kurz = /^(?:(?:ja|ok|okay|gut|super|passt|dann|bitte)[\s,.!]*)*(?:ich |wir )?(?:buch\w*|nimm|nehm\w*|reservier\w*)(?: (?:ich|wir|du|mir|uns|bitte|doch|dann|mal|einfach|jetzt))* (?:die|den|diese[ns]?|ihn)(?: (?:da|dann|bitte|mal|einfach|jetzt|flug|verbindung|f(?:ü|ue)r (?:mich|uns)))*\W*$/i;
     const id = offen && kurz.test(t) && (Fluege.daten?.kandidaten || []).some((k) => k.id === l.flugGenanntId) ? l.flugGenanntId : null;
     return id ? { suche: null, wort: null, id, buchen, filter: false } : null;
@@ -4654,6 +4733,7 @@ const Werkzeugkasten = {
     if (!plan.etwasGemerkt && saetze.some((x) => this.QUITTUNG.test(x))) {
       return { ok: false, grund: "quittung_ohne_stand" };
     }
+    if (plan.profil && saetze.some((x) => this.tagUnbelegt(x, plan.profil))) return { ok: false, grund: "tag_unbelegt" };
     if (plan.lageGesagt && saetze.some((x) => !/\?/.test(x) && this.ANGEBOT_AUSSAGE.test(x))) {
       return { ok: false, grund: "eigene_menge" };
     }
@@ -6192,10 +6272,15 @@ const Werkzeugkasten = {
       return;
     }
     // Von mehreren genannten gibt es bei uns nur einen ("Dortmund oder Koeln"): der gilt
+    // Beide Namen in einem Feld: der unmoegliche fiel vorher still heraus (31.12.2026)
+    const fremd = this.andererFlughafen(text), einer = this.abflugNamen(a.flugAb);
+    if (fremd && einer.length === 1 && !nicht && auswahl.length < 2) {
+      const n = [einer[0], fremd.name].map((x) => this.glatt(x)), v = "[^a-z]+(?:oder|und|bzw|beziehungsweise)[^a-z]+(?:(?:auch|ab|von|aus)[^a-z]+)*";
+      if (new RegExp(`${n[0]}${v}${n[1]}|${n[1]}${v}${n[0]}`).test(this.glatt(text))) this.grenzeSagen(kern, "flugAb", `${einer[0]} ist notiert. Ab ${fremd.name} gibt es auf Voyara leider keine Flüge.`);
+    }
     if (auswahl.length === 1 && !a.flugAb) {
-      const fremd = this.andererFlughafen(text);
       setzen(auswahl, "einziger");
-      if (fremd) this.grenzeSagen(kern, "flugAb", `Ab ${fremd.name} gibt es auf Voyara leider keine Flüge.`);
+      if (fremd) this.grenzeSagen(kern, "flugAb", `${auswahl[0]} ist notiert. Ab ${fremd.name} gibt es auf Voyara leider keine Flüge.`);   // nur das Moegliche als notiert (31.12.2026, Tom)
     }
   },
   flughaefenIm(text) {
@@ -6663,9 +6748,112 @@ const Werkzeugkasten = {
     return { ergebnis: { nichtVorgelegt: true, grund: "wartet auf die Antwort zu einer Verstaendnisfrage",
       hinweis: "Der Chat hat die Person gefragt, ob etwas richtig verstanden ist. Ruf KEIN Werkzeug und schreib nichts dazu." } };
   },
+  /* Was die Person seit dem letzten Zug auf der Seite geaendert hat (31.12.2026).
+     ------------------------------------------------------------------
+     Tom hatte Marrakesch abgewaehlt, und der Agent setzte es beim Wechsel zu
+     Hotels still wieder. Gefragt wurde bis dahin nur nach zusaetzlichen Haken,
+     nie nach entfernten, und Regionen kamen im Vergleich nicht vor. Jetzt
+     vergleicht der Kern die ganze Auswahl mit der vom Ende des letzten Zugs,
+     sammelt den Unterschied und fragt vor der naechsten Suche einmal nach. */
+  seiteDiffMerken(lauf, jetzt) {
+    const vor = lauf.seiteStandNachAgent;
+    if (!Array.isArray(vor) || !Array.isArray(jetzt)) return;
+    const hat = (l, x) => l.some((y) => y.schluessel === x.schluessel), d = lauf.seiteDiff || { weg: [], dazu: [] };
+    const weg = [...d.weg, ...vor.filter((x) => !hat(jetzt, x))].filter((x, i, l) => !hat(jetzt, x) && l.findIndex((y) => y.schluessel === x.schluessel) === i);
+    const dazu = [...d.dazu, ...jetzt.filter((x) => !hat(vor, x))].filter((x, i, l) => hat(jetzt, x) && l.findIndex((y) => y.schluessel === x.schluessel) === i);
+    // Hin und zurueck geklickt: kein Unterschied mehr
+    lauf.seiteDiff = weg.length || dazu.length ? { weg: weg.filter((x) => !hat(d.dazu, x)), dazu: dazu.filter((x) => !hat(d.weg, x)) } : null;
+  },
+  EINZELWERT: ["bewertung", "strand", "gesamt", "nacht"],
+  seiteAenderung(p, l) {
+    const d = l?.seiteDiff;
+    if (!d || typeof Werkzeuge === "undefined" || typeof Werkzeuge.seitenAuswahl !== "function") return null;
+    const jetzt = Werkzeuge.seitenAuswahl({ alles: true }), da = new Set(jetzt.map((x) => x.schluessel)), f = this.filterWerte(p);
+    const will = this.seitenAuswahlWunsch(p), hotel = this.seitenTyp(p) === "hotel";
+    for (const id of f.ziele || []) will.add(`region=${id}`);
+    if (p.budgetGesamt) will.add(`gesamt=${p.budgetGesamt}`);
+    const gilt = (x) => hotel || !["kategorie", "sterne", "verpflegung"].includes(x.art);
+    // Nur, was der Agent bei der Suche sonst wieder umstellen wuerde
+    const dazu = d.dazu.filter((x) => da.has(x.schluessel) && gilt(x) && !will.has(x.schluessel));
+    const weg = d.weg.filter((x) => !da.has(x.schluessel) && gilt(x) && (x.art === "nacht" ? !!p.maxPreis : will.has(x.schluessel))
+      && !(this.EINZELWERT.includes(x.art) && dazu.some((y) => y.art === x.art)));
+    return weg.length || dazu.length ? { weg, dazu, regionen: jetzt.filter((x) => x.art === "region").map((x) => x.wert) } : null;
+  },
+  seiteAenderungText(x) {
+    const und = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} und ${xs[xs.length - 1]}` : xs[0]);
+    const name = (id) => (typeof ZIEL_NACH_ID !== "undefined" && ZIEL_NACH_ID[id]?.name) || id;
+    const regWeg = x.weg.filter((y) => y.art === "region"), regDazu = x.dazu.filter((y) => y.art === "region"), teile = [];
+    let weg = x.weg, dazu = x.dazu;
+    // Viele Regionen auf einmal: sagen, was jetzt ausgewaehlt ist, statt eine lange Liste
+    if (regWeg.length > 3 || regDazu.length > 3) {
+      weg = weg.filter((y) => y.art !== "region"); dazu = dazu.filter((y) => y.art !== "region");
+      teile.push(!x.regionen.length ? "alle Regionen abgewählt" : x.regionen.length <= 4 ? `nur noch ${und(x.regionen.map(name))} als Region ausgewählt` : `die Regionen auf ${x.regionen.length} geändert`);
+    }
+    if (weg.length) teile.unshift(`${und(weg.map((y) => y.label))} abgewählt`);
+    if (dazu.length) teile.push(`${und(dazu.map((y) => y.label))} ausgewählt`);
+    return und(teile);
+  },
+  seiteAenderungHalt(kern, p) {
+    const l = kern?.lauf;
+    if (!l || typeof AgentPanel === "undefined") return null;
+    const x = this.seiteAenderung(p, l);
+    if (!x) return null;
+    const text = this.seiteAenderungText(x), marke = JSON.stringify([x.weg.map((y) => y.schluessel), x.dazu.map((y) => y.schluessel)]);
+    // Zweimal gefragt und keine klare Antwort: es gilt das Gespraech, und das wird gesagt
+    l.seiteFrageMal = l.seiteFrageMarke === marke ? (l.seiteFrageMal || 0) + 1 : 1; l.seiteFrageMarke = marke;
+    if (l.seiteFrageMal > 2) {
+      l.seiteDiff = null;
+      this.grenzeSagen(kern, "seitenauswahl", `Auf der Seite hattest du ${text}. Ich stelle es für die Suche wieder wie besprochen ein. Sag Bescheid, wenn es anders bleiben soll.`);
+      kern.notieren("seite_aenderung_zurueck", { ohneAntwort: true, was: marke });
+      return null;
+    }
+    l.seitenAuswahlOffen = { fremd: x.dazu, weg: x.weg, regionen: x.regionen, text, aenderung: true, zug: l.zugSeit || null };
+    const satz = `Bevor ich suche: Du hast auf der Seite ${text}. Soll das so bleiben?`;
+    kern.sagen(satz);
+    kern.gespraechPush({ role: "assistant", content: satz });
+    l.chips = ["Ja, so lassen", "Nein, wie vorher"];
+    l.chipWirkung = null; l.chipThema = null;
+    AgentPanel.setSuggestions?.(l.chips);
+    l.vorgehenFuer = null;
+    l.kernWartet = true;
+    kern.notieren("seite_aenderung_gefragt", { weg: x.weg.map((y) => y.schluessel), dazu: x.dazu.map((y) => y.schluessel), mal: l.seiteFrageMal });
+    kern.sichern?.();
+    return { ergebnis: { nichtVorgelegt: true, grund: "wartet auf die Antwort zu einer Aenderung auf der Seite",
+      hinweis: "Der Chat hat die Person gefragt, ob ihre Aenderung auf der Seite so bleiben soll. Ruf KEIN Werkzeug und schreib nichts dazu." } };
+  },
+  // "Ja": was abgewaehlt wurde, geht aus dem Stand; Regionen kommen als Ausschluss oder als neue Auswahl hinein
+  seiteAenderungUebernehmen(p, o) {
+    const vp = (p.vonPerson ||= {}), ohne = (l, w) => (l || []).filter((y) => String(y) !== String(w));
+    for (const x of o.weg || []) {
+      if (x.art === "kategorie") p.kategorien = ohne(p.kategorien, x.wert);
+      else if (x.art === "sterne") { p.sterneGenau = ohne(p.sterneGenau?.length ? p.sterneGenau : [5, 4, 3].filter((s) => s >= p.mindestSterne), x.wert); delete p.mindestSterne; }
+      else if (x.art === "ausstattung") p.ausstattung = ohne(p.ausstattung, x.wert);
+      else if (x.art === "verpflegung") { delete p.verpflegung; p.verpflegungEgal = true; }
+      else if (x.art === "bewertung") { delete p.mindestbewertung; p.bewertungEgal = true; }
+      else if (x.art === "strand") { delete p.maxStrand; p.strandEgal = true; }
+      else if (x.art === "wlan") delete p.wlanInklusive;
+      else if (x.art === "gesamt") { delete p.budgetGesamt; p.preisEgal = true; }
+      else if (x.art === "nacht") { delete p.maxPreis; p.preisEgal = true; }
+    }
+    const rWeg = (o.weg || []).filter((x) => x.art === "region").map((x) => x.wert), rDazu = (o.fremd || []).filter((x) => x.art === "region").map((x) => x.wert);
+    if (!rWeg.length && !rDazu.length) return;
+    const bleibt = o.regionen || [];
+    if (rWeg.length <= 3 && !rDazu.length && bleibt.length > 1) {
+      p.zieleAus = [...new Set([...(p.zieleAus || []), ...rWeg])]; vp.zieleAus = true;
+      if (p.zieleAuswahl?.length) p.zieleAuswahl = p.zieleAuswahl.filter((id) => !rWeg.includes(id));
+      return;
+    }
+    p.zieleAus = (p.zieleAus || []).filter((id) => !bleibt.includes(id));
+    p.zielId = bleibt.length === 1 ? bleibt[0] : null; p.zieleAuswahl = bleibt.length > 1 ? bleibt.slice() : [];
+    vp.zielId = bleibt.length === 1; vp.zieleAuswahl = bleibt.length > 1;
+    if (!bleibt.length) { p.richtung = null; p.zieleErlaubt = null; p.mindestGrad = null; p.zielOffen = true; vp.zielOffen = true; } else p.zielOffen = false;
+  },
+
   seitenAuswahlHalt(kern, p) {
     const l = kern?.lauf;
     if (!l || typeof AgentPanel === "undefined") return null;
+    const ae = this.seiteAenderungHalt(kern, p);
+    if (ae) return ae;
     const fremd = this.seitenAuswahlFremd(p, l);
     if (!fremd.length) return null;
     const und = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} und ${xs[xs.length - 1]}` : xs[0]);
@@ -6703,7 +6891,7 @@ const Werkzeugkasten = {
     /* Nur die eigenen Knoepfe liest der Kern selbst (07.12.2026, Umbau
        "Modell zuerst"). Alles Getippte entscheidet das Modell im selben Zug
        (stand_merken -> zusageLesen); bis dahin wartet die Frage. */
-    const ja = roh === "ja, beibehalten", nein = roh === "nein, herausnehmen";
+    const ja = roh === (o.aenderung ? "ja, so lassen" : "ja, beibehalten"), nein = roh === (o.aenderung ? "nein, wie vorher" : "nein, herausnehmen");
     if (!ja && !nein) { l.seitenAuswahlWartet = { o, t: String(t || "") }; return false; }
     return this.seitenAuswahlAnwenden(kern, o, ja, t);
   },
@@ -6711,7 +6899,8 @@ const Werkzeugkasten = {
   seitenAuswahlAnwenden(kern, o, ja, t) {
     const l = kern.lauf;
     l.seitenAuswahlEntschieden = [...(l.seitenAuswahlEntschieden || []), ...o.fremd.map((x) => x.schluessel)];
-    l.seitenAuswahlGerade = { ja, labels: o.fremd.map((x) => x.label), nachricht: String(t || "") };
+    l.seitenAuswahlGerade = { ja, labels: o.fremd.map((x) => x.label), nachricht: String(t || ""), ...(o.aenderung ? { text: o.text } : {}) };
+    if (o.aenderung) { l.seiteDiff = null; l.seiteFrageMal = 0; if (ja) this.seiteAenderungUebernehmen(l.profil || (l.profil = {}), o); }
     if (ja) {
       const p = l.profil || (l.profil = {}), vp = (p.vonPerson ||= {});
       for (const x of o.fremd) {
@@ -6723,10 +6912,11 @@ const Werkzeugkasten = {
         else if (x.art === "strand") { p.maxStrand = x.wert; vp.maxStrand = true; }
         else if (x.art === "wlan") { p.wlanInklusive = true; vp.wlanInklusive = true; }
         else if (x.art === "gesamt") { p.budgetGesamt = x.wert; p.preisEgal = false; vp.budgetGesamt = true; }
+        else if (x.art === "nacht") { p.maxPreis = x.wert; p.preisEgal = false; vp.maxPreis = true; }
       }
     }
     l.gesuchtMit = null; l.gefiltertMit = null; l.vorgehenFuer = null;
-    kern.notieren(ja ? "seitenauswahl_behalten" : "seitenauswahl_entfernt", { was: o.fremd.map((x) => x.schluessel) });
+    kern.notieren(ja ? "seitenauswahl_behalten" : "seitenauswahl_entfernt", { was: o.fremd.map((x) => x.schluessel), ...(o.aenderung ? { weg: o.weg.map((x) => x.schluessel) } : {}) });
     kern.standAnzeigen?.();
     kern.sichern?.();
     return true;
@@ -6942,7 +7132,14 @@ const Werkzeugkasten = {
     return raus;
   },
 
-  QUITTUNG: /\b(?:merke?|merk) ich mir\b|\bich (?:merke?|merk) (?:mir|es|das)\b|\bnotiere ich\b|\bich notiere\b|\bhabe ich (?:mir )?(?:gemerkt|notiert)\b|\bnehme ich (?:so )?auf\b|\b(?:ist|sind|hab ich|habe ich) (?:schon )?(?:notiert|gemerkt|vermerkt|aufgenommen)\b|\bhalte ich fest\b|\bich halte\b[^.!?]*\bfest\b|\bspeichere ich\b|\bich speichere\b|\btrage ich\b[^.!?]*\bein\b|\bich trage\b[^.!?]*\bein\b|\bvermerke ich\b|\bich vermerke\b|\bich hab(?:e)? (?:mir )?(?:das |es )?(?:schon |jetzt |mal )?(?:notiert|gemerkt|vermerkt|aufgenommen|festgehalten)\b/i,
+  QUITTUNG: /\b(?:merke?|merk) ich mir\b|\bich (?:merke?|merk) (?:mir|es|das)\b|\bnotiere ich\b|\bich notiere\b|\bhabe ich (?:mir )?(?:gemerkt|notiert)\b|\bnehme ich (?:so )?auf\b|\b(?:ist|sind|hab ich|habe ich) (?:schon )?(?:notiert|gemerkt|vermerkt|aufgenommen)\b|\bhalte ich fest\b|\bich halte\b[^.!?]*\bfest\b|\bspeichere ich\b|\bich speichere\b|\btrage ich\b[^.!?]*\bein\b|\bich trage\b[^.!?]*\bein\b|\bvermerke ich\b|\bich vermerke\b|\bich hab(?:e)? (?:mir )?(?:das |es )?(?:schon |jetzt |mal )?(?:notiert|gemerkt|vermerkt|aufgenommen|festgehalten)\b|\b(?:ist|sind)\b(?![^.!?]*\bnicht\b)[^.!?,]{1,40}\b(?:notiert|gemerkt|vermerkt|aufgenommen)\b|\b(?:ich habe|habe ich)\b(?!(?:[^.!?]|\d\.)*\b(?:nicht|nichts)\b)(?:[^.!?]|(?<=\d)\.){0,60}\b(?:verschoben|umgestellt|ge(?:ä|ae)ndert|angepasst|notiert|gemerkt|vermerkt)\b/i,
+  /* Sagt das Modell bei einer Bestaetigung einen Tag, muss er im Stand stehen
+     (31.12.2026: "auf den 30. Maerz verschoben", oben stand der 29.). */
+  tagUnbelegt(satz, p) {
+    if (typeof MONATSNAMEN === "undefined" || /\?\s*$/.test(satz) || !this.QUITTUNG.test(satz)) return false;
+    const da = new Set([p.anreise, p.von, p.bis, p.anreiseAb, p.anreiseBis].filter(Boolean).map((x) => `${Number(String(x).slice(8, 10))}.${Number(String(x).slice(5, 7))}`));
+    return [...String(satz).matchAll(new RegExp(`(\\d{1,2})\\.\\s*(${MONATSNAMEN.join("|")})`, "g"))].some((m) => !da.has(`${Number(m[1])}.${MONATSNAMEN.indexOf(m[2]) + 1}`));
+  },
 
   /* Hat das Modell selbst gesagt, worum es geht?
      ------------------------------------------------------------------
@@ -9321,7 +9518,7 @@ const Werkzeugkasten = {
           Werkzeugkasten.ableiten(kern, "anreise", `${grund}${festGesagt.name.replace(/^Ein Tag/, "ein Tag").replace(/^(\w)/, (c) => (grund ? c.toLowerCase() : c.toUpperCase()))} ist ${Werkzeugkasten.tagMitJahr(festGesagt.tag, festGesagt.monat)}. Damit rechne ich als Anreise - wenn du ein anderes Jahr oder einen anderen Tag meinst, sag Bescheid.`);
         }
       }
-      if (a.anreise && !gesagt(Werkzeugkasten.TAG) && !beantwortet("anreise") && !festGesagt && !Werkzeugkasten.tagAusText(letzteRoh)
+      if (a.anreise && !gesagt(Werkzeugkasten.TAG) && !beantwortet("anreise") && !festGesagt && !Werkzeugkasten.tagAusText(letzteRoh) && !Werkzeugkasten.tagVerschoben(p, letzteRoh)
         && !Werkzeugkasten.belegGilt(kern, "anreise", a.anreise, a.belege)) {
         kern.notieren("anreise_verworfen", { anreise: a.anreise });
         if (nurDas("anreise") || (kern.lauf.gefragtVorher === "anreise" && a.nachricht_art !== "frage")) kern.lauf.anreiseVorlegen = kern.lauf.zugSeit;
@@ -9342,7 +9539,12 @@ const Werkzeugkasten = {
         const roh = String(a.anreise);
         const tag = parseInt(roh.slice(-2), 10);
         const monatDesTages = /^\d{4}-\d{2}-\d{2}$/.test(roh) ? new Date(roh).getMonth() + 1 : null;
-        if (p.monat && monatDesTages && monatDesTages !== p.monat) {
+        const folgt = Werkzeugkasten.monatFolgtTag(p, roh, letzteRoh);
+        if (folgt) {
+          kern.notieren("monat_folgt_tag", { anreise: folgt.iso, vorher: p.monat });
+          setze("monat", folgt.monat);
+          a.anreise = folgt.iso;
+        } else if (p.monat && monatDesTages && monatDesTages !== p.monat) {
           kern.notieren("anreise_anderer_monat", { anreise: roh, monat: p.monat });
           delete a.anreise;
         } else if (fw && tag >= 1 && tag <= 31) {
@@ -9358,6 +9560,7 @@ const Werkzeugkasten = {
       for (const f of ["anreiseBis", "anreiseAb"]) {
         if (a[f] && !Werkzeugkasten.nachgelesen(kern, f) && !gesagt(Werkzeugkasten.TAG) && !beantwortet("anreise")) { kern.notieren("frist_verworfen", { feld: f, wert: a[f] }); delete a[f]; }
       }
+      Werkzeugkasten.tagGegenFrist(kern, p, a, letzteRoh, !!festGesagt?.tag);
       setze("anreiseBis", a.anreiseBis); setze("anreiseAb", a.anreiseAb);
       if (a.anreiseAb || a.anreiseBis) Werkzeugkasten.fristGegenStand(kern, p, a);
       Werkzeugkasten.fristAbleiten(kern, p);
@@ -10360,6 +10563,8 @@ const Werkzeugkasten = {
       if ((stufe || 1) === 1) {
         const vh = Werkzeugkasten.verstaendnisHalt(kern, p);
         if (vh) return vh;
+        const zh = Werkzeugkasten.zeitKonfliktHalt(kern, p);
+        if (zh) return zh;
         const sa = Werkzeugkasten.seitenAuswahlHalt(kern, p);
         if (sa) return sa;
       }
@@ -11027,6 +11232,7 @@ const Werkzeugkasten = {
       kern.lauf.filterFremd = false;
       // Was jetzt in der Spalte steht, hat der Agent gesetzt - danach nicht mehr erfragen
       try { kern.lauf.agentAuswahl = Werkzeuge.seitenAuswahl().map((x) => x.schluessel); } catch { /* egal */ }
+      kern.lauf.seiteDiff = null;   // die Spalte steht wieder wie besprochen
       Werkzeugkasten.filterSchritte(kern, gesetzt);
       /* Sortiert wird nur, wenn die Person es gesagt hat.
          ----------------------------------------------------------------
@@ -12575,6 +12781,8 @@ const Werkzeugkasten = {
       };
       const hin = async (id) => {
         kern.sperreAn();
+        await Werkzeuge.karteAnsteuern(id);   // erst sichtbar zur Karte, dann der Klick (31.12.2026, Tom)
+        if (Zeiger.abbruch) return;
         stufeVorab(2);
         const e = await Werkzeuge.unterkunftOeffnen(id);
         if (!e.ok) {
@@ -12942,7 +13150,11 @@ const Werkzeugkasten = {
            02.10.2026). Jetzt muss er zum gemerkten Monat passen. */
         const monatDesTages = /^\d{4}-\d{2}-\d{2}$/.test(roh) ? new Date(roh).getMonth() + 1 : null;
         const pm = kern.lauf.profil.monat;
-        if (pm && monatDesTages && monatDesTages !== pm) {
+        const folgt = Werkzeugkasten.monatFolgtTag(kern.lauf.profil, roh, [...(kern.lauf.gespraech || [])].reverse().find((n) => n.role === "user")?.content);
+        if (folgt) {
+          kern.notieren("monat_folgt_tag", { anreise: folgt.iso, vorher: pm, wo: "buchung_vorbereiten" });
+          kern.lauf.profil.monat = folgt.monat; kern.lauf.profil.anreise = folgt.iso;
+        } else if (pm && monatDesTages && monatDesTages !== pm) {
           kern.notieren("anreise_anderer_monat", { anreise: roh, monat: pm, wo: "buchung_vorbereiten" });
           delete a.anreise;
         } else {

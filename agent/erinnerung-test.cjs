@@ -63,6 +63,15 @@ const zug = async (du, args, frage, profil = {}, x = {}) => { rufe = []; const l
     for (const [du, a, feld, lies] of [["ans meer", { ziel: "mallorca" }, "ziel", (p) => p.zielId], ["anfang juni", { monat: 6, anreise: "2027-06-01" }, "zeit", (p) => p.anreise], ["bald mal wieder", { monat: 1 }, "zeit", (p) => p.monat], ["so mittel", { naechte: 7 }, "dauer", (p) => p.naechte], ["meine geschwister kommen mit", { erwachsene: 3 }, "reisende", (p) => p.erwachsene]])
       for (const x of beide(a)) { antwort = (k) => Object.fromEntries(Object.keys(k.werkzeug.function.parameters.properties).map((q) => [q, null])); r = await zug(du, x, feld); pruefe(`geraten "${du}"`, lies(r.p) ?? null, null); }
   }
+  // Flugklasse im ersten langen Satz ueberlesen (31.12.2026, echter Lauf)
+  { const S = "Wir wollen zu zweit nach Mallorca, mit Flug ab Hamburg, Economy", A = { ziel: "mallorca", flug: true, flugAb: "Hamburg", erwachsene: 2 };
+    for (const [w, soll] of [[{ flugKlasse: "economy" }, "economy"], [{ flugKlasse: null }, null], [null, null]]) { antwort = w; const r = await zug(S, A, null, {}); pruefe(`Klasse ueberlesen, zweite Lesung ${JSON.stringify(w)}`, [r.p.flugKlasse ?? null, r.rufe], [soll, 1]); }
+    antwort = { flugKlasse: "business" }; let r = await zug("doch lieber busniess", {}, null, { ...VOLL, flug: true, flugKlasse: "economy" }); pruefe("Wechsel ueberlesen", r.p.flugKlasse, "business");
+    const nie = async (du, a, vor) => { antwort = { flugKlasse: "business" }; const x = await zug(du, a, null, vor); return [rufe.some((k) => k.werkzeug.function.parameters.properties.flugKlasse), x.p.flugKlasse ?? null]; };
+    const MIT = { ...VOLL, flug: true };
+    for (const [n, du, a, vor, wert] of [["schon eingetragen", S, { ...A, flugKlasse: "economy" }, {}, "economy"], ["steht schon", "Economy wie gesagt", {}, { ...MIT, flugKlasse: "economy" }, "economy"], ["ohne Flug", "ohne Flug, Economy brauchen wir nicht", { flug: false }, {}, null], ["Frage", "was kostet business?", { nachricht_art: "frage" }, MIT, null],
+      ["Business-Hotel", "gern ein Business-Hotel", {}, MIT, null], ["Geschaeftsreise", "ist eine Businessreise", {}, MIT, null], ["Premium-Zimmer", "ein Premium Zimmer wäre toll", {}, MIT, null], ["verneint", "keine Business Class bitte", {}, MIT, null], ["ohne Klasse", "mit Flug ab Hamburg", { flug: true, flugAb: "Hamburg" }, {}, null]])
+      pruefe(`keine Klassen-Erinnerung: ${n}`, await nie(du, a, vor), [false, wert]); }
   // Vollstaendig gelesen: keine zweite Lesung, keine Wartezeit
   antwort = null;
   for (const [du, a, frage, vor] of [["Kreta", { ziel: "kreta" }, "ziel", ohne("zielId")], ["Hotel", { typ: "hotel" }, "art", ohne("typ", "artGenannt")], ["ohne Flug", { flug: false }, "flug", ohne("flug")], ["im Mai", { monat: 5 }, "zeit", VOLL], ["zu zweit", { erwachsene: 2, kinder: 0 }, "reisende", VOLL]]) pruefe(`"${du}" vollstaendig: kein zweiter Aufruf`, (await zug(du, a, frage, vor)).rufe, 0);

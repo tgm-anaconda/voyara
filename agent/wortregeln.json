@@ -451,6 +451,14 @@
   "muster": 8,
   "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"
  },
+ "werkzeugkasten:tagUnbelegt": {
+  "muster": 3,
+  "art": "filtert nur den Text des Modells"
+ },
+ "werkzeugkasten:tagVerschoben": {
+  "muster": 2,
+  "art": "Schutz: laesst einen vom Modell gelesenen Tag durch, liest selbst keinen"
+ },
  "werkzeugkasten:themenIm": {
   "muster": 1,
   "art": "liest Zahlen, Daten und Namen zum Abgleich mit dem Modellwert"

@@ -138,7 +138,10 @@ KN.lauf = { profil: { flug: false }, gespraech: [] }; pruefe("ohne Flug nichts",
 // 11 Stimmen: lobend/kritisch folgt der Aussage zum Thema
 for (const h of D.HOTELS.slice(0, 40)) for (const th of ["Frühstück", "Service", "Sauberkeit"]) {
   const e = D.bewertungenSuchen(h, th); if (!e?.stimmen) continue;
-  for (const s of e.stimmen) { const r = D.bewertungenFuer(h, 0, 400).find((x) => x.author === s.autor && x.text === s.ganz), w = e.aspekt ? r?.aspekte?.[e.aspekt] : null; if (w) pruefe(`${h.id} ${th} ${s.autor}`, s.tendenz, w > 0 ? "lobend" : "kritisch"); }
+  /* Seit dem 31.12.2026 zaehlt der zitierte Satz, nicht die ganze Bewertung. Bei diesen
+     neun Zitaten weicht das von der Bewertung ab, von Hand am Wortlaut geprueft. */
+  const AM_SATZ = { "h02 Ines B.": "lobend", "h03 Elena V.": "lobend", "h07 Robert Z.": "kritisch", "h10 Uwe P.": "kritisch", "h11 Beate S.": "lobend", "h16 Dennis O.": "kritisch", "h19 Doris N.": "kritisch", "h20 Norbert Z.": "lobend", "h29 Hendrik P.": "lobend" };
+  for (const s of e.stimmen) { const r = D.bewertungenFuer(h, 0, 400).find((x) => x.author === s.autor && x.text === s.ganz), w = e.aspekt ? r?.aspekte?.[e.aspekt] : null; if (w) pruefe(`${h.id} ${th} ${s.autor}`, s.tendenz, AM_SATZ[`${h.id} ${s.autor}`] || (w > 0 ? "lobend" : "kritisch")); }
 }
 
 // 12 Verpflegung: wirkt ein bisschen, Fruehstueck ueberall, nie unter 15 je Region

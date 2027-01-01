@@ -1546,6 +1546,147 @@ const THEMA_NICHT = {
 };
 function themaPasst(satz) { return !(THEMA_NICHT[satz.id] && THEMA_NICHT[satz.id].test(satz.text)); }
 
+/* Lob oder Kritik je Satz, von Hand durchgesehen (31.12.2026, Tom: Lob und Kritik "zusammengefallen").
+   ------------------------------------------------------------------
+   Bis dahin entschied bei Saetzen ohne Kritikwort die Sternzahl: "Getraenke
+   und Spa treiben die Rechnung nach oben." galt bei vier Sternen als Lob,
+   "Nachts hoert man wirklich nichts." wegen "nicht" als Kritik. Die von Hand
+   geschriebenen Bewertungen sind eine feste, kleine Menge, also steht hier je
+   Satz und Thema das Urteil: 1 Lob, -1 Kritik, 0 handelt nicht davon oder ist
+   weder noch (wird nicht gelesen). agent/satzurteil-test.cjs prueft, dass
+   kein Satz fehlt. */
+const SATZ_URTEIL = {
+  "Das Meerblickzimmer hat einen richtigen Balkon, nicht nur einen Vorsprung.": { aussicht: 1, ausstattung: 1, strand: 0, terrasse: 1 },
+  "Man darf kein Vier-Sterne-Zimmer erwarten.": { ausstattung: -1 },
+  "Das Bad hat schon bessere Jahre gesehen.": { ausstattung: -1 },
+  "Unser Balkonzimmer war laut bis nach Mitternacht.": { ausstattung: 0, ruhe: -1 },
+  "Sauber, aber die Möbel sind alt.": { ausstattung: -1, sauberkeit: 1 },
+  "Die Möbel sind älter, alles funktioniert aber.": { ausstattung: -1 },
+  "Alles zu Fuß erreichbar, das Zimmer war ruhig trotz Altstadtlage.": { ausstattung: 0, ruhe: 1, umgebung: 1, lage: 1 },
+  "Die Zimmer zur Gasse hört man gar nichts.": { ausstattung: 0 },
+  "Die Klimaanlage im oberen Schlafzimmer war etwas schwach.": { ausstattung: -1, klima: -1 },
+  "Von morgens bis abends Animation und Kinderlärm.": { betreuung: -1 },
+  "Die Preise im Restaurant und an der Bar sind allerdings sportlich.": { essen: 0, preis: -1 },
+  "Frühstück ist überschaubar, aber es gibt genug Cafés um die Ecke.": { essen: -1 },
+  "Beim Abendessen sollte man früh da sein, sonst wird es eng.": { essen: 0 },
+  "Beim Abendessen wiederholte sich allerdings einiges.": { essen: -1 },
+  "Das Buffet ist okay, aber nach zehn Tagen kennt man es.": { essen: -1 },
+  "Das Frühstück ist sehr überschaubar.": { essen: -1 },
+  "Am Pool immer eine Liege, das Restaurant könnte etwas mehr Auswahl vertragen.": { essen: -1, pool: 1 },
+  "Beim Frühstück würde ich für den Preis etwas mehr Auswahl erwarten.": { essen: -1, preis: -1 },
+  "Bei vierzehn Tagen All inclusive wiederholt sich das Buffet spürbar.": { essen: -1, getraenke: 0 },
+  "Das Buffet ist gut, aber nicht herausragend.": { essen: 0 },
+  "Vier Minuten zum Strand für unter sechzig Euro findet man hier sonst nicht.": { lage: 1, preis: 1, strand: 1 },
+  "Der Weg zum Strand ist schön, mit Kühltasche und Kindern aber anstrengend.": { lage: -1, strand: -1 },
+  "Bei voller Belegung ist am Pool kaum ein Platz frei.": { pool: -1 },
+  "Der eigene Pool klingt nach Angeberei, ist aber der Grund, warum man morgens nicht mehr weg will.": { pool: 1 },
+  "Fürs Geld hätte ich in der Kategorie etwas mehr erwartet.": { preis: -1 },
+  "Am Wochenende hört man die Promenade allerdings bis spät.": { ruhe: -1 },
+  "Nachts hört man wirklich nichts.": { ruhe: 1 },
+  "Reinigung kommt allerdings nur alle drei Tage.": { sauberkeit: -1 },
+  "Ausstattung solide, Reinigung könnte gründlicher sein.": { sauberkeit: -1, ausstattung: 1 },
+  "Das Meerwasserbecken im Spa hat den Aufenthalt für mich gemacht.": { strand: 0 },
+  "Weit weg vom Flughafen allerdings.": { transfer: -1 },
+  "Wir haben jeden Abend draußen gegessen mit Blick aufs Meer.": { aussicht: 1, strand: 0 },
+  "Sehr hübsch renoviert und das Personal war ausgesprochen nett.": { ausstattung: 1, service: 1 },
+  "Abends auf dem Balkon sitzen und den Sonnenuntergang mitnehmen.": { ausstattung: 1 },
+  "Freundliches Personal, sauberes Zimmer, kurzer Weg zum Flughafen.": { ausstattung: 0, lage: 1, sauberkeit: 1, service: 1, transfer: 1 },
+  "Wir hatten die Panorama-Suite und wurden mit einem Gruß aus der Küche überrascht.": { ausstattung: 0, essen: 0 },
+  "Zimmer zur Straße kann man aber hören.": { ausstattung: 0 },
+  "Direkt vom Zimmer in den Pool, die Kinder waren begeistert.": { ausstattung: 1, pool: 1 },
+  "Bei zehn Zimmern kennt einen das Personal nach dem ersten Tag beim Namen.": { ausstattung: 0, service: 1 },
+  "Wir waren sowieso nur zum Schlafen im Zimmer.": { ausstattung: 0 },
+  "Die Fresken in der Suite sind echt.": { ausstattung: 1 },
+  "Der Kamin in der Suite wäre die bessere Wahl gewesen.": { ausstattung: 0 },
+  "Man sitzt auf dem Balkon und schaut einfach zu.": { ausstattung: 1, terrasse: 1 },
+  "Zehn Zimmer heißt, dass man nach zwei Tagen alle kennt.": { ausstattung: 0 },
+  "Die Ausstattung ist zweckmäßig.": { ausstattung: 0 },
+  "Abends sitzt man am Hafen und ist in zwei Minuten im Bett.": { ausstattung: 0 },
+  "Sehr geschmackvoll eingerichtet.": { ausstattung: 1 },
+  "Alles zu Fuß, WLAN stabil genug zum Arbeiten.": { ausstattung: 0, lage: 1, wlan: 1 },
+  "Die Wohnung ist liebevoll eingerichtet und die Vermieterin hat uns die besten Wanderwege aufgezeichnet.": { ausstattung: 1 },
+  "Zum Baden fährt man nach Camp de Mar.": { ausstattung: 0 },
+  "Der Rutschenpool und der Kinderclub haben die Woche gerettet.": { betreuung: 1, wasserspass: 1 },
+  "Abendprogramm ist eher schlicht.": { betreuung: -1 },
+  "Der Kinderclub war so gut, dass wir tatsächlich zweimal in Ruhe essen konnten.": { betreuung: 1, essen: 0 },
+  "Check-in lief unkompliziert.": { checkin: 1 },
+  "Der Innenhof ist morgens der schönste Platz zum Frühstücken.": { essen: 0 },
+  "Das Frühstück bis 12 Uhr ist im Urlaub Gold wert.": { essen: 1 },
+  "Morgens vor dem Frühstück schon im Meer gewesen.": { essen: 0, strand: 1 },
+  "Das Halbpensionsbuffet hat viel Auswahl.": { essen: 1 },
+  "Das Abendessen unter der Pergola war das Highlight der Woche.": { essen: 1 },
+  "Kein Animationsprogramm, kein Lärm, dafür Bücher, Pool und gutes Essen.": { essen: 1, pool: 1, ruhe: 1 },
+  "Zum Frühstücken bin ich lieber ins Café nebenan.": { essen: 0 },
+  "Und das Frühstück mit regionalen Produkten war hervorragend.": { essen: 1 },
+  "Das wechselnde Menü war jeden Abend eine Überraschung und durchgehend hervorragend.": { essen: 1 },
+  "Nach acht Stunden Wandern gibt es kräftige, ehrliche Küche.": { essen: 1 },
+  "Die geführte Tour war gut organisiert und man kommt beim Abendessen leicht mit anderen ins Gespräch.": { essen: 0 },
+  "Ein festes Menü, alles aus dem Garten, dazu der eigene Wein.": { essen: 1 },
+  "Frühstück und Abendessen haben wir selbst gemacht.": { essen: 0 },
+  "Wenn der Nebel im Tal steht und die Sonne darüber aufgeht, vergisst man das Frühstück.": { essen: 0 },
+  "Die Kräuter kommen aus dem Garten hinter dem Restaurant.": { essen: 1 },
+  "All Inclusive hat gut funktioniert, Qualität war durchgehend ordentlich.": { getraenke: 1 },
+  "Alles stimmig, aber die Getränkepreise an der Klippenbar sind schon sportlich.": { getraenke: -1 },
+  "Getränke und Spa treiben die Rechnung nach oben.": { getraenke: -1 },
+  "Unter hundert Euro für so ein Haus ist ungewöhnlich.": { haustiere: 0, preis: 1 },
+  "Der Strand ist wirklich zwei Minuten entfernt.": { lage: 1, strand: 1 },
+  "Für Strandurlaub muss man ein gutes Stück fahren.": { lage: -1 },
+  "Der flache Strand direkt gegenüber war für unsere Kleine perfekt.": { lage: 1, strand: 1 },
+  "Für ein Vier-Sterne-Haus direkt am Strand ist der Preis fair.": { lage: 1, preis: 1, strand: 0 },
+  "Der Pinienstreifen spendet Schatten und der Strand ist wirklich flach.": { lage: 0, strand: 1 },
+  "Zum Strand muss man aber fahren.": { lage: -1 },
+  "Die Lage macht das aber wett.": { lage: 1 },
+  "Alles fußläufig, morgens frische Ensaimadas vom Bäcker um die Ecke.": { lage: 1 },
+  "Die Lage ist top.": { lage: 1 },
+  "Für unter 80 Euro so ein Fleckchen — dafür nimmt man die Fahrt zum Strand gern in Kauf.": { lage: 0, preis: 1 },
+  "Ruhige Straße, freundliche Nachbarn, kurzer Weg zum Strand.": { lage: 1, ruhe: 1, strand: 1 },
+  "Zum Strand muss man fahren.": { lage: -1 },
+  "Strand gegenüber, Bäcker um die Ecke.": { lage: 1, strand: 1 },
+  "Zum Strand geht es bergab, zurück entsprechend hoch.": { lage: 0, strand: 0 },
+  "Mit Kinderwagen und Strandzeug ohne Treppen — das unterschätzt man.": { lage: 1, strand: 0 },
+  "In der Hauptsaison muss man die Liegen am Pool aber früh belegen.": { pool: -1 },
+  "Morgens um acht war man fast allein am Wasser.": { pool: 1 },
+  "Der Blick vom Pool auf den Hafen ist unwirklich schön.": { pool: 1 },
+  "Der Pool war jeden Morgen sauber.": { pool: 1, sauberkeit: 1 },
+  "Der Weg hinunter ist steil, aber dafür hat man morgens das Wasser fast für sich.": { pool: 1 },
+  "Kinder konnten in den Pool.": { pool: 0 },
+  "Die Kinder waren von morgens bis abends im Wasser.": { pool: 1 },
+  "Der Aufpreis für die Meerseite ist jeden Euro wert.": { preis: 1, strand: 0 },
+  "Aber sauber, freundlich und direkt am Wasser für unter 70 Euro.": { preis: 1, sauberkeit: 1, service: 1 },
+  "Für unter 100 Euro mitten in Palma ist das schwer zu schlagen.": { preis: 1 },
+  "Zu viert im Zweizimmer-Apartment war es günstiger als zwei Hotelzimmer.": { preis: 1 },
+  "Sonst eine gute, günstige Basis für Palma.": { preis: 1 },
+  "Wer das einplant, bekommt eine wunderschöne, sehr ruhige Woche.": { ruhe: 1 },
+  "Nachts hört man nur Grillen.": { ruhe: 1 },
+  "Kein Massentourismus, dafür lange Strände und abends Stille.": { ruhe: 1 },
+  "Die Anlage ist grün und ruhig.": { ruhe: 1 },
+  "Trotz Hafenlage war es nachts still.": { ruhe: 1 },
+  "Ohne Kinder und ohne Animation ist es hier fast unwirklich still.": { ruhe: 1 },
+  "Freitag und Samstag hört man die Promenade bis spät.": { ruhe: -1 },
+  "Der Loft ist ruhig trotz Hafenlage.": { ruhe: 1 },
+  "Abends hört man nur das Wasser.": { ruhe: 1 },
+  "Vom Fenster hört man nur den Innenhof.": { ruhe: 1 },
+  "Almyrida ist deutlich ruhiger als die Orte weiter östlich.": { ruhe: 1 },
+  "Alles top gepflegt.": { sauberkeit: 1 },
+  "Apartment war geräumig und sauber.": { sauberkeit: 1 },
+  "Alles sauber und gepflegt.": { sauberkeit: 1 },
+  "Klein, aber sauber.": { sauberkeit: 1 },
+  "Alles weiß, viel Grün, gepflegt.": { sauberkeit: 0 },
+  "Sonst top gepflegt.": { sauberkeit: 1 },
+  "Sauber und funktional.": { sauberkeit: 1 },
+  "Kein Schnickschnack, aber die Gastgeber sind herzlich und man merkt, dass sie sich Mühe geben.": { service: 1 },
+  "Vom Check-in bis zur Abreise hat alles gepasst.": { service: 1 },
+  "Sehr freundliche Mitarbeiter, die sich um alles gekümmert haben.": { service: 1 },
+  "Personal durchweg freundlich.": { service: 1 },
+  "Service auf einem Niveau, das man selten erlebt.": { service: 1 },
+  "Das Personal kennt jeden Weg.": { service: 1 },
+  "Wandern in der Tramuntana, danach ins Meer.": { strand: 0 },
+  "Küche komplett ausgestattet, sogar ein Sandspielzeugkorb stand bereit.": { strand: 0 },
+  "Wir haben jeden Abend auf der Terrasse den Sonnenuntergang über dem Meer angeschaut.": { terrasse: 1 },
+  "Die Rutschen liefen den ganzen Tag.": { wasserspass: 1 },
+  "Rutschen, Club, Bühne — unsere beiden waren abends fertig und wir hatten tatsächlich Urlaub.": { wasserspass: 1 },
+};
+
 function aspektSaetzeAusText(review, item) {
   const erlaubt = item ? new Set(aspekteFuer(item).map((a) => a.id)) : null;
   const saetze = String(review.text || "").split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
@@ -1554,6 +1695,8 @@ function aspektSaetzeAusText(review, item) {
     if (erlaubt && !erlaubt.has(id)) continue;
     const satz = saetze.find((s) => woerter.some((w) => enthaeltWort(s.toLowerCase(), w)));
     if (!satz) continue;
+    const urteil = SATZ_URTEIL[satz]?.[id];
+    if (urteil !== undefined) { if (urteil) raus.push({ id, wertung: urteil, text: satz }); continue; }
     /* Lob oder Kritik am Satzteil mit dem Stichwort, nicht am ganzen Satz:
        "Sauber, aber die Moebel sind alt." lobt die Sauberkeit (11.12.2026). */
     const teile = satz.split(/[,;]\s*/);
@@ -1999,7 +2142,8 @@ function bewertungenSuchen(item, begriff, max = 120, thema = null) {
     .map((r) => ({ r, satz: mitSatz(r) })).filter((x) => x.satz).slice(0, 3)
     .map(({ r, satz }) => ({ autor: r.author, note: r.rating, titel: r.title,
       text: satz, ganz: r.text,
-      tendenz: lobt(r) ? "lobend" : "kritisch" }));
+      // Zaehlt der zitierte Satz, nicht die ganze Bewertung (31.12.2026)
+      tendenz: ((SATZ_URTEIL[satz]?.[aspektId] || 0) > 0 || (!SATZ_URTEIL[satz]?.[aspektId] && lobt(r))) ? "lobend" : "kritisch" }));
 
   return {
     begriff: wort, aspekt: aspektId, label,

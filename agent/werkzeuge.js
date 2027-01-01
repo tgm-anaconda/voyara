@@ -696,12 +696,14 @@ const Werkzeuge = {
      Absicht: Ihr Ruhewert haengt vom Monat ab, ein "gesetzt" laesst sich
      ausserhalb der Trefferseite nicht sicher erkennen. Der Gesamtregler
      hat "ohne Grenze" als Ruhewert und ist deshalb dabei. */
-  seitenAuswahl() {
+  // alles: auch Regionen und der Nachtpreis - nur fuer den Vergleich vorher/nachher (31.12.2026)
+  seitenAuswahl({ alles = false } = {}) {
     let g = null;
     try {
       if (this.seite() === "results" && typeof state !== "undefined") {
         g = { categories: [...state.categories], stars: [...state.stars], amenities: [...state.amenities], boards: [...state.boards],
-          minRating: state.minRating, maxBeach: state.maxBeach, wlanFrei: state.wlanFrei, minBedrooms: state.minBedrooms, gesamtMax: state.gesamtMax };
+          minRating: state.minRating, maxBeach: state.maxBeach, wlanFrei: state.wlanFrei, minBedrooms: state.minBedrooms, gesamtMax: state.gesamtMax,
+          ziele: [...(state.ziele || [])], nacht: alles && typeof priceBounds === "function" && state.priceMax < priceBounds().max ? state.priceMax : null };
       } else g = JSON.parse(sessionStorage.getItem("voyara_filter") || "null");
     } catch { g = null; }
     if (!g) return [];
@@ -715,6 +717,10 @@ const Werkzeuge = {
     if (g.maxBeach != null && g.maxBeach !== "") raus.push({ art: "strand", wert: Number(g.maxBeach), label: Number(g.maxBeach) < 1 ? "direkt am Strand" : `bis ${g.maxBeach} km zum Strand` });
     if (g.wlanFrei) raus.push({ art: "wlan", wert: true, label: "WLAN ohne Aufpreis" });
     if (g.gesamtMax != null) raus.push({ art: "gesamt", wert: Number(g.gesamtMax), label: `höchstens ${g.gesamtMax} € gesamt` });
+    if (alles) {
+      for (const k of g.ziele || []) raus.push({ art: "region", wert: k, label: (typeof ZIEL_NACH_ID !== "undefined" && ZIEL_NACH_ID[k]?.name) || k });
+      if (g.nacht != null) raus.push({ art: "nacht", wert: Number(g.nacht), label: `höchstens ${g.nacht} € pro Nacht` });
+    }
     return raus.map((x) => ({ ...x, schluessel: `${x.art}=${x.wert}` }));
   },
 
@@ -1424,6 +1430,21 @@ const Werkzeuge = {
     };
   },
 
+  /* Sichtbar zur Karte des naechsten Hauses, kurz dort stehen (31.12.2026, Tom:
+     die Seiten gingen "quasi ueber direkte Links" auf). Nach der Rueckkehr ist die
+     Liste manchmal noch nicht gezeichnet - dann fehlte die Karte, und es blieb nur
+     der direkte Weg. Deshalb hoechstens 2 s warten; fehlt sie dann noch, steht es
+     im Protokoll. */
+  async karteAnsteuern(id) {
+    const finden = () => [...document.querySelectorAll("#resultList .result-card")].find((k) => k.offsetParent
+      && [...k.querySelectorAll('a[href*="id="]')].some((a) => { try { return new URL(a.getAttribute("href"), location.href).searchParams.get("id") === id; } catch { return false; } })) || null;
+    let karte = finden();
+    for (let i = 0; !karte && i < 20 && !Zeiger.abbruch; i++) { await Zeiger.warte(100); karte = finden(); }
+    if (typeof Kern !== "undefined") Kern.notieren?.("rundgang_karte", { id, gefunden: !!karte });
+    if (karte && !Zeiger.abbruch) await Zeiger.lies(karte, { dauer: 350, hinweis: getItemById(id)?.name || "" });
+    return !!karte;
+  },
+
   async unterkunftOeffnen(id) {
     /* Genau dieses Haus: "id=h18" steckt auch in "id=h185". Deshalb die
        Adresse lesen statt nur den Anfang vergleichen. */
@@ -1623,7 +1644,17 @@ const Werkzeuge = {
        das dritte Haus las sich dann nur kritisch, obwohl seine Teilnote gut
        ist. Jetzt lieber ein schon gelesener Lob-Satz als ein verzerrtes Bild. */
     const zaehle = (w) => ({ p: w.filter((s) => s.dataset.wertung === "1").length, m: w.filter((s) => s.dataset.wertung !== "1").length });
+    /* Ab drei Wuenschen hoechstens vier Halte (31.12.2026, Tom: vier Haeuser mit vier
+       Wuenschen dauerten 133 s): zwei Lob, zwei Kritik, Lob beim ersten Wunsch, Kritik
+       beim zweiten und so weiter - in jedem Haus gleich, damit keins durch die Auswahl
+       besser wirkt. Bei drei Wuenschen bekommt der erste beides. */
+    const knappeWahl = themen.length > 2 && anzahl === 2 && plus === 1 && minus === 1;
+    const seiten = (ti) => (themen.length === 3 ? [[1, -1], [1], [-1]][ti] : [ti % 2 ? -1 : 1]);
     const alleWahl = () => themen.map((x, ti) => {
+      if (knappeWahl) {
+        const zwei = (auch) => waehle(x.aid, auch, ti), erst = zwei(false), dann = zwei(true);
+        return seiten(ti).map((v) => { const passt = (s) => (s.dataset.wertung === "1" ? 1 : -1) === v; return erst.find(passt) || dann.find(passt) || erst[0] || dann[0]; }).filter((s, i, l) => s && l.indexOf(s) === i);
+      }
       let w = waehle(x.aid, false, ti);
       const z = zaehle(w);
       if (w.length < anzahl || z.p < plus) {
@@ -1635,7 +1666,7 @@ const Werkzeuge = {
     let jeThema = alleWahl();
     const mehr = this.finde("#mehrReviews", panel);
     // Nachladen nur, wenn zu wenige da sind (die erste Seite zeigt jede Schwaeche mindestens einmal kritisch)
-    if (jeThema.some((w) => w.length < anzahl) && mehr) {
+    if (jeThema.some((w, ti) => w.length < (knappeWahl ? seiten(ti).length : anzahl)) && mehr) {
       await Zeiger.klicke(mehr, { hinweis: "lädt weitere Bewertungen" });
       await Zeiger.warte(300);
       jeThema = alleWahl();
@@ -1995,14 +2026,8 @@ const Werkzeuge = {
       const proZimmer = personenProZimmer || 1;
       const i = item.rooms.findIndex((r) => (r.maxGuests || 0) >= proZimmer);
       const passend = i > -1 ? zeilen[i] : null;
-      // Alle Zimmerzeilen kurz ueberfliegen, am passenden Zimmer bleibt er laenger
-      const ueberflug = zeilen.slice(0, 4);
-      if (passend && !ueberflug.includes(passend)) ueberflug.push(passend);
-      for (const z of ueberflug) {
-        if (Zeiger.abbruch) break;
-        if (z === passend) await Zeiger.lies(z, { dauer: 210, faktor: 0.6, hinweis: "Zimmer prüfen" });
-        else await Zeiger.lies(z, { dauer: 98, faktor: 0.6, hinweis: "Zimmer" });
-      }
+      // Nur das passende Zimmer (31.12.2026, Tom: jede Zeile einzeln anzufahren "ist ja unnötig")
+      if ((passend || zeilen[0]) && !Zeiger.abbruch) await Zeiger.lies(passend || zeilen[0], { dauer: 210, faktor: 0.6, hinweis: "Zimmer prüfen" });
       if (passend) gesehen.push("Zimmer");
       if (!Zeiger.abbruch) {
         const z = item.rooms[i];
