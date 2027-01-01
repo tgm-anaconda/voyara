@@ -31,6 +31,8 @@ const SUITEN = [
   ["Kurzformen der Gaestesaetze", "kurzform-test.cjs", (r) => r.code === 0, /\d+ richtig, \d+ falsch/],
   ["Toms Lauf mit v607", "lauf607-test.cjs", (r) => r.code === 0, /\d+ richtig, \d+ falsch/],
   ["Toms Lauf mit v608", "lauf608-test.cjs", (r) => r.code === 0, /\d+ richtig, \d+ falsch/],
+  ["Kontrolllesung", "kontrolle-test.cjs", (r) => r.code === 0, /\d+ richtig, \d+ falsch/],
+  ["Jede Frage mal jeder Fehler", "lauf612-test.cjs", (r) => r.code === 0, /\d+ richtig, \d+ falsch/],
   ["Toms Lauf mit v610", "lauf610-test.cjs", (r) => r.code === 0, /\d+ richtig, \d+ falsch/],
   ["Nichts geht still verloren", "verlust-test.cjs", (r) => r.code === 0, /\d+ richtig, \d+ falsch/],
   // Jedes Feld in jedem Stand: nichts verloren, nichts unnoetig gefragt, nichts anderes geaendert (30.12.2026)

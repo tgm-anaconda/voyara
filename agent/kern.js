@@ -53,7 +53,9 @@ const FREIGABE_RANG = Object.fromEntries(FREIGABE.map((f) => [f.id, f.rang]));
 
 const STELLSCHRAUBEN = {
   // Themen mit zweiter, schlichter Lesung (26.11.2026, agent/absicherung.js)
-  nachlesen: ["reisende", "zeit", "dauer", "preis"],
+  // Seit 01.01.2027 fuer jede Frage, nicht nur fuer vier Themen (Tom: "mit der zweiten Lesung hat das Modell fast gar keine Fehler gemacht")
+  kontrolle: true,   // Kontrolllesung jeder getippten Nachricht (01.01.2027)
+  nachlesen: ["reisende", "zeit", "dauer", "preis", "grad", "bewertung", "verpflegung", "art", "anzahl", "flugAb", "anreise", "strand"],
   // Fragt der Agent nach einer Muss-Ausstattung? (25.11.2026: nein)
   ausstattungFragen: false,
   // Sieht der Agent bei Nachfragen auf der Hausseite nach? (25.11.2026)
@@ -1756,7 +1758,9 @@ const Kern = {
     if (p.maxStrand != null) teile.push(`Strand bis ${Math.round(p.maxStrand * 1000)} m`);
     if (p.mindestbewertung) teile.push(`Note ab ${p.mindestbewertung}`);
     if (p.mindestSterne) teile.push(`ab ${p.mindestSterne} Sterne`);
-    const egal = [p.preisEgal && "Preis", p.bewertungEgal && "Bewertung", p.strandEgal && "Strand", p.verpflegungEgal && "Verpflegung", p.ausstattungEgal && "Ausstattung"].filter(Boolean);
+    if (p.preisGuenstig) teile.push("Preis: so guenstig wie moeglich");
+    if (p.bewertungGut) teile.push("moeglichst gute Bewertungen");
+    const egal = [p.preisEgal && !p.preisGuenstig && "Preis", p.bewertungEgal && !p.bewertungGut && "Bewertung", p.strandEgal && "Strand", p.verpflegungEgal && "Verpflegung", p.ausstattungEgal && "Ausstattung"].filter(Boolean);
     if (egal.length) teile.push(`egal: ${egal.join(", ")}`);
     if (p.kriterien?.length) teile.push(`Wünsche: ${p.kriterien.map((k) => k.id).join(", ")}`);
     if (p.verpflegung) teile.push(`Verpflegung ${p.verpflegung}`);
@@ -1766,6 +1770,26 @@ const Kern = {
       + `${p.flugStopps ? (p.flugStopps === "direkt" ? ", nur direkt" : p.flugStopps === "umstieg" ? ", nur mit Umstieg" : ", auch mit Umstieg") : ""}`
       + " (Flug wird erst in der Kasse gewaehlt)" : "nur Unterkunft");
     return teile.length ? teile.join("; ") : "noch nichts";
+  },
+
+  /* Welche Frage wirklich offen ist (01.01.2027). Der Auftrag nannte bisher nur
+     das naechste Thema des Fahrplans. Hatte der Kern etwas anderes gefragt (Grad,
+     Anreisetag, Rueckfrage), stand im Chat "Wie kalt ...?" und im Auftrag "Die
+     Antwort gehoert in naechte". Nur solange die Nachricht der Person die letzte
+     ist; nach einem Werkzeug gilt wieder der Fahrplan. */
+  offeneFrage() {
+    const g = this.lauf.gespraech || [], l = this.lauf;
+    if (!g.length || g[g.length - 1].role !== "user") return null;
+    const text = String([...g].reverse().find((n) => n.role === "assistant" && n.content)?.content || "");
+    const satz = Werkzeugkasten.saetze(text).filter((x) => /\?\s*$/.test(x)).slice(-1)[0];
+    if (!satz) return null;
+    return { satz: satz.trim().slice(0, 220), thema: l.spanneOffen ? "grad" : l.rueckfrageOffen ? "bestaetigen" : l.antwortAuf || l.gefragtVorher || l.zuletztGefragt || null };
+  },
+  zuletztGefragtZeile() {
+    const o = this.offeneFrage();
+    if (!o) return null;
+    const wohin = o.thema && o.thema !== "bestaetigen" ? Werkzeugkasten.antwortErwartung(o.thema) : null;
+    return `ZULETZT GEFRAGT hat der Chat: "${o.satz}" Lies die letzte Nachricht der Person zuerst als Antwort darauf.${wohin ? ` ${wohin}` : ""}`;
   },
 
   // Zweite Systemnachricht: was sich je Zug aendert
@@ -1787,6 +1811,8 @@ const Kern = {
       `Stand (was feststeht): ${this.standKurz()}.`,
       ...[Werkzeugkasten.aktionRegel?.(this.lauf.profil)].filter(Boolean),
     ];
+    const zuletzt = this.zuletztGefragtZeile();
+    if (zuletzt) zeilen.push(zuletzt);
     /* Die offene Ausweitungsfrage steht im Auftrag, nicht nur im Chat.
        Sonst muesste das Modell sie aus dem Verlauf heraussuchen, um zu
        wissen, dass `ausweiten` jetzt gefragt ist. */
@@ -1927,7 +1953,9 @@ const Kern = {
        dort ging die Antwort verloren. Das Deuten bleibt beim Modell, die
        Zuordnung kommt vom Kern. */
     const erwartung = Werkzeugkasten.antwortErwartung(fp.naechstes || fp.fragtThema);
-    const wohin = erwartung ? ` ${erwartung}` : "";
+    // Steht noch eine andere Frage offen, gehoert die Antwort dorthin, nicht zum naechsten Thema (01.01.2027)
+    const offen = this.offeneFrage();
+    const wohin = erwartung && !(offen?.thema && offen.thema !== (fp.naechstes || fp.fragtThema)) ? ` ${erwartung}` : "";
     if (fp.phase === "eckdaten") return `FAHRPLAN: Eckdaten. Naechstes Thema, genau eines: ${fp.naechstes}. ${fp.frage}${chipsHinweis}${wohin} Nicht mehr fragen, was im Stand steht (${bekannt}). Geht die Person auf etwas anderes ein oder fragt sie etwas, antworte darauf zuerst - und stell dann diese Frage. Du darfst jederzeit suchen, wenn du fuer eine Antwort Zahlen brauchst.`;
     if (fp.phase === "suche") return fp.empfehlungBereit
       ? `FAHRPLAN: Die Eckdaten haben sich geaendert. Ruf suchen - es legt die passenden Haeuser neu vor.`
@@ -3039,6 +3067,11 @@ const Kern = {
         }
         // Die geratene Personenzahl ist verworfen, dann wird sie auch nicht bestaetigt ("Alles klar, eine erwachsene Person.", 29.12.2026)
         if (text && !nachricht.tool_calls) { const ohne = this.ohneVerworfeneZahl(text); if (ohne !== text) { this.notieren("personenzahl_gestrichen", {}); text = ohne; nachricht.content = text; } }
+        // Bestaetigt wird nur, was gespeichert ist (01.01.2027, Toms Regel)
+        if (text && !nachricht.tool_calls) {
+          const alle = Werkzeugkasten.saetze(text), rest = alle.filter((x) => !Werkzeugkasten.nichtGespeichert(x, this.lauf));
+          if (rest.length && rest.length < alle.length) { this.notieren("bestaetigung_ohne_speicher", { saetze: alle.length - rest.length }); text = rest.join(" ").trim(); nachricht.content = text; }
+        }
         if (text && !nachricht.tool_calls && this.folgeOffen(text)) { this.notieren("kartenfolge_gesagt", {}); text = Werkzeugkasten.KARTEN_FOLGE; nachricht.content = text; }
         // Rueckfall: Bleibt die Reihenfolge nach der Erinnerung verdreht, tritt die richtige an die Stelle dieses Satzes (29.12.2026)
         const rangF = text && !nachricht.tool_calls ? this.rangFalschJetzt(text) : [];
@@ -3890,6 +3923,7 @@ const Kern = {
             if (!fpJetzt.nurKern && !fpJetzt.kernFragt && !annahmen && !regionKernImZug && planThema) {
               const pr = Werkzeugkasten.nachrichtPruefen(text, {
                 profil: this.lauf.profil || {},
+                lauf: this.lauf,
                 thema: planThema,
                 quittungWorte,
                 etwasGemerkt: (this.lauf.zuletztGemerkt || []).length > 0,

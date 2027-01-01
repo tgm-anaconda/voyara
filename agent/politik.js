@@ -1403,9 +1403,10 @@ const Politik = {
     if (profil.verpflegung && typeof BOARD_LABELS !== "undefined") raus.push({ feld: "Essen", wert: BOARD_LABELS[profil.verpflegung] });
     if (profil.budgetGesamt) raus.push({ feld: "Budget", wert: `${profil.budgetGesamt} € gesamt` });
     else if (profil.maxPreis) raus.push({ feld: "Bis", wert: `${profil.maxPreis} €/Nacht` });
+    else if (profil.preisGuenstig) raus.push({ feld: "Preis", wert: "so günstig wie möglich" });
     else if (profil.budget === "niedrig") raus.push({ feld: "Preis", wert: "günstig" });
     else if (profil.preisEgal) raus.push({ feld: "Preis", wert: "offen" });
-    if (profil.bewertungEgal && !profil.mindestbewertung && !profil.mindestSterne) raus.push({ feld: "Bewertung", wert: "egal" });
+    if (profil.bewertungEgal && !profil.bewertungGut && !profil.mindestbewertung && !profil.mindestSterne) raus.push({ feld: "Bewertung", wert: "egal" });
     if (profil.strandEgal && profil.maxStrand == null) raus.push({ feld: "Strand", wert: "egal" });
     /* Harte Vorgabe oder weicher Wunsch - das muss man sehen (12.11.2026).
        ----------------------------------------------------------------

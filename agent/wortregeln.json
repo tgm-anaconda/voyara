@@ -1,10 +1,14 @@
 {
+ "absicherung:kontrolleStarten": {
+  "muster": 3,
+  "art": "entscheidet nur, ob das Modell ein zweites Mal liest"
+ },
  "absicherung:nachlesenStarten": {
   "muster": 1,
   "art": "entscheidet nur, ob das Modell ein zweites Mal liest"
  },
  "absicherung:sperreAnwenden": {
-  "muster": 1,
+  "muster": 2,
   "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
  },
  "fluege:bezugAufloesen": {
@@ -252,7 +256,7 @@
   "art": "fragt nur nach, wenn ein vom Modell gemeldeter Tag nicht im Stand ankam; setzt nichts selbst"
  },
  "werkzeugkasten:datumRueckfrage": {
-  "muster": 3,
+  "muster": 5,
   "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
  },
  "werkzeugkasten:dauer": {
@@ -415,6 +419,10 @@
   "muster": 4,
   "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
  },
+ "werkzeugkasten:nichtGespeichert": {
+  "muster": 5,
+  "art": "prueft den Text des Modells: bestaetigt wird nur, was gespeichert ist; aendert nie den Stand"
+ },
  "werkzeugkasten:ohneZahlPruefen": {
   "muster": 3,
   "art": "entscheidet nur, ob eine Rueckfrage zum Preis noetig ist; steht der Preis und geht es um etwas anderes, bleibt er stehen"
@@ -470,10 +478,6 @@
  "werkzeugkasten:tagUnbelegt": {
   "muster": 3,
   "art": "filtert nur den Text des Modells"
- },
- "werkzeugkasten:tagVerschoben": {
-  "muster": 2,
-  "art": "Schutz: laesst einen vom Modell gelesenen Tag durch, liest selbst keinen"
  },
  "werkzeugkasten:themenIm": {
   "muster": 1,

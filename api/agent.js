@@ -274,9 +274,41 @@ const NACHLESEN = {
     json: '{"egal": "ja" oder "nein" oder "unklar", "genannt": "das Genannte in hoechstens vier Woertern" oder null}',
     regeln: ["ja: sie hat keine Vorgabe, gibt die Wahl ab oder will sich nicht festlegen.", "nein: sie nennt einen bestimmten Ort, Wert oder Wunsch, auch wenn er in der Frage nicht vorkommt.", "unklar: nicht zu entscheiden oder sie stellt eine Gegenfrage."],
     unklar: "" },
-  preis: { frage: "Welche Preisgrenze nennt die Person, und wofuer gilt sie?", json: '{"betrag": Zahl oder null, "fuer": "nacht" oder "gesamt" oder "person" oder "unklar"}',
-    regeln: ["Insgesamt, alles in allem, fuer die ganze Reise bedeutet gesamt.", "Nennt sie eine Spanne, gilt der obere Betrag.", "Angaben wie 20 mehr rechne vom bisherigen Stand aus.", "Sagt sie nichts zum Bezug, setz fuer auf unklar."], unklar: "" },
+  /* Die uebrigen Fragen des Chats (01.01.2027). Jede Antwort wird zweimal gelesen,
+     nicht nur Reisende, Monat, Dauer und Preis. */
+  grad: { frage: "Welche Gradzahl nennt die Person als Grenze fuer die Temperatur?", json: '{"grad": Zahl oder null}',
+    regeln: ["Mindestens, hoechstens, ab und bis aendern die Zahl nicht.", "Waehlt sie eine der Zahlen aus der Frage, nimm diese.", "Nennt sie keine Zahl und waehlt keine aus, setz grad auf null."], unklar: "" },
+  bewertung: { frage: "Welche Mindestnote (1 bis 5) will die Person fuer die Gaestebewertungen?", json: '{"note": Zahl oder null, "art": "note" oder "gut" oder "egal" oder "unklar"}',
+    regeln: ["note: sie nennt eine Zahl.", "gut: sie will moeglichst gute Bewertungen, ohne eine Zahl zu nennen (moeglichst die besten, so gut wie moeglich).", "egal: sie ist ihr nicht wichtig.", "unklar: alles andere."], unklar: "" },
+  verpflegung: { frage: "Welche Verpflegung will die Person?", json: '{"verpflegung": "ohne" oder "fruehstueck" oder "halb" oder "voll" oder "ai" oder "egal" oder "unklar"}',
+    regeln: ["halb ist Halbpension, voll ist Vollpension, ai ist All Inclusive, ohne ist Selbstversorgung.", "egal nur, wenn sie keine Vorgabe macht.", "Nennt sie etwas, das nicht in der Liste steht, oder mehrere, setz unklar."], unklar: "" },
+  unterkunft: { frage: "Will die Person ein Hotel oder eine Ferienwohnung?", json: '{"typ": "hotel" oder "ferienwohnung" oder "egal" oder "unklar"}',
+    regeln: ["Apartment, Wohnung und Haus zaehlen als ferienwohnung.", "egal: beides ist ihr recht.", "Nennt sie etwas anderes oder fragt sie nur, setz unklar."], unklar: "" },
+  anzahl: { frage: "Wie viele Haeuser will die Person vorgeschlagen bekommen?", json: '{"anzahl": Zahl oder null}',
+    regeln: ["Personen, Naechte und Zimmer sind keine Haeuser.", "Nennt sie keine feste Zahl, setz anzahl auf null."], unklar: "" },
+  flugAb: { frage: "Von welchen Orten oder Flughaefen will die Person abfliegen?", json: '{"orte": [Namen, wie sie sie nennt], "egal": true/false}',
+    regeln: ["Abgelehnte Orte und Reiseziele gehoeren nicht dazu.", "egal nur, wenn sie keinen Ort nennt und ihr der Abflughafen gleich ist."], unklar: "" },
+  anreise: { frage: "An welchem Tag will die Person anreisen?", json: '{"tag": Zahl oder null, "monat": Zahl oder null}',
+    regeln: ["Nennt sie nur den Tag, bleibt monat null.", "Nennt sie eine Spanne oder mehrere Tage, ist sie flexibel oder fragt sie nur, setz beides auf null.", "Waehlt sie einen der Tage aus der Frage, nimm diesen."], unklar: "" },
+  strand: { frage: "Wie weit darf die Unterkunft hoechstens vom Strand entfernt sein?", json: '{"meter": Zahl oder null}',
+    regeln: ["Kilometer rechne in Meter um.", "Nennt sie keine Entfernung, setz meter auf null."], unklar: "" },
+  preis: { frage: "Welche Preisgrenze nennt die Person, und wofuer gilt sie?", json: '{"betrag": Zahl oder null, "fuer": "nacht" oder "gesamt" oder "person" oder "unklar", "art": "grenze" oder "guenstig" oder "egal" oder "unklar"}',
+    regeln: ["art grenze: sie nennt einen Betrag.", "art guenstig: sie will das Guenstigste oder so wenig wie moeglich ausgeben, ohne Betrag (das billigste, so guenstig wie moeglich).", "art egal: sie hat keine Grenze oder der Preis spielt keine Rolle.", "art unklar: nur ein ungefaehres Wort (billig, nicht so teuer, guenstig) oder etwas anderes.", "Insgesamt, alles in allem, fuer die ganze Reise bedeutet gesamt.", "Nennt sie eine Spanne, gilt der obere Betrag.", "Angaben wie 20 mehr rechne vom bisherigen Stand aus.", "Sagt sie nichts zum Bezug, setz fuer auf unklar."], unklar: "" },
 };
+/* Kontrolllesung (01.01.2027, Tom): unabhaengig vom grossen Formular noch einmal
+   ALLES lesen, was die Nachricht angibt oder aendert, nicht nur die Antwort auf die
+   gestellte Frage. Die Frage steht dabei, das Ergebnis der ersten Lesung nicht -
+   sonst schriebe sie deren Fehler ab. Die Formen sind dieselben wie oben. */
+NACHLESEN.kontrolle = { frage: "Was gibt die Person in ihrer letzten Nachricht an oder aendert sie? Pruef zuerst, ob sie die Frage beantwortet, und dann, was sie sonst noch nennt.",
+  json: '{"frage_beantwortet": "ja" oder "nein" oder "unklar", "angaben": {nur die genannten Themen}}. Moegliche Themen und ihre Form: '
+    + ["reisende", "zeit", "dauer", "preis", "grad", "bewertung", "verpflegung", "unterkunft", "anzahl", "flugAb", "anreise", "strand"].map((t) => `"${t}": ${NACHLESEN[t].json}`).join(", ")
+    + ', "ziel": {"orte": [Orte, an die sie reisen will], "offen": true/false}, "flug": {"flug": true/false}',
+  regeln: ["Lass jedes Thema weg, zu dem sie in DIESER Nachricht nichts sagt; der bisherige Stand und die Frage sind keine Angabe von ihr.",
+    "Antwortet sie auf etwas anderes als gefragt, ordne es dem richtigen Thema zu: '10 Naechte' auf eine Preisfrage ist die Dauer.",
+    "Nur was sie jetzt will: Fragen, Vergleiche, Abgelehntes und fruehere Reisen zaehlen nicht.", "Wird etwas korrigiert, gilt das Letzte.",
+    "zeit ist nur ein Monat, anreise nur ein bestimmter Tag.", "flug: false, wenn sie keinen Flug will oder anders anreist.", "verpflegung: halb ist Halbpension, voll ist Vollpension, ai ist All Inclusive, ohne ist Selbstversorgung.",
+    "preis: art grenze bei einem Betrag, guenstig fuer das Guenstigste, egal ohne Vorgabe, unklar bei ungefaehren Woertern.", "bewertung ist die Gaestenote, nicht die Hotelsterne.", "Nennt sie eine Menge nur ungefaehr, lass das Thema weg."],
+  unklar: "" };
 function nachlesenKoerper({ thema, frage, antwort, davor, stand, ohneRegeln, optionen }) {
   if (!Object.hasOwn(NACHLESEN, thema)) return null;
   const n = NACHLESEN[thema];
@@ -288,14 +320,14 @@ function nachlesenKoerper({ thema, frage, antwort, davor, stand, ohneRegeln, opt
   if (thema === "auswahl" && !opt.length) return null;
   const moeglich = opt.length ? `\nMoeglichkeiten: ${opt.map((x, i) => `${i + 1}) ${x}`).join(" ")}` : "";
   const vor = Array.isArray(davor) ? davor.slice(-4).map((x) => kurz(x, 200)).filter(Boolean) : [];
-  const st = kurz(stand, 120);
+  const st = kurz(stand, thema === "kontrolle" ? 500 : 120);
   const regeln = ohneRegeln === true ? "" : `\nBeachte: ${n.regeln.join(" ")}`;
   return {
     messages: [
       { role: "system", content: "Du liest einen kurzen Dialog zu einer Reisebuchung genau. Massgeblich ist die letzte Antwort; was davor steht, hilft beim Verstehen. Heute ist der " + new Date().toISOString().slice(0, 10) + "." },
       { role: "user", content: `${vor.length ? `Davor: ${vor.join(" / ")}\n` : ""}${st && ohneRegeln !== true ? `Bisheriger Stand: ${st}\n` : ""}Frage: "${kurz(frage, 300)}"\nAntwort der Person: "${a}"${moeglich}\n\n${n.frage} ${n.unklar}${regeln}\nAntworte als JSON: ${n.json}` },
     ],
-    max_tokens: 90, temperature: 0, response_format: { type: "json_object" },
+    max_tokens: thema === "kontrolle" ? 260 : 90, temperature: 0, response_format: { type: "json_object" },
   };
 }
 

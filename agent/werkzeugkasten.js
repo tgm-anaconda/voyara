@@ -74,7 +74,10 @@ const Werkzeugkasten = {
      und ueberall dieselben Namen. */
   FORMULAR_META: ["nachricht_art", "frage_beantwortet", "selbst_genannt", "unsicher", "belege", "ausweiten", "hausfrage", "ziele_ersetzen", "vorgaben_weg", "aktionen"],
   FORMULAR_FELDER: ["monat", "naechte", "wochen", "dauer_aenderung", "personenGesamt", "erwachsene", "kinder", "kinderAlter", "typ", "artEgal", "ziel", "zieleAuswahl", "zieleAus", "richtung",
-    "flug", "flugAb", "flugKlasse", "anreise", "maxPreis", "budgetGesamt", "preisEgal", "verpflegung", "verpflegungEgal", "ausstattung", "wuensche", "anzahlVorschlaege", "zimmer"],
+    "flug", "flugAb", "flugKlasse", "anreise", "maxPreis", "budgetGesamt", "preisEgal", "verpflegung", "verpflegungEgal", "ausstattung", "wuensche", "anzahlVorschlaege", "zimmer",
+    // 01.01.2027: Diese Felder gab es, nennen durfte das Modell sie hier nicht
+    "mindestGrad", "hoechstensGrad", "preisGuenstig", "mindestbewertung", "bewertungEgal", "bewertungGut", "mindestSterne", "maxStrandMeter", "strandEgal", "zielOffen", "monate", "jahreszeit", "monatUeberlassen",
+    "von", "bis", "anreiseAb", "anreiseBis", "flugAbAuswahl", "flugAbEgal", "ausstattungEgal"],
   formularOrdnen(defs, lauf = null) {
     const d = defs.find((x) => x.function?.name === "stand_merken");
     if (!d) return defs;
@@ -83,7 +86,7 @@ const Werkzeugkasten = {
        "nichts erfinden", es braucht einen Platz fuer "billig". Steht vorn,
        damit es das entscheidet, bevor es zu den Zahlenfeldern kommt. */
     neu.unbestimmt = { type: "object", additionalProperties: false,
-      properties: { preis: { type: "string", description: "nur Woerter wie billig, guenstig, nicht so teuer" }, dauer: { type: "string", description: "nur Woerter wie ein paar Tage, kurz, laenger" }, reisende: { type: "string", description: "nur Woerter wie ganze Familie, ein paar Freunde" } },
+      properties: { preis: { type: "string", description: "nur Woerter wie billig, guenstig, nicht so teuer. Will sie das Guenstigste ('das billigste', 'so guenstig wie moeglich'): preisGuenstig, nicht hier" }, dauer: { type: "string", description: "nur Woerter wie ein paar Tage, kurz, laenger" }, reisende: { type: "string", description: "nur Woerter wie ganze Familie, ein paar Freunde" } },
       description: "Nur fuer Angaben, aus denen man die Menge NICHT ablesen kann: 'es soll billig sein' -> preis 'billig'. Dann das Zahlenfeld leer lassen und nie selbst eine Zahl schaetzen, der Assistent fragt nach. ACHTUNG, Zahlwoerter und Umgangssprache SIND Zahlen und gehoeren in ihr eigenes Feld, nie hierher: 'fuenfhundert Euro die Nacht' -> maxPreis 500; 'nen Hunni pro Nacht' -> maxPreis 100; 'insgesamt anderthalb tausend' -> budgetGesamt 1500; 'eine Woche' -> wochen 1; 'zu dritt' -> personenGesamt 3; 'meine Frau und ich' -> erwachsene 2. Meist bleibt dieses Feld weg." };
     for (const k of Object.keys(P)) if (!this.FORMULAR_META.includes(k) && k !== "unbestimmt") neu[k] = P[k];
     for (const k of this.FORMULAR_META) if (P[k]) neu[k] = P[k];
@@ -313,7 +316,8 @@ const Werkzeugkasten = {
           anreiseBis: text("Spaeteste Anreise als YYYY-MM-DD, wenn die Person eine Frist nennt ('spaetestens am 3.12.', 'wir muessen vor dem 20. da sein')"),
           anreiseAb: text("Fruehestmoegliche Anreise als YYYY-MM-DD, wenn die Person eine Untergrenze nennt ('fruehestens ab dem 20.5.', 'erst nach dem 10.')"),
           zielOffen: { type: "boolean", description: "true, wenn die Person sagt, dass das Ziel noch offen ist oder sie sich beraten lassen will" },
-          mindestGrad: zahl("Gradzahl, wenn die Person eine nennt ('mir reichen 20 Grad', 'mindestens 25 Grad warm'). Verschiebt, welche Regionen als warm oder kalt zaehlen."),
+          mindestGrad: zahl("Untergrenze der Temperatur: so warm soll es MINDESTENS sein ('mir reichen 20 Grad', 'mindestens 25 Grad warm', 'ab 22'). Eine Obergrenze ('bis 15', 'hoechstens 18', 'nicht waermer als 20') gehoert in hoechstensGrad."),
+          hoechstensGrad: zahl("Obergrenze der Temperatur: so warm darf es HOECHSTENS sein ('bis 15', 'hoechstens 18 Grad', 'nicht waermer als 20', 'unter 10'). Die Zahl so, wie sie sie nennt."),
           richtung: { type: "string", enum: ["warm", "kalt", "strand", "berge", "ski", "norden", "stadt", "wintersonne", "fern"], description: "Richtung statt Ziel, wenn die Person so etwas sagt ('eher warm', 'kalt', 'ans Meer', 'in die Berge') - die Suche beschraenkt sich dann auf passende Regionen" },
           weiter: { type: "string", enum: ["schauen", "klaeren"], description: "Antwort auf die Frage, ob du mit dem Bekannten schon mal schauen sollst (schauen) oder erst noch Eckdaten geklaert werden (klaeren)" },
           artEgal: { type: "boolean", description: "true, wenn die Person bei Hotel oder Ferienwohnung nicht festgelegt ist" },
@@ -359,8 +363,10 @@ const Werkzeugkasten = {
              Deshalb ist die Frage nicht "mit WLAN", sondern "ohne
              Aufpreis" - siehe data/ziele.js, wlanGebuehr. */
           wlanInklusive: { type: "boolean", description: "true, wenn die Person WLAN ohne Aufpreis will ('WLAN muss inklusive sein', 'ich will nicht fuer WLAN zahlen'). Jedes Haus hat WLAN, manche verlangen eine Tagesgebuehr." },
-          preisEgal: { type: "boolean", description: "true, wenn die Person sagt, dass der Preis keine Rolle spielt oder sie keinen Rahmen nennen will" },
-          bewertungEgal: { type: "boolean", description: "true, wenn die Person sagt, dass Bewertung oder Sterne ihr egal sind" },
+          preisEgal: { type: "boolean", description: "true, wenn die Person sagt, dass der Preis keine Rolle spielt oder sie keinen Rahmen nennen will. Will sie das Guenstigste, ist ihr der Preis NICHT egal: dann preisGuenstig." },
+          preisGuenstig: { type: "boolean", description: "true, wenn sie so guenstig wie moeglich will, ohne eine Grenze zu nennen ('das billigste fuer uns', 'moeglichst guenstig', 'Hauptsache billig', 'das guenstigste, was ihr habt'). Dann weder preisEgal noch eine Zahl eintragen." },
+          bewertungEgal: { type: "boolean", description: "true, wenn die Person sagt, dass Bewertung oder Sterne ihr egal sind. Will sie moeglichst gut bewertete Haeuser, ist es ihr NICHT egal: dann bewertungGut." },
+          bewertungGut: { type: "boolean", description: "true, wenn sie moeglichst gute Bewertungen will, ohne eine Note zu nennen ('moeglichst die besten', 'so gut wie moeglich', 'nur gut bewertete'). Dann weder bewertungEgal noch eine Note eintragen." },
           strandEgal: { type: "boolean", description: "true, wenn die Person sagt, dass die Naehe zum Strand egal ist" },
           verpflegungEgal: { type: "boolean", description: "true, wenn Verpflegung egal ist" },
           ausstattungEgal: { type: "boolean", description: "true, wenn die Person auf die Frage nach ihren Wuenschen sagt, dass sie nichts Besonderes braucht, ihr alles gleich wichtig ist oder nichts weiter dazukommt" },
@@ -827,7 +833,15 @@ const Werkzeugkasten = {
      Pruefungen wie jeder andere Wert. Sagt es "nicht gemeint", bleibt es
      dabei; faellt die Lesung aus, fragt der Kern nach. Gesetzt wird nie. */
   // Beim zweiten Lesen vom Modell bestaetigt: Dann loescht der Kern den Wert nicht mehr (28.12.2026)
-  nachgelesen(kern, feld) { const e = kern.lauf.erinnert; return !!e && e.zug === kern.lauf.zugSeit && (e.ja || []).includes(feld); },
+  nachgelesen(kern, feld) { const e = kern.lauf.erinnert; const z = kern.lauf.zweimalGleich;
+    return (!!e && e.zug === kern.lauf.zugSeit && (e.ja || []).includes(feld)) || (!!z && z.zug === kern.lauf.zugSeit && z.felder.includes(feld)); },
+  // Der Agent hat genau diesen Tag eben angeboten ("Freitag, 14. Mai, oder Samstag ..." - "am Freitag")
+  tagAngeboten(kern, iso) {
+    const m = String(iso || "").match(/^\d{4}-(\d{2})-(\d{2})$/), l = kern.lauf;
+    if (!m || typeof MONATSNAMEN === "undefined") return false;
+    const frage = String([...(l.gespraech || [])].reverse().find((n) => n.role === "assistant" && n.content)?.content || "");
+    return new RegExp(`(?<!\\d)${Number(m[2])}\\.\\s*${MONATSNAMEN[Number(m[1]) - 1]}[^?]*\\?`).test(frage);
+  },
   erinnertNein(kern, thema) { const e = kern.lauf.erinnert; return !!e && e.zug === kern.lauf.zugSeit && e.nein.includes(thema); },
   ERINNERN_MS: 6000,
   // Liefert null, wenn nichts nachzulesen ist (dann wartet niemand)
@@ -986,9 +1000,10 @@ const Werkzeugkasten = {
       if (n) raus.push({ thema: "anzahl", felder: ["anzahlVorschlaege"], hinweis: `Die ${n} im Satz ist vielleicht die Zahl der Haeuser, die sie vorgeschlagen haben will.`, probe: l.anzahlGelesen || this.reinerWert(s) ? { anzahlVorschlaege: n } : null });
     }
     // Gradfrage, Naechte und "Verpflegung ist egal": Thema da, Wert fehlt
-    if (l.spanneOffen && a.mindestGrad == null) {
-      const g = this.gradImText(this.zusageTeil(du, "ziel"), l.spanneOffen);
-      if (g != null) raus.push({ thema: "grad", felder: ["mindestGrad"], hinweis: `Gefragt war, wie warm es mindestens sein soll. Vielleicht meint sie ${g} Grad.`, probe: { mindestGrad: g } });
+    // Auch ein Wert, der gar nicht im Satz steht ("bis 15" -> 0), wird noch einmal gelesen (01.01.2027)
+    if (l.spanneOffen && (a.mindestGrad == null || !this.zahlSteht(Number(a.mindestGrad), du))) {
+      const g = this.gradImText(this.zusageTeil(du, "ziel"), l.spanneOffen), kalt = (a.richtung || p.richtung) === "kalt";
+      if (g != null && g !== a.mindestGrad) raus.push({ thema: "grad", felder: ["mindestGrad"], hinweis: kalt ? `Gefragt war, wie warm es hoechstens sein darf. Trag diese Grenze in mindestGrad ein. Vielleicht meint sie ${g} Grad.` : `Gefragt war, wie warm es mindestens sein soll. Vielleicht meint sie ${g} Grad.`, probe: { mindestGrad: g } });
     }
     const gemeldet = [].concat(a.selbst_genannt || []);
     if (gemeldet.some((x) => ["naechte", "dauer"].includes(x)) && a.naechte == null && a.wochen == null && !a.dauer_aenderung && p.naechte) {
@@ -1070,6 +1085,24 @@ const Werkzeugkasten = {
   },
   VERPFLEGUNG_EGAL: /\b(verpflegung|essen|pension)\b[^.!?]{0,30}\b(egal|offen|gleich|nicht (so )?wichtig)\b|\b(egal|offen)\b[^.!?]{0,20}\b(verpflegung|essen)\b/i,
   // Welche Gradzahl die Antwort auf die Gradfrage zu nennen scheint
+  /* Zwei Felder, eine Grenze (01.01.2027, Tom: "bis 15 wuerde ich sagen"). Das
+     Formular kannte nur "mindestens"; fuer eine Obergrenze gab es kein Feld, und
+     das Modell trug 0 ein. Im Stand bleibt es bei einer Grenze, die zur Richtung
+     gehoert: kalt heisst hoechstens, warm heisst mindestens. */
+  gradFelder(a, kern) {
+    const h = a.hoechstensGrad;
+    delete a.hoechstensGrad;
+    if (h == null || !Number.isFinite(Number(h))) return;
+    const l = kern.lauf, r = a.richtung || l.profil?.richtung || null;
+    if (r === "warm") {
+      kern.notieren("grad_obergrenze_warm", { wert: h });
+      // Steht die Gradfrage offen, kommt sie noch einmal; sonst sagt der Agent, dass es das nicht gibt
+      if (!l.spanneOffen && a.mindestGrad == null) this.grenzeSagen(kern, "ziel", `Bei warmen Zielen kann ich nur einstellen, wie warm es mindestens sein soll. Höchstens ${Math.round(Number(h))} Grad merke ich mir deshalb nicht.`);
+      return;
+    }
+    a.mindestGrad = Math.round(Number(h));
+    if (Array.isArray(a.selbst_genannt)) a.selbst_genannt = a.selbst_genannt.map((x) => (x === "hoechstensGrad" ? "mindestGrad" : x));
+  },
   gradImText(satz, spanne) {
     const nennt = (n) => new RegExp(`(^|[^0-9])${n}([^0-9]|$)`).test(satz), stufen = (spanne.stufen || []).filter(nennt);
     if (stufen.length === 1) return stufen[0];
@@ -2088,6 +2121,8 @@ const Werkzeugkasten = {
     if (grenze !== basisGrenze) stufe(grenze, jetztIds);
     stufe(weiter, dannIds);
     if (stufen.length < 2) return null;
+    // Kalt: nur die naechste Stufe. "Bis 24 Grad Wien, Mallorca, Teneriffa ..." will niemand, der "kalt" sagt (01.01.2027)
+    if (!warm) stufen.length = 2;
     const AB = warm ? "ab" : "bis";
     const erste = stufen[0];
     const kopf = erste.ids.length
@@ -2097,7 +2132,7 @@ const Werkzeugkasten = {
       ? `${warm ? "Ab" : "Bis"} ${st.grad} Grad ${st.ids.length > 1 ? "kämen" : "käme"} ${und(st.ids.map(mitGradName))} dazu`
       : `${AB} ${st.grad} Grad ${und(st.ids.map(mitGradName))}`)).join(", ");
     return {
-      satz: `${kopf} ${rest}. ${warm ? "Wie warm soll es mindestens sein?" : "Wie kalt darf es höchstens sein?"}`,
+      satz: `${kopf} ${rest}. ${warm ? "Wie warm soll es mindestens sein?" : "Bis wie viel Grad soll ich suchen?"}`,
       chips: stufen.map((st) => `${warm ? "Ab" : "Bis"} ${st.grad} Grad`),
       stufen: stufen.map((st) => st.grad),
       grenze, weiter, jetzt, dann,
@@ -4771,6 +4806,7 @@ const Werkzeugkasten = {
     if (!plan.etwasGemerkt && saetze.some((x) => this.QUITTUNG.test(x))) {
       return { ok: false, grund: "quittung_ohne_stand" };
     }
+    if (plan.lauf && saetze.some((x) => this.nichtGespeichert(x, plan.lauf))) return { ok: false, grund: "nicht_gespeichert" };
     if (plan.profil && saetze.some((x) => this.tagUnbelegt(x, plan.profil) || this.jahrUnbelegt(x, plan.profil))) return { ok: false, grund: "tag_unbelegt" };
     if (plan.lageGesagt && saetze.some((x) => !/\?/.test(x) && this.ANGEBOT_AUSSAGE.test(x))) {
       return { ok: false, grund: "eigene_menge" };
@@ -5523,6 +5559,8 @@ const Werkzeugkasten = {
     const FELDER = { preis: ["maxPreis", "budgetGesamt"], dauer: ["naechte"], reisende: ["personenGesamt", "erwachsene", "kinder", "kinderAlter"] };
     const bot = [String([...(l.verlauf || [])].reverse().find((n) => n.rolle === "bot")?.text || ""), String([...(l.gespraech || [])].reverse().find((n) => n.role === "assistant" && n.content)?.content || "")].join(" ");
     for (const [thema, felder] of Object.entries(FELDER)) {
+      // "das billigste": dafuer gibt es ein eigenes Feld, ein Betrag daneben waere geraten (01.01.2027)
+      if (thema === "preis" && a.preisGuenstig === true && !this.zahlGenannt("preis", letzte)) { for (const f of felder) delete a[f]; continue; }
       const roh = klein(gemeldet[thema]), wort = roh && klein(letzte).includes(roh) ? String(gemeldet[thema]).trim().slice(0, 40) : "";
       const werte = felder.filter((f) => a[f] != null && !(Array.isArray(a[f]) && !a[f].length) && JSON.stringify(a[f]) !== JSON.stringify(p[f === "personenGesamt" ? "personen" : f] ?? null) && !this.ausChip(kern, f));
       const genannt = this.zahlGenannt(thema, letzte);
@@ -5721,13 +5759,37 @@ const Werkzeugkasten = {
     const teile = Object.entries(werte || {}).filter(([f, w]) => w != null && !AUS.includes(f) && !(/Egal$/.test(f) && !w))
       .map(([f, w]) => this.wertWort(f, w)).filter((x) => x && !/^(true|false|null|undefined|\[object)/.test(x))
       .map((x) => x.replace(/^(Ab|Bis|Mit|Ohne|Ein|Eine|Nur|Im|Nach|Keine|Auch|Der|Die) /, (y) => y.toLowerCase()));
-    if (!teile.length) return werte?.zielOffen === true && Object.keys(werte).length === 1 ? "beim Reiseziel bist du offen" : null;
+    if (!teile.length) return werte?.zielOffen === true && Object.entries(werte).every(([f, w]) => f === "zielOffen" || w == null || (Array.isArray(w) && !w.length)) ? "beim Reiseziel bist du offen" : null;
     return teile.length > 1 ? `${teile.slice(0, -1).join(", ")} und ${teile[teile.length - 1]}` : teile[0];
   },
 
+  // Was ein gewaehlter Wert im Stand bewirkt; die Gegenstuecke desselben Themas fallen weg (01.01.2027)
+  wahlWerte(w, p) {
+    const gut = (p.kriterien || []).filter((k) => k.id !== "bewertung");
+    switch (Object.keys(w)[0]) {
+      case "maxPreis": case "budgetGesamt": return { maxPreis: null, budgetGesamt: null, preisEgal: null, preisGuenstig: null, ...w };
+      case "preisGuenstig": return { maxPreis: null, budgetGesamt: null, preisEgal: true, ...w };
+      case "preisEgal": return { maxPreis: null, budgetGesamt: null, preisGuenstig: null, ...w };
+      case "mindestbewertung": return { bewertungEgal: null, bewertungGut: null, ...w };
+      case "bewertungGut": return { mindestbewertung: null, bewertungEgal: true, kriterien: [...gut, { id: "bewertung", gewicht: 1 }], ...w };
+      case "bewertungEgal": return { mindestbewertung: null, bewertungGut: null, ...w };
+      case "verpflegung": return { verpflegungEgal: null, ...w };
+      case "verpflegungEgal": return { verpflegung: null, ...w };
+      case "typ": return { artEgal: false, artGenannt: true, ...w };
+      case "artEgal": return { typ: null, artGenannt: false, ...w };
+      case "zielId": return { zielOffen: false, zieleAuswahl: [], ...w };
+      case "zielOffen": return { zielId: null, zieleAuswahl: [], ...w };
+      case "flugAb": return { flugAbEgal: null, ...w };
+      case "flugAbEgal": return { flugAb: null, ...w };
+      default: return { ...w };
+    }
+  },
   // Wie ein Wert in der Rueckfrage heisst
   wertWort(feld, w) {
     switch (feld) {
+      case "mindestbewertung": return `Mindestens Note ${String(w).replace(".", ",")}`;
+      case "flugAbEgal": return w ? "Der Abflughafen ist dir egal" : "";
+      case "mindestGrad": return `${w} Grad`;
       case "kinder": return Number(w) === 0 ? "Keine Kinder" : Number(w) === 1 ? "Ein Kind" : `${w} Kinder`;
       case "zielId": return `Nach ${(typeof ZIEL_NACH_ID !== "undefined" ? ZIEL_NACH_ID[w]?.name : null) || w}`;
       case "zieleAuswahl": { const n = (Array.isArray(w) ? w : []).map((id) => (typeof ZIEL_NACH_ID !== "undefined" ? ZIEL_NACH_ID[id]?.name : null) || id); return n.length ? `Nach ${n.join(" oder ")}` : ""; }
@@ -5736,6 +5798,8 @@ const Werkzeugkasten = {
       case "monate": return (Array.isArray(w) ? w : [w]).map((m) => (typeof MONATSNAMEN !== "undefined" ? MONATSNAMEN[m - 1] : `Monat ${m}`)).join(" oder ");
       case "jahreszeit": return `Im ${{ fruehling: "Frühling", sommer: "Sommer", herbst: "Herbst", winter: "Winter" }[w] || w}`;
       case "preisEgal": return w ? "Der Preis ist dir egal" : "";
+      case "preisGuenstig": return w ? "So günstig wie möglich" : "";
+      case "bewertungGut": return w ? "Möglichst gute Bewertungen" : "";
       case "bewertungEgal": return w ? "Die Bewertung ist dir egal" : "";
       case "ausstattungEgal": return w ? "Die Ausstattung ist dir egal" : "";
       case "strandEgal": return w ? "Die Nähe zum Strand ist dir egal" : "";
@@ -7212,6 +7276,29 @@ const Werkzeugkasten = {
     l.jahrFrage = { jahr, zug: l.zugSeit };
     kern.notieren("jahr_zu_weit", { jahr });
   },
+  /* Bestaetigt der Satz etwas, das gar nicht gespeichert ist? (01.01.2027, Toms
+     Regel: keine Bestaetigung ohne Speicherung. "Bis 15 Grad ist also die
+     Obergrenze" - im Stand stand nichts.) Geprueft wird nur eine Bestaetigung:
+     Der Satz beginnt wie eine, oder er wiederholt eine Zahl, die die Person eben
+     genannt hat. Aussagen ueber Haeuser und Regionen sind nicht gemeint. */
+  BESTAETIGT: /^\s*(alles klar|okay|ok|gut|super|prima|perfekt|klar|verstanden|notiert|gemerkt|danke|dann|also|in ordnung|sehr gern|gern)\b|\balso\b|merke ich mir|notiere ich|obergrenze|untergrenze/i,
+  nichtGespeichert(satz, lauf) {
+    const s = String(satz || ""), p = lauf?.profil || {};
+    if (/\?\s*$/.test(s)) return false;
+    const du = String([...(lauf?.gespraech || [])].reverse().find((n) => n.role === "user")?.content || "");
+    const wie = this.BESTAETIGT.test(s), zahl = (x) => Number(String(x).replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
+    const grenze = "(?:h(?:ö|oe)chstens|maximal|mindestens|bis(?: zu)?|ab|unter|(?:ü|ue)ber)\\s+(?:rund |etwa |zu )?";
+    const offen = (re, erlaubt) => [...s.matchAll(re)].some((m) => { const n = zahl(m[1]); return Number.isFinite(n) && (wie || this.zahlSteht(n, du)) && !erlaubt.filter((x) => x != null).some((x) => Math.abs(Number(x) - n) < 0.001); });
+    const haus = typeof Kern !== "undefined" && Kern.regionenIm ? Kern.regionenIm(s.toLowerCase()).length > 0 : false;
+    const n = (p.erwachsene || 0) + (p.kinder || 0) || p.personen || 1;
+    if (!haus && offen(new RegExp(`${grenze}(-?\\d{1,2})\\s*(?:grad|°)`, "gi"), [p.mindestGrad])) return true;
+    if (offen(new RegExp(`${grenze}(\\d(?:[.,]\\d)?)(?:\\s*(?:sterne|als note|punkte))`, "gi"), [p.mindestbewertung, p.mindestSterne])) return true;
+    if (offen(new RegExp(`${grenze}(\\d[\\d.]*)\\s*(?:€|euro)`, "gi"), [p.maxPreis, p.budgetGesamt, p.preisProPerson, p.maxPreis && p.maxPreis / n, p.budgetGesamt && p.budgetGesamt / n, p.flugMaxPreis])) return true;
+    if (wie && offen(/(?<![\d.,-])(\d{1,2})\s+n(?:ä|ae)chte/gi, [p.naechte])) return true;
+    if (wie && !p.preisGuenstig && p.sortierung !== "preis" && /(g(ü|ue)nstigst|billigst)\w*\s+(preis|angebot|h(ä|ae)user|unterk)/i.test(s) && /\b(ich|wir)\b/i.test(s)) return true;
+    const wort = { halb: /halbpension/i, voll: /vollpension/i, ai: /all[\s-]*inclusive/i }, da = Object.keys(wort).filter((k) => wort[k].test(s));
+    return wie && da.length === 1 && p.verpflegung !== da[0] && !(lauf.letzteVorlage || []).length;
+  },
   tagUnbelegt(satz, p) {
     if (typeof MONATSNAMEN === "undefined" || /\?\s*$/.test(satz) || !this.QUITTUNG.test(satz)) return false;
     const da = new Set([p.anreise, p.von, p.bis, p.anreiseAb, p.anreiseBis].filter(Boolean).map((x) => `${Number(String(x).slice(8, 10))}.${Number(String(x).slice(5, 7))}`));
@@ -7351,7 +7438,7 @@ const Werkzeugkasten = {
     if (!p.monat) return null;
     // Der Monat kam vom Kern, nicht von der Person - dann gibt es auch keinen Tag
     // (ausser "ueber Ostern": das hat sie gesagt, nur gerechnet hat der Kern, 28.12.2026)
-    if (!p.vonPerson?.monat && lauf.zeitankerDatum?.name !== "Ostern") return null;
+    if (!p.vonPerson?.monat && !["Ostern", "Pfingsten"].includes(lauf.zeitankerDatum?.name)) return null;
     if (lauf.uebersprungen?.zeit) return null;
     /* Die Ausnahme fuer runde Angaben ist wieder weg.
        ------------------------------------------------------------------
@@ -7397,6 +7484,17 @@ const Werkzeugkasten = {
           satz: lauf.zeitankerDatum?.name === "Ostern" ? "Wollt ihr am Karfreitag oder am Ostersonntag anreisen?"
             : `Ostern ist am ${so.getDate()}. ${monat}. Wollt ihr am Karfreitag (${fr.getDate()}. ${monat}) oder am Ostersonntag (${so.getDate()}. ${monat}) anreisen?`,
           chips: [`Karfreitag, ${fr.getDate()}. ${monat}`, `Ostersonntag, ${so.getDate()}. ${monat}`] };
+      }
+    }
+    /* Pfingsten wie Ostern (01.01.2027, Tom: "ueber Pfingsten" wurde zweimal nach
+       dem Tag gefragt). Uebliche Anreise ist der Freitag oder Samstag davor. */
+    if (!lauf.osternGefragt && (lauf.zeitankerDatum?.name === "Pfingsten" || /\bpfingsten\b|pfingstwochenende/i.test(String(letzte || "")))
+      && !this.tagAusText(letzte)) {
+      const fr = this.osterDatum(47), sa = this.osterDatum(48);
+      if (fr.getMonth() + 1 === p.monat && sa.getMonth() + 1 === p.monat) {
+        lauf.osternGefragt = true;
+        return { stufe: Math.max(stufe, 1), satz: `Wollt ihr am Freitag, ${fr.getDate()}. ${monat}, oder am Samstag, ${sa.getDate()}. ${monat}, anreisen?`,
+          chips: [`Freitag, ${fr.getDate()}. ${monat}`, `Samstag, ${sa.getDate()}. ${monat}`] };
       }
     }
     // Ein lesbarer Tag ist eine Antwort, auch wenn "nein" darin steht
@@ -7682,7 +7780,7 @@ const Werkzeugkasten = {
      mit dem Stand, zu dem zuletzt gezeigt wurde (gezeigtWunsch). Gibt es ohne
      die gezeigten kein gleich grosses Set, duerfen sie wieder dabei sein. */
   wunschSchluessel(p) {
-    return JSON.stringify([this.seitenTyp(p), this.filterSchluessel(p), p.sortierung || null, (p.kriterien || []).map((k) => k.id).sort()]);
+    return JSON.stringify([this.seitenTyp(p), this.filterSchluessel(p), p.sortierung || null, (p.kriterien || []).map((k) => k.id).sort(), ...(p.preisGuenstig ? ["guenstig"] : [])]);
   },
   wunschNeu(kern) {
     const l = kern.lauf;
@@ -7708,6 +7806,39 @@ const Werkzeugkasten = {
       3. Gesamtbudget: 70 bis 100 Prozent davon. Wer 6.000 € nennt, sucht nicht
          fuer 2.000. Nicht, wenn es ausdruecklich guenstig sein soll. */
   BUDGET_AB: 0.7,
+  /* "Das billigste fuer uns" ist nicht "egal" (01.01.2027, Tom). Es gab nur eine
+     Zahl oder egal, also trug das Modell egal ein. preisGuenstig heisst: keine
+     Grenze, aber gesucht wird im guenstigsten Teil der passenden Haeuser
+     (vorratEingrenzen). bewertungGut ist dasselbe fuer "moeglichst die besten" und
+     zaehlt als Wunsch nach guten Bewertungen. Die Themen sind damit beantwortet,
+     deshalb steht intern auch das "egal"; gezeigt und gesagt wird das andere. */
+  GUENSTIG_ANTEILE: [0.2, 0.3, 0.4, 0.5],
+  bestesMerken(a, p, kern, setze) {
+    const neueGrenze = !!(a.maxPreis || a.budgetGesamt);
+    if (a.preisGuenstig === true) {
+      if (!p.preisGuenstig) this.grenzeSagen(kern, "preis", "Alles klar, dann suche ich zuerst unter den günstigsten Häusern, die zu euren Wünschen passen.".replace("euren", ((p.erwachsene || 0) + (p.kinder || 0)) > 1 ? "euren" : "deinen"));
+      setze("preisGuenstig", true);
+      if (neueGrenze) delete a.preisEgal; else a.preisEgal = true;
+    } else if (p.preisGuenstig && (a.preisGuenstig === false || a.preisEgal === true || neueGrenze)) { p.preisGuenstig = false; kern.notieren("wert_geloest", { feld: "preisGuenstig" }); }
+    if (a.bewertungGut === true) {
+      setze("bewertungGut", true);
+      if (!(p.kriterien || []).some((k) => k.id === "bewertung")) p.kriterien = [...(p.kriterien || []), { id: "bewertung", gewicht: 1 }];
+      if (a.mindestbewertung == null && !p.mindestbewertung) a.bewertungEgal = true; else delete a.bewertungEgal;
+    } else if (p.bewertungGut && (a.bewertungGut === false || a.bewertungEgal === true)) { p.bewertungGut = false; p.kriterien = (p.kriterien || []).filter((k) => k.id !== "bewertung"); kern.notieren("wert_geloest", { feld: "bewertungGut" }); }
+  },
+  // Der Satz vor dem Ansehen: der wirklich verwendete Anteil, nicht pauschal 20 Prozent
+  guenstigSatz(lauf) {
+    if (!lauf.profil?.preisGuenstig || lauf.guenstigAnteil === undefined) return "";
+    return lauf.guenstigAnteil ? ` Sie gehören preislich zu den günstigsten ${Math.round(lauf.guenstigAnteil * 100)} Prozent der Häuser, die zu ${((lauf.profil.erwachsene || 0) + (lauf.profil.kinder || 0)) > 1 ? "euren" : "deinen"} Wünschen passen.`
+      : " Allein unter den günstigsten gab es nicht genug vergleichbare Häuser, deshalb sind auch teurere dabei.";
+  },
+  // Der guenstigste Teil, Hotels und Ferienwohnungen getrennt; so eng, wie es fuer eine vergleichbare Auswahl reicht
+  guenstigster(liste, preis, anteil) {
+    const je = new Map();
+    for (const h of liste) if (preis(h) != null) je.set(h.type, [...(je.get(h.type) || []), h]);
+    const drin = new Set([...je.values()].flatMap((hs) => [...hs].sort((x, y) => preis(x) - preis(y)).slice(0, Math.ceil(hs.length * anteil)).map((h) => h.id)));
+    return liste.filter((h) => drin.has(h.id));
+  },
   vorratEingrenzen(kern, liste, wieViele, partnerFuer) {
     const l = kern.lauf, p = l.profil || {}, pC = new Map();
     const preis = (h) => { if (!pC.has(h.id)) pC.set(h.id, this.reisepreis(h, p)?.gesamt ?? null); return pC.get(h.id); };
@@ -7728,6 +7859,16 @@ const Werkzeugkasten = {
     }
     if (richtungFehlt) return { liste, richtungFehlt };
     const voll = Math.min(wieViele, zahl(da));
+    l.guenstigAnteil = null;
+    if (p.preisGuenstig && !(r && this.ANDERS[r.richtung]?.preis) && voll >= 2) {
+      const passend = da;
+      for (const anteil of this.GUENSTIG_ANTEILE) {
+        const hs = this.guenstigster(passend, preis, anteil);
+        if (zahl(hs) < voll) continue;
+        da = hs; l.guenstigAnteil = anteil; break;
+      }
+      kern.notieren("vorrat_guenstig", { vorher: passend.length, uebrig: da.length, anteil: l.guenstigAnteil });
+    }
     const versuch = (name, hs) => {
       if (hs.length === da.length) return;
       const gilt = voll >= 2 && zahl(hs) >= voll;
@@ -7736,7 +7877,7 @@ const Werkzeugkasten = {
     };
     const themen = typeof Politik === "undefined" ? [] : (p.kriterien || []).map((k) => Politik.kriterium(k.id)?.aspekt).filter(Boolean);
     if (themen.length && typeof Teilnoten !== "undefined") versuch("vorrat_themen", da.filter((h) => { const t = Teilnoten.roh(h); return themen.every((a) => { const x = this.aspektFuerHaus(h, a); return x && t[x] != null; }); }));
-    if (p.budgetGesamt && !(r && this.ANDERS[r.richtung]?.preis) && p.sortierung !== "preis" && !(p.kriterien || []).some((k) => k.id === "preis")) versuch("vorrat_budget", da.filter((h) => preis(h) != null && preis(h) >= p.budgetGesamt * this.BUDGET_AB));
+    if (p.budgetGesamt && !(r && this.ANDERS[r.richtung]?.preis) && p.sortierung !== "preis" && !p.preisGuenstig && !(p.kriterien || []).some((k) => k.id === "preis")) versuch("vorrat_budget", da.filter((h) => preis(h) != null && preis(h) >= p.budgetGesamt * this.BUDGET_AB));
     return { liste: da, richtungFehlt: null };
   },
   // Nur die Reisedaten sind anders: dieselben Haeuser, solange sie frei, bezahlbar und vergleichbar sind
@@ -7767,6 +7908,7 @@ const Werkzeugkasten = {
       kern.lauf.flugPreisVorZug = null;
       if ([...Werkzeugkasten.FLUG_WUNSCH, "flugSuche"].some((f) => a[f] != null) && typeof Kasse !== "undefined") { Werkzeugkasten.flugVorherMerken(kern); kern.lauf.flugPreisVorZug = kern.lauf.flugVorher?.preis ?? null; kern.lauf.flugVorher = null; }
       Werkzeugkasten.aktionenLesen(a, kern);
+      Werkzeugkasten.gradFelder(a, kern);
       const erinnerung = Werkzeugkasten.erinnern(a, kern);
       if (erinnerung) await erinnerung;
       Werkzeugkasten.aktionOhneLesung(a, kern);
@@ -7905,6 +8047,7 @@ const Werkzeugkasten = {
          Nachricht steht, wird nachgefragt statt still weitergemacht. */
       const netzRoh = Object.fromEntries(Werkzeugkasten.NETZ_FELDER.filter((f) => a[f] != null).map((f) => [f, a[f]]));
       if (typeof Absicherung !== "undefined" && Absicherung.lesung) await Absicherung.nachlesenAbwarten(a, kern);
+      if (typeof Absicherung !== "undefined" && Absicherung.kontrolle) await Absicherung.kontrolleAbwarten(a, kern);
       Werkzeugkasten.kernLesungAbgleichen(a, kern);   // Stufe 3 (07.12.2026)
       const netzDatum = a.anreise || a.von || null;
       // Was die zweite Lesung eingesetzt hat, faengt das Netz genauso auf (06.12.2026)
@@ -8179,7 +8322,7 @@ const Werkzeugkasten = {
         // Nur die Zusage (ABSPRACHE): "19 ist mir zu kalt" ist keine 19
         const letzteS = Werkzeugkasten.zusageTeil((kern.lauf.gespraech || []).filter((n) => n.role === "user").slice(-1)
           .map((n) => String(n.content || "")).join(" "), "ziel");
-        const nennt = (n) => new RegExp(`(^|[^0-9])${n}([^0-9]|$)`).test(letzteS);
+        const nennt = (n) => new RegExp(`(^|[^0-9])${n}([^0-9]|$)`).test(letzteS) || (Number.isFinite(n) && Werkzeugkasten.zahlSteht(n, letzteS));
         /* Eine eigene Zahl mit "Grad" (21.11.2026). Ben auf "Bei 19 Grad
            bleiben oder auf 15 gehen?": "lieber erst am 23 grad, aber
            dennoch wuerde ich gerne noch Lappland behalten". Gelesen wurden
@@ -8212,6 +8355,14 @@ const Werkzeugkasten = {
            angebotenen Zahlen noch "Grad" dastand. Steht die Zahl des
            Modells woertlich in der Antwort, ist nichts zu deuten. */
         else if (nennt(Math.round(Number(a.mindestGrad)))) spanneEigen = Math.round(Number(a.mindestGrad));
+        /* Ein Wert, der nicht dasteht, wird nicht gespeichert - dann bleibt die Frage
+           aber offen, statt dass der Agent weitermacht (01.01.2027, Tom: "bis 15" -> 0). */
+        else if (![spanne.weiter, spanne.grenze, ...(spanne.stufen || [])].includes(Math.round(Number(a.mindestGrad)))
+          || ![null, Math.round(Number(a.mindestGrad))].includes(Werkzeugkasten.gradImText(letzteS, spanne))) {
+          kern.lauf.spanneWieder = { ...spanne };
+          kern.notieren("grad_rueckfrage", { satz: letzteS.slice(0, 80), modell: a.mindestGrad });
+          delete a.mindestGrad;
+        }
         /* Die neue Grenze gleich in die Liste, damit ein Dazunehmen
            im selben Satz auf der richtigen Liste aufsetzt. Das eigentliche
            Setzen (mit Ansage) passiert unten wie bisher. */
@@ -8537,6 +8688,7 @@ const Werkzeugkasten = {
       for (const f of ["zielOffen", "artEgal", "preisEgal", "ausstattungEgal", "bewertungEgal", "strandEgal", "verpflegungEgal"]) {
         const EGAL_THEMA = { zielOffen: ["ziel"], artEgal: ["art"], preisEgal: ["preis"], ausstattungEgal: ["ausstattung", "gewichtung"], verpflegungEgal: ["verpflegung"], bewertungEgal: ["bewertung"], strandEgal: [] };
         if (kern.lauf.egalBestaetigt?.feld === f && kern.lauf.egalBestaetigt.zug === kern.lauf.zugSeit) continue;
+        if (Werkzeugkasten.nachgelesen(kern, f)) continue;
         if (a[f] === true && !offenGesagt && !steht(f, ...EGAL_THEMA[f]) && !Werkzeugkasten.ausChip(kern, f) && !(f === "artEgal" && (Werkzeugkasten.belegGilt(kern, "artEgal", true, a.belege) || gesagt(/(ferienwohnung|fewo|apartment|appartement|hotel)\w*.*\b(auch|ok|okay)\b|\bauch\b.*(ferienwohnung|fewo|apartment|appartement|hotel)/i, 1)))) {
           if (nurDas(f)) Werkzeugkasten.kandidatMerken(kern, EGAL_THEMA[f][0] || "ausstattung", { [f]: true });
           delete a[f]; verworfen.push(f);
@@ -8775,6 +8927,7 @@ const Werkzeugkasten = {
               text = `Ostern ist ${so.getFullYear()} schon ${lage} ${name}: Karfreitag ist der ${fr.getDate()}.${fr.getMonth() !== so.getMonth() && typeof MONATSNAMEN !== "undefined" ? ` ${MONATSNAMEN[fr.getMonth()]}` : ""}, Ostersonntag der ${so.getDate()}. ${name}. `
                 + `Ich suche deshalb im ${name}${lage === "Ende" && folge ? ` - je nach Dauer reicht die Reise dann in den ${folge}` : ""}.`;
             }
+            if (ank.name === "Pfingsten") kern.lauf.zeitankerDatum = { name: "Pfingsten", jahr: Werkzeugkasten.osterDatum(49).getFullYear() };
             /* "ueber Halloween" (27.12.2026, Tom): Der Tag steht fest, "wenn du einen
                anderen Monat im Kopf hast" ergibt da keinen Sinn. */
             if (!festAnreise && festT && !festT.gerechnet && ank.name !== "Ostern" && festT.monat === ank.monat) text = `${festT.name} ist am ${festT.tag}. ${name}. Wenn du an einem anderen Tag anreisen möchtest, sag Bescheid.`;
@@ -9598,7 +9751,8 @@ const Werkzeugkasten = {
           Werkzeugkasten.ableiten(kern, "anreise", `${grund}${festGesagt.name.replace(/^Ein Tag/, "ein Tag").replace(/^(\w)/, (c) => (grund ? c.toLowerCase() : c.toUpperCase()))} ist ${Werkzeugkasten.tagMitJahr(festGesagt.tag, festGesagt.monat)}. Damit rechne ich als Anreise - wenn du einen anderen Tag meinst, sag Bescheid.`);
         }
       }
-      if (a.anreise && !gesagt(Werkzeugkasten.TAG) && !beantwortet("anreise") && !festGesagt && !Werkzeugkasten.tagAusText(letzteRoh) && !Werkzeugkasten.tagVerschoben(p, letzteRoh)
+      if (a.anreise && !Werkzeugkasten.nachgelesen(kern, "anreise") && !(a.nachricht_art !== "frage" && Werkzeugkasten.tagAngeboten(kern, a.anreise))
+        && !gesagt(Werkzeugkasten.TAG) && !beantwortet("anreise") && !festGesagt && !Werkzeugkasten.tagAusText(letzteRoh) && !Werkzeugkasten.tagVerschoben(p, letzteRoh)
         && !Werkzeugkasten.belegGilt(kern, "anreise", a.anreise, a.belege)) {
         kern.notieren("anreise_verworfen", { anreise: a.anreise });
         if (nurDas("anreise") || (kern.lauf.gefragtVorher === "anreise" && a.nachricht_art !== "frage")) kern.lauf.anreiseVorlegen = kern.lauf.zugSeit;
@@ -9679,6 +9833,7 @@ const Werkzeugkasten = {
           kern.notieren("zeitraum_aus_anreise", { von: p.von, bis: p.bis });
         }
       }
+      Werkzeugkasten.bestesMerken(a, p, kern, setze);
       for (const f of ["preisEgal", "bewertungEgal", "strandEgal", "verpflegungEgal", "ausstattungEgal"]) if (a[f] !== undefined) setze(f, !!a[f]);
       // Auf die Wunschfrage gemeldet heisst das: kein (weiterer) Wunsch - dann ist das Thema durch (27.12.2026)
       if (a.ausstattungEgal === true && (kern.lauf.zuletztGefragt === "gewichtung" || kern.lauf.wunschEndeVermutet) && !kern.lauf.wuenscheGenug) {
@@ -12952,7 +13107,7 @@ const Werkzeugkasten = {
         }
         kern.sagen(vorne + (r.ids.length === 1
           ? `Ich sehe mir ${Werkzeugkasten.artEins(p, true)} jetzt genauer an.`
-          : `Ich sehe mir die ${zahl(r.ids.length)} jetzt der Reihe nach genauer an. Nach jedem sage ich dir Bescheid.`));
+          : `Ich sehe mir die ${zahl(r.ids.length)} jetzt der Reihe nach genauer an.${Werkzeugkasten.guenstigSatz(kern.lauf)} Nach jedem sage ich dir Bescheid.`));
         const weniger = passend < gewuenscht;
         if (weniger) kern.notieren("weniger_als_gewuenscht", { gewuenscht, vorgelegt: r.ids.length });
         // Die Adresse der Liste festhalten. Der Brotkrumenpfad auf der
@@ -13839,7 +13994,8 @@ const Werkzeugkasten = {
     zeit: ["monat", "monate", "jahreszeit", "monatUeberlassen", "von", "bis"],
     reisende: ["personenGesamt", "erwachsene", "kinder"],
     kinderAlter: ["kinderAlter"],
-    ziel: ["richtung", "ziel", "zielOffen", "mindestGrad"],
+    ziel: ["richtung", "ziel", "zielOffen", "mindestGrad", "hoechstensGrad"],
+    grad: ["mindestGrad", "hoechstensGrad"],   // die Gradfrage des Kerns (01.01.2027)
     art: ["typ", "artEgal"],
     dauer: ["naechte", "wochen", "dauer_aenderung"],
     flug: ["flug"],
@@ -13848,9 +14004,9 @@ const Werkzeugkasten = {
     anreise: ["anreise", "von", "bis", "anreiseAb", "anreiseBis"],
     vorgehen: ["vorgehen"],
     anzahl: ["anzahlVorschlaege"],
-    preis: ["maxPreis", "budgetGesamt", "preisEgal"],
+    preis: ["maxPreis", "budgetGesamt", "preisGuenstig", "preisEgal"],
     verpflegung: ["verpflegung", "verpflegungEgal"],
-    bewertung: ["mindestbewertung", "bewertungEgal"],   // Mindestnote (06.12.2026)
+    bewertung: ["mindestbewertung", "bewertungGut", "bewertungEgal"],   // Mindestnote (06.12.2026)
     /* Zwei Themen statt einem (19.11.2026).
        ----------------------------------------------------------------
        `wuensche` trug beides: den Schwerpunkt fuer die Bewertungen und
@@ -14145,7 +14301,7 @@ const Werkzeugkasten = {
       satz: ["Wie gut sollen die Gästebewertungen mindestens sein - ab 4,0, ab 4,5, oder ist dir das egal?",
         "Und bei den Bewertungen: Soll ich eine Mindestnote einstellen, etwa ab 4,0 oder ab 4,5?"],
       nochmal: "Soll ich bei der Gästenote eine Untergrenze einstellen, oder ist dir das egal?",
-      frage: "Welche Mindest-Gaestenote (mindestbewertung, z. B. 4.0 oder 4.5) - oder egal (bewertungEgal true).", chips: "Ab 4,0 | Ab 4,5 | Egal" },
+      frage: "Welche Mindest-Gaestenote (mindestbewertung, z. B. 4.0 oder 4.5) - moeglichst gut (bewertungGut true) oder egal (bewertungEgal true).", chips: "Ab 4,0 | Ab 4,5 | Egal" },
 
     preis: {
 
@@ -14171,7 +14327,7 @@ const Werkzeugkasten = {
         return `Hast du beim Preis eine feste Grenze, oder bist du da offen?${zusatz}`;
       },
       nochmal: "Gibt es eine Obergrenze, die ich einhalten soll?",
-      frage: "Ob sie beim Preis eine feste Grenze hat (gesamt fuer die Reise, oder pro Nacht, wenn sie das sagt) oder offen ist. Offen heisst preisEgal true. Eine Zahl ohne Zusatz ist das Gesamtbudget.", chips: "Feste Grenze | Offen" },
+      frage: "Ob sie beim Preis eine feste Grenze hat (gesamt fuer die Reise, oder pro Nacht, wenn sie das sagt) oder offen ist. Offen heisst preisEgal true, so guenstig wie moeglich heisst preisGuenstig true. Eine Zahl ohne Zusatz ist das Gesamtbudget.", chips: "Feste Grenze | Offen" },
 
     verpflegung: {
 
@@ -15307,7 +15463,8 @@ const Werkzeugkasten = {
     const passt = th ? this.regionenFuerRichtung(th, p) : [];
     const richtung = th && p.richtung === th.id && worte.some((w) => text.toLowerCase().includes(w)) && !fest.every((id) => passt.includes(id))
       && (zielfrage || /\b(doch|lieber|statt|stattdessen|umentschieden)\b/i.test(text));
-    if (!offen && !richtung) return;
+    // "überrasch mich" bei festem Ziel ging still unter (01.01.2027): nicht loeschen, sondern fragen
+    if (!offen && !richtung) { if (a.zielOffen === true && !a.richtung) this.kandidatMerken(kern, "ziel", { zielId: null, zielOffen: true, zieleAuswahl: [] }); return; }
     p.zielId = null; p.zieleAuswahl = []; p.zielOffen = true;
     if (richtung) p.zieleErlaubt = passt;
     if (p.vonPerson) { delete p.vonPerson.zielId; delete p.vonPerson.zieleAuswahl; }
@@ -16243,7 +16400,9 @@ const Werkzeugkasten = {
       chips, wirkung, kandidaten: kandidaten.map((k) => k.id) };
   },
 
+  leseSchluessel(lk) { const [A, B] = lk.werte.map((w) => this.wertWort(Object.keys(w)[0], Object.values(w)[0])); return `lesen:${lk.thema}:${A}:${B}`; },
   bestaetigungRueckfrage(p, lauf) {
+    if (p && lauf && (lauf.konfliktReihe || []).length && typeof Absicherung !== "undefined") Absicherung.konfliktDran(lauf);
     if (!p || !lauf || !(lauf.verworfenWert || lauf.zielKonflikt || lauf.leseKonflikt || lauf.grundlageFrage || lauf.offeneZahl || lauf.reisendeFrage || lauf.kandidatFrage || lauf.datumOffen || lauf.ersetzenFrage || lauf.ausstattungFrage || lauf.gruppeZuGross || lauf.nurHotelsFrage || lauf.flugWunschKern || lauf.haustierKern || (lauf.ausschlussKern || []).length || lauf.jahrFrage)) return null;
     const jetzt = lauf.zugSeit || lauf.runde || true;
     const frisch = (f) => lauf.verworfenWert?.[f] != null && (lauf.verworfenZug || {})[f] === jetzt;
@@ -16316,10 +16475,17 @@ const Werkzeugkasten = {
     }
     // Kern und Modell lesen dieselbe Antwort verschieden (ABSPRACHE, 25.11.2026)
     const lk = lauf.leseKonflikt;
-    if (lk && lk.zug === lauf.zugSeit) {
+    // Zwei Lesungen des Modells, zwei Ergebnisse: die Person waehlt (01.01.2027)
+    if (lk?.werte && lk.zug === lauf.zugSeit) {
+      const [A, B] = lk.werte.map((w) => this.wertWort(Object.keys(w)[0], Object.values(w)[0])), schl = `lesen:${lk.thema}:${A}:${B}`;
+      if (A && B && A !== B && !schonGefragt(schl)) return { grund: "bestaetigen", schluessel: schl, thema: lk.thema,
+        satz: `Kurz zur Sicherheit: ${A} oder ${B.replace(/^(Ab|Bis|Mit|Ohne|Nach|Ein|Eine|Keine|Die|Der|So|Möglichst|Mindestens|Höchstens) /, (x) => x.toLowerCase())}?`,
+        chips: [A, B], wirkung: { [A]: this.wahlWerte(lk.werte[0], p), [B]: this.wahlWerte(lk.werte[1], p) } };
+    } else if (lk && lk.zug === lauf.zugSeit) {
       // Eine Aenderung ohne Ausgangsdauer (24.12.2026)
       if (lk.fehlt) {
-        return schonGefragt("dauer:insgesamt") ? null : { grund: "bestaetigen", schluessel: "dauer:insgesamt", thema: lk.thema, satz: lk.satz, chips: [] };
+        const schl = lk.schluessel || "dauer:insgesamt";
+        return schonGefragt(schl) ? null : { grund: "bestaetigen", schluessel: schl, thema: lk.thema, satz: lk.satz, chips: [] };
       }
       const dauerWahl = lk.feld === "naechte" ? [lk.modell, lk.kern] : null;
       const schl = `lesen:${lk.feld}:${lk.kern}:${lk.modell}${lk.nachJa ? ":ja" : ""}`, A = this.wertWort(lk.feld, lk.modell), B = this.wertWort(lk.feld, lk.kern);
@@ -16541,7 +16707,7 @@ const Werkzeugkasten = {
   // zweite Vorlage derselben Haeuser
   vorlageSchluessel(p) {
     // Die Wuensche zaehlen fuer die Auswahl, nicht fuer die Filterspalte (17.12.2026)
-    return this.eckdatenSchluessel(p) + this.filterSchluessel(p) + JSON.stringify([p.sortierung || null, (p.kriterien || []).map((k) => k.id)]);
+    return this.eckdatenSchluessel(p) + this.filterSchluessel(p) + JSON.stringify([p.sortierung || null, (p.kriterien || []).map((k) => k.id), ...(p.preisGuenstig ? ["guenstig"] : [])]);
   },
 
   /* Was in der Filterspalte steht.

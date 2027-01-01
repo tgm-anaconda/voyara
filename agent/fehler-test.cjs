@@ -97,6 +97,7 @@ const THEMA_FELD = { zeit: ["monat"], dauer: ["naechte"], reisende: ["erwachsene
       if (!rueck && (l.alterZuHoch || []).length) rueck = { satz: "Kinder oder Erwachsene?" };
       if (!rueck && l.zielVorgemerkt) rueck = { satz: "Widerspruch Ziel" };
       if (!rueck && (p.zielVorgemerkt || (p.zieleVorgemerkt || []).length)) rueck = { satz: "Ziel vorgemerkt" };
+      if (!rueck && l.spanneWieder) rueck = { satz: "Gradfrage noch einmal" };   // v612: ein Wert, der nicht dasteht, wird nachgefragt
       fp = WK.fahrplan(p, l);
     } catch (e) { fehler = e.message; }
     p._frage = rueck?.satz || "";
