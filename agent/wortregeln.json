@@ -343,9 +343,21 @@
   "muster": 4,
   "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
  },
+ "werkzeugkasten:gegenGradSetzen": {
+  "muster": 2,
+  "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
+ },
+ "werkzeugkasten:gradFelder": {
+  "muster": 4,
+  "art": "uebersetzt die Felder des Modells in die Form des Kerns"
+ },
  "werkzeugkasten:gradImText": {
   "muster": 4,
   "art": "nur Hinweis fuer die zweite Lesung des Modells und Rueckfrage; setzt nichts"
+ },
+ "werkzeugkasten:gradWortPruefen": {
+  "muster": 3,
+  "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
  },
  "werkzeugkasten:grundlagePruefen": {
   "muster": 17,

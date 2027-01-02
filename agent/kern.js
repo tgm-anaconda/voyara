@@ -6515,7 +6515,7 @@ const Kern = {
     if (!(l.letzteVorlage || []).length && Werkzeuge.seite() !== "checkout") return null;
     let vorher; try { vorher = JSON.parse(l.standVorher); } catch { return null; }
     const gleich = (f) => JSON.stringify(vorher[f] ?? null) === JSON.stringify(p[f] ?? null);
-    const FILTER = ["typ", "zielId", "zieleAuswahl", "richtung", "mindestGrad", "maxPreis", "budgetGesamt", "ausstattung", "mindestbewertung", "maxStrand", "mindestSterne"];
+    const FILTER = ["typ", "zielId", "zieleAuswahl", "richtung", "mindestGrad", "gegenGrad", "maxPreis", "budgetGesamt", "ausstattung", "mindestbewertung", "maxStrand", "mindestSterne"];
     const buchung = this.BUCHUNG_FELDER.filter((f) => !gleich(f));
     const filter = FILTER.filter((f) => !gleich(f));
     if (!buchung.length && !filter.length) return null;

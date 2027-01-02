@@ -1336,7 +1336,7 @@ const Politik = {
          reinschreibt und die alle angezeigt werden." Bis hierher stand
          nur "eher kalt" - welche Regionen das gerade sind, sah niemand,
          und eine verlorene Region fiel nicht auf. */
-      const label = this.THEMEN.find((t) => t.id === profil.richtung)?.label || profil.richtung;
+      const label = ((profil.gegenGrad != null || (profil.mindestGrad != null && !["warm", "kalt"].includes(profil.richtung))) && typeof Werkzeugkasten !== "undefined" ? Werkzeugkasten.richtungWort(profil) : null) || this.THEMEN.find((t) => t.id === profil.richtung)?.label || profil.richtung;
       /* Regel 3a (26.11.2026): Eine Temperatur-Richtung hat ohne Monat
          keine Regionen. Gemeldet: auf "ich wuerde gerne in eine warme
          Region" stand sofort "Mallorca, Kreta, Algarve, Sardinien ..." da,

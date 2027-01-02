@@ -165,12 +165,20 @@ const Modell = {
   async nachlesen(koerper) {
     if (typeof window !== "undefined" && window.__voyaraDrehbuch) return window.__voyaraDrehbuch.nachlesen ? window.__voyaraDrehbuch.nachlesen(koerper) : null;
     if (this.aus) return null;
-    try {
-      const r = await fetch(this.PFAD, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ aufgabe: "nachlesen", ...koerper }) });
-      if (!r.ok) return null;
-      const d = await r.json();
-      return d?.ok ? d.gelesen : null;
-    } catch { return null; }
+    /* Die Kontrolllesung faengt fast alle Lesefehler ab (02.01.2027, breiter Test: ohne sie
+       bleiben zehnmal so viele unbemerkt). Scheitert sie schnell am Netz oder Server, folgt
+       ein zweiter Versuch; laenger gewartet wird dadurch nicht (Absicherung.WARTEN_MS). */
+    const von = Date.now(), nochmal = koerper?.thema === "kontrolle";
+    for (let versuch = 0; versuch < 2; versuch++) {
+      try {
+        const r = await fetch(this.PFAD, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ aufgabe: "nachlesen", ...koerper }) });
+        if (r.ok) { const d = await r.json(); return d?.ok ? d.gelesen : null; }
+        if (r.status < 429) return null;   // die Anfrage selbst passt nicht, Wiederholen hilft nicht
+      } catch { /* Netzfehler */ }
+      if (versuch || !nochmal || Date.now() - von > 2000) return null;
+      await new Promise((f) => setTimeout(f, 300));
+    }
+    return null;
   },
 
   /* Zweiter Durchlauf mit Erinnerung (27.12.2026, Tom: "Der Kern soll nur

@@ -94,9 +94,9 @@ const J = JSON.stringify, FELD = { maxStrandMeter: "maxStrand" };
   const pf = WK.osterDatum(49), lp = { profil: { monat: pf.getMonth() + 1, vonPerson: { monat: true } } }, d = WK.datumRueckfrage(lp.profil, lp, "gerne über pfingsten");
   if (WK.osterDatum(47).getMonth() === pf.getMonth()) { soll("Pfingsten: Freitag oder Samstag", /^Wollt ihr am Freitag, \d+\. \S+, oder am Samstag, \d+\. \S+, anreisen\?$/.test(d?.satz || ""), d?.satz); soll("Pfingsten nur einmal", !/Freitag/.test(WK.datumRueckfrage(lp.profil, lp, "gerne über pfingsten")?.satz || "")); }
 
-  // Obergrenze bei warmen Zielen: gesagt, nicht still verloren
+  // Obergrenze bei warmen Zielen: seit 02.01.2027 eine eigene Grenze (Tom: "warm, aber maximal 30 Grad")
   const lw = { profil: { ...basis, ...WARM, vonPerson: {} }, zugSeit: 1, gespraech: G("höchstens 28 grad") }, kw = kern(lw), aw = { hoechstensGrad: 28 }; WK.gradFelder(aw, kw);
-  soll("warm und Obergrenze wird gesagt", (lw.annahmeOffen || []).some((x) => /28 Grad/.test(x.text)) && aw.mindestGrad == null);
+  soll("warm und Obergrenze ist die zweite Grenze", aw.gegenGrad === 28 && aw.mindestGrad == null, aw);
 
   // So guenstig wie moeglich: guenstigster Teil, Hotels und Ferienwohnungen getrennt, Auswahl bleibt vergleichbar
   const preis = (q) => (h) => WK.preisRang(q)(h);

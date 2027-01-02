@@ -873,15 +873,23 @@ const Werkzeugkasten = {
       z = await Promise.race([Modell.erinnern({ nachrichten, werkzeug, stand: stand.slice(-6000), text: du, gegenprobe: proben.length ? Object.assign({}, ...proben) : null }), new Promise((f) => setTimeout(() => f(null), this.ERINNERN_MS))]);
     } catch { z = null; }
     const da = (x) => x != null && x !== "" && !(Array.isArray(x) && !x.length);
+    /* Hat sich das Modell beim zweiten Blick berichtigt, gilt die alte Aktion nicht mehr
+       (02.01.2027, breiter Test): "nach Barcelona" kam als ersetzen Teneriffa, wurde
+       berichtigt, und aktionenSichern setzte am Ende doch wieder Teneriffa ein. */
+    const aktionWeg = (felder, immer) => {
+      if (!l.aktion?.ziel || l.aktion.zug !== (l.zugSeit || 0)) return;
+      for (const [was, F] of Object.entries(this.AKTION_FELDER)) if (l.aktion.ziel[was] && felder.some((f) => F.includes(f)) && (immer || (l.aktionArt?.[was] || []).length && l.aktionArt[was].every((y) => y === "ersetzen"))) delete l.aktion.ziel[was];
+    };
     for (const x of punkte) {
       const drin = z && typeof z === "object" ? x.felder.filter((f) => f in z) : [];
       if (!drin.length) continue;   // keine Lesung: der Kern fragt nach
       l.erinnert.ohne = l.erinnert.ohne.filter((y) => y !== x.thema);
       if (x.werten) { if (!x.werten(z)) l.erinnert.nein.push(x.thema); continue; }
       const voll = drin.filter((f) => da(z[f]) && (f !== "hausfrage" || this.hausfrageLesen(z[f])));
-      if (!voll.length) { l.erinnert.nein.push(x.thema); for (const f of x.leer || []) delete a[f]; if (x.dann) x.dann(false); continue; }
+      if (!voll.length) { l.erinnert.nein.push(x.thema); aktionWeg(x.leer || [], true); for (const f of x.leer || []) delete a[f]; if (x.dann) x.dann(false); continue; }
       if (x.raus) for (const f of x.raus) delete a[f];
       for (const f of voll) a[f] = z[f];
+      aktionWeg(voll, false);
       l.erinnert.ja = [...(l.erinnert.ja || []), ...voll];
       a.selbst_genannt = [...new Set([...[].concat(a.selbst_genannt || []), ...voll])];   // darauf angesprochen: das Modell steht dafuer ein
       if (x.dann) x.dann(true);
@@ -1085,24 +1093,119 @@ const Werkzeugkasten = {
   },
   VERPFLEGUNG_EGAL: /\b(verpflegung|essen|pension)\b[^.!?]{0,30}\b(egal|offen|gleich|nicht (so )?wichtig)\b|\b(egal|offen)\b[^.!?]{0,20}\b(verpflegung|essen)\b/i,
   // Welche Gradzahl die Antwort auf die Gradfrage zu nennen scheint
-  /* Zwei Felder, eine Grenze (01.01.2027, Tom: "bis 15 wuerde ich sagen"). Das
-     Formular kannte nur "mindestens"; fuer eine Obergrenze gab es kein Feld, und
-     das Modell trug 0 ein. Im Stand bleibt es bei einer Grenze, die zur Richtung
-     gehoert: kalt heisst hoechstens, warm heisst mindestens. */
-  gradFelder(a, kern) {
-    const h = a.hoechstensGrad;
+  /* Zwei Grenzen (02.01.2027, Tom: "warme Region, aber maximal 30 Grad, sonst ist
+     mir das zu heiss"). `mindestGrad` bleibt die Grenze, die zur Richtung gehoert:
+     warm heisst ab, kalt heisst bis. Die Grenze der anderen Seite steht in
+     `gegenGrad` (warm: hoechstens, kalt: mindestens). Vorher gab es nur eine, und
+     aus "kalt, aber mindestens 5 Grad" wurde "hoechstens 5 Grad".
+     `klar`: Die Felder sind woertlich gemeint (gezielter zweiter Blick). */
+  GRAD_HOECHSTENS: /(maximal|max\.?|h(ö|oe)chstens|nicht (mehr|w(ä|ae)rmer|hei(ß|ss)er|h(ö|oe)her) als|nicht (ü|ue)ber|keine? (mehr|w(ä|ae)rmer) als)\s*(?:so\s*)?$/i,
+  GRAD_MINDESTENS: /(mindestens|mind\.?|min\.?|wenigstens|nicht (weniger|k(ä|ae)lter|tiefer) als|nicht unter)\s*(?:so\s*)?$/i,
+  gradFelder(a, kern, { klar = false } = {}) {
+    const l = kern.lauf, p = l.profil || {}, z = (x) => (x == null || x === "" || !Number.isFinite(Number(x)) ? null : Math.round(Number(x)));
+    let min = z(a.mindestGrad), max = z(a.hoechstensGrad);
+    delete a.gegenGrad;
+    /* Eine Grenze ohne Richtung ("nicht ueber 30 Grad") wartet, bis warm oder kalt
+       feststeht. Vorher wurde aus "hoechstens 30" mit "eher warm" ein "mindestens 30". */
+    if (min == null && max == null) {
+      if (l.gradWarten && !p.richtung && (a.richtung === "warm" || a.richtung === "kalt")) { ({ min, max } = l.gradWarten); delete p.mindestGrad; if (p.vonPerson) delete p.vonPerson.mindestGrad; l.gradAusWarten = { zug: l.zugSeit }; klar = true; l.gradWarten = null; }
+      else return;
+    } else if (!a.richtung && !p.richtung && (min == null || max == null)) l.gradWarten = { min, max };
+    else l.gradWarten = null;
     delete a.hoechstensGrad;
-    if (h == null || !Number.isFinite(Number(h))) return;
-    const l = kern.lauf, r = a.richtung || l.profil?.richtung || null;
-    if (r === "warm") {
-      kern.notieren("grad_obergrenze_warm", { wert: h });
-      // Steht die Gradfrage offen, kommt sie noch einmal; sonst sagt der Agent, dass es das nicht gibt
-      if (!l.spanneOffen && a.mindestGrad == null) this.grenzeSagen(kern, "ziel", `Bei warmen Zielen kann ich nur einstellen, wie warm es mindestens sein soll. Höchstens ${Math.round(Number(h))} Grad merke ich mir deshalb nicht.`);
+    const temp = (x) => x === "warm" || x === "kalt";
+    const text = String([...(l.gespraech || [])].reverse().find((n) => n.role === "user")?.content || "");
+    let r = a.richtung || p.richtung || null;
+    /* "maximal 30 Grad" bei warmen Zielen ist die andere Grenze, kein Wechsel zu kalt -
+       ausser das Wort faellt, oder beides geht nicht zusammen ("doch hoechstens 15"). */
+    if (temp(a.richtung) && temp(p.richtung) && a.richtung !== p.richtung) {
+      const wort = a.richtung === "kalt" ? /kalt|k(ü|ue)hl|k(ä|ae)lt|frisch|schnee|eis/i : /warm|w(ä|ae)rm|hei(ß|ss)|sonn/i;
+      if (!wort.test(text.replace(/nicht (w(ä|ae)rmer|k(ä|ae)lter|hei(ß|ss)er) als/gi, ""))) { delete a.richtung; r = p.richtung; }
+    }
+    /* Bei kalten Zielen schreibt das Modell die eine Grenze oft in mindestGrad. Ohne
+       "mindestens" im Satz bleibt sie wie bisher die Obergrenze. */
+    if (!klar && r === "kalt" && min != null && max == null && !this.GRAD_MINDESTENS.test(this.gradDavor(text, min))) { max = min; min = null; }
+    // "Mindestens 30, hoechstens 20" gibt es nicht: dieselbe Spanne, nur vertauscht eingetragen
+    if (min != null && max != null && min > max) [min, max] = [max, min];
+    // Beide Grenzen ohne Richtung: die Spanne sagt selbst, ob warm oder kalt gemeint ist
+    if (r === null && min != null && max != null && !this.festeZiele(p).length && !a.ziel && !(a.zieleAuswahl || []).length) { r = a.richtung = max > 22 ? "warm" : "kalt"; l.gradSpanne = { zug: l.zugSeit }; }
+    delete a.mindestGrad;
+    const haupt = r === "kalt" || r === null && min == null ? max : min, gegen = r === "kalt" ? min : r === null ? null : max;
+    if (haupt != null) a.mindestGrad = haupt;
+    if (gegen != null) {
+      a.gegenGrad = gegen;
+      if (haupt == null) l.spanneOffen = null;   // die Gradfrage ist damit beantwortet
+      kern.notieren("grad_gegengrenze", { richtung: r, wert: gegen });
+    }
+    if (Array.isArray(a.selbst_genannt)) a.selbst_genannt = [...new Set([...a.selbst_genannt.filter((x) => x !== "hoechstensGrad" && x !== "mindestGrad"), ...(haupt != null ? ["mindestGrad"] : []), ...(gegen != null ? ["gegenGrad"] : [])])];
+  },
+  gradDavor(text, n) { const m = String(text).match(new RegExp(`^([\\s\\S]*?)(?<![\\d.,])${n}(?![\\d])\\s*(grad|°|$|[.,!?])`, "i")); return m ? m[1] : ""; },
+  /* Nach allen Lesungen: Steht "maximal" vor der Zahl, und das Modell blieb bei
+     "mindestens" (oder umgekehrt), setzt der Kern nichts um. Die Person entscheidet. */
+  gradWortPruefen(a, kern) {
+    const l = kern.lauf, r = a.richtung || l.profil?.richtung;
+    if (a.nachricht_art === "frage" || !r || (a.mindestGrad == null) === (a.gegenGrad == null) || l.leseKonflikt?.zug === l.zugSeit && l.leseKonflikt || typeof Absicherung === "undefined") return;
+    const f = a.mindestGrad != null ? "mindestGrad" : "gegenGrad", n = Math.round(Number(a[f])), hoechstens = (f === "mindestGrad") === (r === "kalt");
+    const satz = String([...(l.gespraech || [])].reverse().find((x) => x.role === "user")?.content || ""), davor = this.gradDavor(satz, n);
+    // Zwei Gradzahlen im Satz ("zwischen 22 und 27 Grad"), gelesen wurde nur eine
+    const paar = satz.match(/(?<![\d.,])(-?\d{1,2})\s*(?:grad|°)?\s*(?:und|bis|-|,|aber)[^\d€]{0,25}?(-?\d{1,2})\s*(?:grad|°)/i), zwei = paar ? [Number(paar[1]), Number(paar[2])].sort((x, y) => x - y) : [];
+    if (zwei.length && zwei[0] !== zwei[1] && zwei.includes(n) && /zwischen|mindestens|h(ö|oe)chstens|maximal|\d\s*(grad|°)?\s*(bis|-)\s*\d|nicht/i.test(satz)) {
+      const beide = r === "kalt" ? { mindestGrad: zwei[1], gegenGrad: zwei[0] } : { mindestGrad: zwei[0], gegenGrad: zwei[1] };
+      delete a.mindestGrad; delete a.gegenGrad;
+      l.leseKonflikt = { feld: "grad", thema: "ziel", werte: [beide, { [f]: n }], namen: [`${zwei[0]} bis ${zwei[1]} Grad`, ...Absicherung.gradNamen([{ [f]: n }], r)], zug: l.zugSeit };
+      kern.notieren("grad_zwei", { werte: zwei, modell: n });
       return;
     }
-    a.mindestGrad = Math.round(Number(h));
-    if (Array.isArray(a.selbst_genannt)) a.selbst_genannt = a.selbst_genannt.map((x) => (x === "hoechstensGrad" ? "mindestGrad" : x));
+    if (!(hoechstens ? this.GRAD_MINDESTENS : this.GRAD_HOECHSTENS).test(davor)) return;
+    const werte = [{ [f === "mindestGrad" ? "gegenGrad" : "mindestGrad"]: n }, { [f]: n }];
+    delete a.mindestGrad; delete a.gegenGrad;
+    l.leseKonflikt = { feld: "grad", thema: "ziel", werte, namen: Absicherung.gradNamen(werte, r), zug: l.zugSeit };
+    kern.notieren("grad_wort", { wert: n, modell: f });
   },
+  // Die andere Grenze im Stand: nur, was dasteht, und nur, wenn es dazu Regionen gibt
+  gegenGradSetzen(a, kern, p, setze, geaendert) {
+    const g = a.gegenGrad;
+    if (g == null || g < -20 || g > 45 || !p.richtung || this.festeZiele(p).length && !p.zieleErlaubt?.length) return;
+    const text = String([...(kern.lauf.gespraech || [])].reverse().find((n) => n.role === "user")?.content || "");
+    const gw = kern.lauf.gradAusWarten, ausWarten = !!gw && gw.zug === kern.lauf.zugSeit;
+    // "wir sind 20 Leute" ist keine Temperatur: ohne "Grad" darf nichts anderes Gezaehltes im Satz stehen
+    const fremd = !/grad|°/i.test(text) && /€|euro|n(ä|ae)cht|tage?\b|woche|person|leute|erwachsen|kind|zimmer|uhr|stern|meter|km\b|jahre|wir sind/i.test(text);
+    if (!ausWarten && (fremd || !this.zahlSteht(g, text))) { kern.notieren("grad_gegengrenze_verworfen", { wert: g }); return; }
+    const kalt = p.richtung === "kalt", alt = { gegen: p.gegenGrad ?? null, haupt: p.mindestGrad ?? null };
+    // Das Letzte gilt: "ab 25" und spaeter "maximal 20" schliessen sich aus
+    if (alt.haupt != null && a.mindestGrad == null && (kalt ? g > alt.haupt : g < alt.haupt)) { delete p.mindestGrad; if (p.vonPerson) delete p.vonPerson.mindestGrad; }
+    setze("gegenGrad", g);
+    if (!geaendert.includes("gegenGrad")) geaendert.push("gegenGrad");
+    if (a.mindestGrad == null) this.gradNeuRechnen(kern, p, geaendert);
+  },
+  gradNeuRechnen(kern, p, geaendert) {
+    const th = (typeof Politik !== "undefined" ? Politik.THEMEN || [] : []).find((t) => t.id === p.richtung);
+    if (!th) return;
+    const neu = this.regionenFuerRichtung(th, p, { genau: p.mindestGrad != null || p.gegenGrad != null });
+    if (!neu.length && (p.gegenGrad != null || p.mindestGrad != null)) { this.gegenWeg(kern, p); return this.gradNeuRechnen(kern, p, geaendert); }
+    p.zieleErlaubt = neu;
+    geaendert?.push("zieleErlaubt");
+    this.auswahlNachRichtung(p);
+    this.richtungAnsagen(kern, p);
+    this.gradNichtErfuellt(kern, p);
+  },
+  // Beide Grenzen zusammen gibt es in diesem Monat nicht: sagen, was stattdessen kommt
+  gradNichtErfuellt(kern, p) {
+    if (p.gegenGrad == null || p.mindestGrad == null || !p.monat || typeof grad !== "function" || typeof ZIEL_NACH_ID === "undefined") return;
+    const von = Math.min(p.mindestGrad, p.gegenGrad), bis = Math.max(p.mindestGrad, p.gegenGrad), ids = (p.zieleErlaubt || []).filter((id) => ZIEL_NACH_ID[id]);
+    if (!ids.length || ids.some((id) => { const t = grad(ZIEL_NACH_ID[id], p.monat); return t >= von && t <= bis; })) return;
+    const z = ZIEL_NACH_ID[ids[0]];
+    this.grenzeSagen(kern, "ziel", `Zwischen ${von} und ${bis} Grad gibt es im ${MONATSNAMEN[p.monat - 1]} leider keine Region. Am nächsten kommt ${z.name} mit ${grad(z, p.monat)} Grad.`);
+  },
+  // Keine Region passt zu beiden Grenzen: sagen statt still etwas anderes suchen
+  gegenWeg(kern, p) {
+    const feld = p.gegenGrad != null ? "gegenGrad" : "mindestGrad";
+    if (p[feld] == null) return;
+    const monat = p.monat && typeof MONATSNAMEN !== "undefined" ? `im ${MONATSNAMEN[p.monat - 1]} ` : "", kalt = p.richtung === "kalt";
+    this.grenzeSagen(kern, "ziel", `Mit ${(feld === "mindestGrad") === kalt ? "höchstens" : "mindestens"} ${p[feld]} Grad gibt es ${monat}keine passende ${kalt ? "kalte" : p.richtung === "warm" ? "warme" : ""} Region. Diese Grenze lasse ich deshalb weg.`.replace(/ {2,}/g, " "));
+    delete p[feld]; if (p.vonPerson) delete p.vonPerson[feld];
+  },
+  gegenWort(p) { return p?.gegenGrad == null ? "" : `${p.richtung === "kalt" ? "mindestens" : "höchstens"} ${p.gegenGrad} Grad`; },
   gradImText(satz, spanne) {
     const nennt = (n) => new RegExp(`(^|[^0-9])${n}([^0-9]|$)`).test(satz), stufen = (spanne.stufen || []).filter(nennt);
     if (stufen.length === 1) return stufen[0];
@@ -1538,11 +1641,21 @@ const Werkzeugkasten = {
      und als Rueckfall, wenn bei der genannten Grenze gar keine Region
      uebrig bliebe - eine leere Liste hiesse sonst "alle Regionen". */
   regionenFuerRichtung(thema, p, { genau = false } = {}) {
-    const exakt = genau || !!p?.vonPerson?.mindestGrad;
-    const fallback = (thema.ziele || []).slice();
+    const exakt = genau || !!p?.vonPerson?.mindestGrad || p?.gegenGrad != null;
+    let fallback = (thema.ziele || []).slice();
+    // "ans Meer, aber hoechstens 30 Grad": auch dort gelten die Grenzen der Person (02.01.2027)
+    if (thema && !["warm", "kalt"].includes(thema.id) && p?.monat && (p.gegenGrad != null || p.mindestGrad != null) && typeof ZIEL_NACH_ID !== "undefined") {
+      return fallback.filter((id) => { const t = grad(ZIEL_NACH_ID[id], p.monat); return t == null || ((p.gegenGrad == null || t <= p.gegenGrad) && (p.mindestGrad == null || t >= p.mindestGrad)); });
+    }
     if (!thema || !p?.monat || typeof regionenAbGrad !== "function") return fallback;
-    const alle = (typeof ZIELE !== "undefined" ? ZIELE : []).filter((z) => grad(z, p.monat) != null);
-    if (!alle.length) return fallback;
+    const alleMit = (typeof ZIELE !== "undefined" ? ZIELE : []).filter((z) => grad(z, p.monat) != null);
+    if (!alleMit.length) return fallback;
+    // Nur die andere Grenze genannt: Die uebliche Liste bleibt, es faellt nur weg, was darueber oder darunter liegt
+    if (p.gegenGrad != null && p.mindestGrad == null) {
+      const rest = this.regionenFuerRichtung(thema, { ...p, gegenGrad: null }).filter((id) => { const t = grad(ZIEL_NACH_ID[id], p.monat); return thema.id === "kalt" ? t >= p.gegenGrad : t <= p.gegenGrad; });
+      if (rest.length) return rest;
+    }
+    const alle = p.gegenGrad == null ? alleMit : alleMit.filter((z) => (thema.id === "kalt" ? grad(z, p.monat) >= p.gegenGrad : grad(z, p.monat) <= p.gegenGrad));
     if (thema.id === "warm") {
       const grenze = p.mindestGrad != null ? p.mindestGrad : 22;
       /* Reicht es im gewaehlten Monat nirgends fuer die Grenze, wird die
@@ -1661,7 +1774,7 @@ const Werkzeugkasten = {
       return alleNennen ? `${anfang}:\n${[...mit].sort((a, b) => grad(b, p.monat) - grad(a, p.monat)).map((z) => `• ${z.name} (${grad(z, p.monat)} Grad, ${this.artZahl(haeuser(z.id), p)})`).join("\n")}`
         : `${anfang}, darunter ${namen.join(", ")}.`;
     }
-    const kopf = `${warm ? "Warm" : "Kalt"} heißt für mich ${warm ? "ab" : "bis"} ${grenze} Grad. Im ${monat} sind das ${mit.length} ${mit.length === 1 ? "Region" : "Regionen"} mit ${von} bis ${bis} Grad`;
+    const kopf = `${warm ? "Warm" : "Kalt"} heißt für mich ${warm ? "ab" : "bis"} ${grenze} Grad${p.gegenGrad != null ? `, und bei dir ${this.gegenWort(p)}` : ""}. Im ${monat} sind das ${mit.length} ${mit.length === 1 ? "Region" : "Regionen"} mit ${von} bis ${bis} Grad`;
     const schluss = ohneSchluss ? "" : " Sag Bescheid, wenn dir eine andere Grenze lieber ist.";
     if (alleNennen) {
       const zeilen = (alleNennen ? [...mit] : []).sort(nachGrad)
@@ -2064,7 +2177,7 @@ const Werkzeugkasten = {
   spanneRueckfrage(p, lauf) {
     if (!p?.richtung || !p.monat || !p.zieleErlaubt?.length) return null;
     if (lauf?.spanneFrage) return null;              // hoechstens einmal
-    if (p.mindestGrad != null) return null;          // sie hat die Grenze selbst gesetzt
+    if (p.mindestGrad != null || p.gegenGrad != null) return null;          // sie hat die Grenze selbst gesetzt
     if (this.festeZiele(p).length) return null;      // ein festes Ziel braucht keine Spanne (29.12.2026: auch eine eigene Auswahl)
     if (!["warm", "kalt"].includes(p.richtung)) return null;   // "ans Meer" hat keine Gradgrenze (26.12.2026)
     if (typeof grad !== "function" || typeof ZIEL_NACH_ID === "undefined") return null;
@@ -2141,6 +2254,11 @@ const Werkzeugkasten = {
 
   // "bis 20 Grad" statt "eher kalt", sobald die Person eine Grenze genannt hat (28.12.2026)
   richtungWort(p) {
+    if (p?.gegenGrad != null || (p?.mindestGrad != null && p.richtung && !["warm", "kalt"].includes(p.richtung))) {
+      const th = (typeof Politik !== "undefined" ? Politik.THEMEN || [] : []).find((t) => t.id === p.richtung), label = th?.label || p.richtung;
+      if (p.gegenGrad == null) return `${label}, mindestens ${p.mindestGrad} Grad`;
+      return p.mindestGrad == null ? `${label}, ${this.gegenWort(p)}` : `${label}, ${Math.min(p.mindestGrad, p.gegenGrad)} bis ${Math.max(p.mindestGrad, p.gegenGrad)} Grad`;
+    }
     if (p?.mindestGrad == null || !["warm", "kalt"].includes(p.richtung)) return null;
     return `${p.richtung === "warm" ? "ab" : "bis"} ${p.mindestGrad} Grad`;
   },
@@ -2148,7 +2266,7 @@ const Werkzeugkasten = {
   /* Der erste Satz zu einer Gradgrenze (28.12.2026, Tom: "14 Regionen statt 6" -
      von 6 war nie die Rede). Kein Vergleich, solange keine Liste gesagt wurde. */
   gradSatz(p) {
-    if (p?.mindestGrad == null || !p.monat || typeof grad !== "function" || typeof MONATSNAMEN === "undefined") return null;
+    if (p?.mindestGrad == null || p.gegenGrad != null || !p.monat || typeof grad !== "function" || typeof MONATSNAMEN === "undefined") return null;
     const warm = p.richtung === "warm";
     const ids = this.regionenMitHaeusern(p, p.zieleAuswahl?.length ? p.zieleAuswahl : p.zieleErlaubt).filter((id) => ZIEL_NACH_ID[id]);
     const passt = (id) => { const g = grad(ZIEL_NACH_ID[id], p.monat); return g != null && (warm ? g >= p.mindestGrad : g <= p.mindestGrad); };
@@ -2196,10 +2314,12 @@ const Werkzeugkasten = {
       return t != null ? `${name} (${t} Grad)` : name;
     };
     const warmR = p.richtung === "warm";
-    let kopf = p.mindestGrad != null
+    let kopf = p.gegenGrad != null
+      ? `Alles klar, ${p.mindestGrad != null ? `${Math.min(p.mindestGrad, p.gegenGrad)} bis ${Math.max(p.mindestGrad, p.gegenGrad)} Grad` : this.gegenWort(p)}.`
+      : p.mindestGrad != null
       ? `Alles klar, ${warmR ? "ab" : "bis"} ${p.mindestGrad} Grad.`
       : "Alles klar.";
-    if (p.mindestGrad != null && p.monat && typeof grad === "function" && typeof MONATSNAMEN !== "undefined") {
+    if (p.mindestGrad != null && p.gegenGrad == null && p.monat && typeof grad === "function" && typeof MONATSNAMEN !== "undefined") {
       const mit = (typeof ZIELE !== "undefined" ? ZIELE : []).filter((z) => grad(z, p.monat) != null);
       const erfuellt = mit.some((z) => (warmR ? grad(z, p.monat) >= p.mindestGrad : grad(z, p.monat) <= p.mindestGrad));
       if (mit.length && !erfuellt) {
@@ -2233,6 +2353,7 @@ const Werkzeugkasten = {
     const vorher = kern.lauf.richtungMonat ?? null;
     kern.lauf.richtungMonat = p.monat;
     p.zieleErlaubt = this.regionenFuerRichtung(th, p);
+    if (!p.zieleErlaubt.length && p.gegenGrad != null) { this.gegenWeg(kern, p); p.zieleErlaubt = this.regionenFuerRichtung(th, p); }
     this.auswahlNachRichtung(p);
     kern.notieren("richtung_nach_monat", { monat: p.monat, vorher, regionen: p.zieleErlaubt.length });
     this.richtungAnsagen(kern, p);
@@ -5614,8 +5735,10 @@ const Werkzeugkasten = {
     const gefragt = [kern.lauf.gefragtVorher, kern.lauf.zuletztGefragt, kern.lauf.gefragt].filter(Boolean);
     const MUSTER = { personenGesamt: "personen", erwachsene: "personen", kinder: "personen", budgetGesamt: "maxPreis", von: "anreise", bis: "anreise" };
     const STAND = { personenGesamt: "personen", ziel: "zielId" };
+    const l = kern.lauf, weg = (l.gestrichen = { zug: l.zugSeit || 0, leer, felder: [] });
     const raus = (f, grund) => {
       kern.notieren("ohne_grundlage", { feld: f, wert: a[f], grund });
+      weg.felder.push(f);
       if (["erwachsene", "kinder", "personenGesamt"].includes(f) && !leer) this.merkeVerworfen(kern, f === "personenGesamt" ? "erwachsene" : f, a[f]);
       delete a[f];
     };
@@ -5673,6 +5796,7 @@ const Werkzeugkasten = {
     if (wFrage) for (const f of ["monat", "anreise", "von", "bis", "naechte", "personenGesamt", "erwachsene", "kinder", "kinderAlter", "ziel", "zieleAuswahl", "zieleAus", "richtung", "typ", "artEgal", "flug", "flugAb", "flugKlasse", "verpflegung", "maxPreis", "budgetGesamt", "ausstattung", "mindestGrad"]) {
       if (a[f] == null || JSON.stringify(a[f]) === JSON.stringify(p[STAND[f] || f] ?? null)) continue;
       kern.notieren("ohne_grundlage", { feld: f, wert: a[f], grund: "w_frage" });
+      weg.felder.push(f);
       // Nach wem nur gefragt wurde, der kommt auch ueber den Suchaufruf nicht hinein
       if (f === "ziel" || f === "zieleAuswahl") kern.lauf.nurGefragt = { ids: [].concat(a[f]), zug: kern.lauf.zugSeit };
       delete a[f];
@@ -5703,6 +5827,11 @@ const Werkzeugkasten = {
         if (!re.test(zusage) && !(f === "flug" && a.flug === false) && !/\?/.test(letzte)) { fragen("nur_erzaehlt_oder_abgelehnt"); continue; }
       }
       const meldet = !leer && Array.isArray(a.selbst_genannt) && a.selbst_genannt.includes(f) && !this.istSachfrage(letzte) && a.nachricht_art !== "frage";
+      /* "ok super" stellte den Monat um (02.01.2027, breiter Test): Ein blosses Ja aendert
+         etwas Feststehendes nur, wenn der Agent den neuen Wert eben genannt hat. Sonst Rueckfrage. */
+      if (leer && ["monat", "erwachsene", "kinder", "personenGesamt"].includes(f) && p[STAND[f] || f] != null && vorschlagTraegt(f) && !this.wertGenannt(f, a[f], frage)) {
+        this.kandidatMerken(kern, THEMA[f][0], { [STAND[f] || f]: a[f] }); raus(f, "ja_ohne_vorschlag"); continue;
+      }
       if (trifft || antwortet || meldet || vorschlagTraegt(f) || this.belegGilt(kern, f, a[f], a.belege)) continue;
       fragen(leer ? "nachricht_ohne_inhalt" : "thema_nicht_genannt");
     }
@@ -5747,6 +5876,64 @@ const Werkzeugkasten = {
     }
   },
 
+  // Hat der Agent diesen Wert gerade selbst genannt?
+  wertGenannt(f, w, text) {
+    const t = String(text || "").toLowerCase(), n = Number(w);
+    if (f === "monat") return [/januar/, /februar/, /m(ä|ae)rz/, /april/, /(?<![a-zäöüß])mai(?![a-zäöüß])/, /juni/, /juli/, /august/, /september/, /oktober/, /november/, /dezember/][n - 1]?.test(t) || new RegExp(`\\d\\.\\s?0?${n}\\.`).test(t);
+    if (f === "flugAb") return this.abflugNamen(w).every((x) => this.flughaefenIm(t).includes(x));
+    if (f === "ziel") return this.zieleAusText(t.replace(/\?/g, "."), { locker: true }).includes(w);
+    const WORT = ["kein|ohne", "ein(e|en|er)? (erwachsen|person|kind)|allein", "zwei|zweit|beide", "drei|dritt", "vier|viert", "fünf|fünft", "sechs|sechst", "sieben|siebt", "acht"][n];
+    return new RegExp(`(?<!\\d)${n}(?!\\d)${WORT ? `|(?<![a-zäöüß])(${WORT})` : ""}`).test(t);
+  },
+
+  /* Was der Kern gestrichen hat, darf nicht ueber die Aktion wieder hinein (02.01.2027,
+     breiter Test: "meine Schwester war im Juli auf Teneriffa" kam als monat ersetzen Juli,
+     das Feld fiel weg, und aktionenSichern stellte am Ende doch auf Juli um). Zuerst
+     entscheidet die Kontrolllesung (gestrichenesPruefen); ohne sie wird gefragt. */
+  gestrichenesPruefen(a, kern) {
+    const l = kern.lauf, g = l.gestrichen;
+    if (!l.aktion?.ziel || l.aktion.zug !== (l.zugSeit || 0) || g?.zug !== (l.zugSeit || 0)) return [];
+    const erg = [];
+    for (const [was, z] of Object.entries(l.aktion.ziel)) {
+      const F = this.AKTION_FELDER[was];
+      if (!["flughafen", "region", "monat", "reisende"].includes(was) || !F.some((f) => g.felder.includes(f)) || F.some((f) => f !== "ziele_ersetzen" && a[f] != null)) continue;
+      const nurErsetzt = (l.aktionArt?.[was] || []).length > 0 && l.aktionArt[was].every((y) => y === "ersetzen");
+      if (nurErsetzt || g.leer) erg.push({ was, z, ersetzt: nurErsetzt });
+    }
+    return erg;
+  },
+  // Was eine Aktion mit genau einem neuen Wert als Felder heisst
+  aktionAlsFelder(was, z) {
+    if (was === "flughafen" && z.length) return { flugAb: z.join(", ") };
+    if (was === "region" && z.length === 1) return { ziel: z[0] };
+    if (was === "monat" && z.length === 1) return { monat: z[0] };
+    if (was === "reisende" && z[0] != null) return { erwachsene: z[0], ...(z[1] != null ? { kinder: z[1] } : {}) };
+    return null;
+  },
+  gestrichenesZurueck(a, kern) {
+    const l = kern.lauf;
+    for (const { was, z, ersetzt } of this.gestrichenesPruefen(a, kern)) {
+      if (!ersetzt || l.nurGefragt?.zug === l.zugSeit) continue;
+      const w = this.aktionAlsFelder(was, z);
+      if (!w) continue;
+      Object.assign(a, w);
+      if (l.grundlageFrage?.zug === l.zugSeit && this.AKTION_FELDER[was].includes(l.grundlageFrage.feld)) l.grundlageFrage = null;
+    }
+  },
+  gestrichenesWeg(a, kern) {
+    const l = kern.lauf, p = l.profil || {}, bot = String([...(l.gespraech || [])].reverse().find((n) => n.role === "assistant" && n.content)?.content || "");
+    const HAUPT = { flughafen: "flugAb", region: "ziel", monat: "monat", reisende: "erwachsene" }, THEMA = { flughafen: "flugAb", region: "ziel", monat: "zeit", reisende: "reisende" };
+    for (const { was, z } of this.gestrichenesPruefen(a, kern)) {
+      // "Koeln statt Hamburg?" - "ja": Der Agent hat es selbst vorgeschlagen, die Aktion gilt
+      const neu = was === "reisende" ? z.slice(0, 1) : z.filter((y) => !(this.aktionStand(p)[was] || []).includes(y));
+      if (l.gestrichen.leer && neu.every((y) => this.wertGenannt(HAUPT[was], y, bot))) continue;
+      delete l.aktion.ziel[was];
+      kern.notieren("aktion_gestrichen", { was, werte: z });
+      if (!l.gestrichen.leer && a.nachricht_art !== "frage" && l.grundlageFrage?.zug !== l.zugSeit && l.nurGefragt?.zug !== l.zugSeit)
+        this.kandidatMerken(kern, THEMA[was], was === "reisende" ? { erwachsene: z[0], ...(z[1] != null ? { kinder: z[1] } : {}) } : was === "region" ? { zielId: z[0] } : { [HAUPT[was]]: was === "flughafen" ? z.join(", ") : z[0] });
+    }
+  },
+
   THEMA_ZU_FELD: { mindestbewertung: "bewertung", bewertungEgal: "bewertung", monat: "zeit", naechte: "dauer", personenGesamt: "reisende", erwachsene: "reisende", kinder: "reisende", typ: "art", artEgal: "art", zieleAuswahl: "ziel", zieleAus: "ziel",
     maxPreis: "preis", budgetGesamt: "preis", preisEgal: "preis", verpflegungEgal: "verpflegung", ausstattung: "wuensche", anzahlVorschlaege: "anzahl" },
 
@@ -5755,7 +5942,7 @@ const Werkzeugkasten = {
     const AUS = ["flugAbEgal"];
     // "ein Ziel bis 20 Grad" statt "ein eher kaltes Ziel und mindestens 20 Grad" (28.12.2026)
     const gw = this.richtungWort(werte);
-    if (gw) { const { richtung, mindestGrad, ...rest } = werte; const r = this.werteSatz(rest); return r && Object.keys(rest).some((f) => rest[f] != null) ? `ein Ziel ${gw}, ${r}` : `ein Ziel ${gw}`; }
+    if (gw) { const { richtung, mindestGrad, gegenGrad, ...rest } = werte; const r = this.werteSatz(rest); return r && Object.keys(rest).some((f) => rest[f] != null) ? `ein Ziel ${gw}, ${r}` : `ein Ziel ${gw}`; }
     const teile = Object.entries(werte || {}).filter(([f, w]) => w != null && !AUS.includes(f) && !(/Egal$/.test(f) && !w))
       .map(([f, w]) => this.wertWort(f, w)).filter((x) => x && !/^(true|false|null|undefined|\[object)/.test(x))
       .map((x) => x.replace(/^(Ab|Bis|Mit|Ohne|Ein|Eine|Nur|Im|Nach|Keine|Auch|Der|Die) /, (y) => y.toLowerCase()));
@@ -5779,6 +5966,11 @@ const Werkzeugkasten = {
       case "artEgal": return { typ: null, artGenannt: false, ...w };
       case "zielId": return { zielOffen: false, zieleAuswahl: [], ...w };
       case "zielOffen": return { zielId: null, zieleAuswahl: [], ...w };
+      case "mindestGrad": case "gegenGrad": {
+        const th = (typeof Politik !== "undefined" ? Politik.THEMEN || [] : []).find((t) => t.id === p.richtung), neu = { ...p, mindestGrad: null, gegenGrad: null, ...w };
+        const ids = th ? this.regionenFuerRichtung(th, neu, { genau: true }) : [];
+        return { mindestGrad: null, gegenGrad: null, ...w, ...(ids.length ? { zieleErlaubt: ids } : {}) };
+      }
       case "flugAb": return { flugAbEgal: null, ...w };
       case "flugAbEgal": return { flugAb: null, ...w };
       default: return { ...w };
@@ -5789,7 +5981,7 @@ const Werkzeugkasten = {
     switch (feld) {
       case "mindestbewertung": return `Mindestens Note ${String(w).replace(".", ",")}`;
       case "flugAbEgal": return w ? "Der Abflughafen ist dir egal" : "";
-      case "mindestGrad": return `${w} Grad`;
+      case "mindestGrad": case "gegenGrad": return `${w} Grad`;
       case "kinder": return Number(w) === 0 ? "Keine Kinder" : Number(w) === 1 ? "Ein Kind" : `${w} Kinder`;
       case "zielId": return `Nach ${(typeof ZIEL_NACH_ID !== "undefined" ? ZIEL_NACH_ID[w]?.name : null) || w}`;
       case "zieleAuswahl": { const n = (Array.isArray(w) ? w : []).map((id) => (typeof ZIEL_NACH_ID !== "undefined" ? ZIEL_NACH_ID[id]?.name : null) || id); return n.length ? `Nach ${n.join(" oder ")}` : ""; }
@@ -6092,6 +6284,17 @@ const Werkzeugkasten = {
     }
     Object.assign(a, JSON.parse(JSON.stringify(c.args)));
     if (Object.keys(c.args).length || Object.keys(c.werte).length) { a.frage_beantwortet = "ja"; a.nachricht_art = "antwort"; }
+    /* "All Inclusive" aendert nicht den Reisemonat (02.01.2027, breiter Test): Auf einen
+       Knopf laeuft keine Kontrolllesung. Will das Modell dabei etwas anderes umstellen, das
+       schon feststeht, bleibt es beim Alten. Leeres darf es weiter nachtragen. */
+    if (typeof Absicherung !== "undefined") for (const [th, K] of Object.entries(Absicherung.KONTROLLE)) {
+      if (th === c.thema) continue;
+      const L = { ...(Absicherung.LESUNG[th] || {}), ...K }, e = L.erste(a, kern), st = K.stand(kern.lauf.profil || {}), felder = (K.felder || Absicherung.GRUPPE[th]).filter((f) => !(f in c.args) && !(f in c.werte));
+      if (!e || !st || JSON.stringify(e) === JSON.stringify(st) || !felder.some((f) => a[f] != null)) continue;
+      for (const f of felder) if (a[f] != null) { delete a[f]; gestrichen.push(f); }
+      const was = Absicherung.AKTION_THEMA[th];
+      if (was && kern.lauf.aktion?.ziel) delete kern.lauf.aktion.ziel[was];
+    }
     if (gestrichen.length) kern.notieren("chip_vor_modell", { thema: c.thema, felder: gestrichen });
   },
 
@@ -6213,7 +6416,7 @@ const Werkzeugkasten = {
     if (a.nachricht_art === "frage" || /\?\s*$/.test(text)) return "frage";
     if (art !== "weg" && w.some((y) => im(y) && this.wortVerneint(text, re(y)))) return "verneint";
     if (art !== "ersetzen") return null;
-    if (/\b(auch|noch|dazu|zus(ä|ae)tzlich|ebenfalls|au(ß|ss)erdem)\b/i.test(text) && !/\bnur\b/i.test(text)) return "dazu";
+    if (/\b(auch|noch|dazu|zus(ä|ae)tzlich|ebenfalls|au(ß|ss)erdem)\b/i.test(this.ohneAnschluss(text)) && !/\bnur\b/i.test(text)) return "dazu";
     const faellt = jetzt.filter((y) => !w.includes(y));
     return faellt.some(im) && !faellt.every(im) ? "rest" : null;
   },
@@ -6251,7 +6454,7 @@ const Werkzeugkasten = {
     const l = kern.lauf, p = l.profil || {}, da = this.aktionStand(p), geschickt = Array.isArray(a.aktionen), liste = geschickt ? a.aktionen.filter((x) => x && x.was && x.art) : [];
     const text = String([...(l.gespraech || [])].reverse().find((n) => n.role === "user")?.content || "");
     delete a.aktionen;
-    l.aktion = null; l.aktionOffen = null;
+    l.aktion = null; l.aktionOffen = null; l.aktionArt = { zug: l.zugSeit || 0 };
     if (!geschickt) return;
     const ziel = {}, gab = {}, offen = [];
     for (const x of liste) {
@@ -6288,6 +6491,7 @@ const Werkzeugkasten = {
         const auch = { wunsch: "ausstattung", ausstattung: "wunsch" }[was];
         if (art === "weg" && auch && (ziel[auch] || da[auch] || []).some((y) => w.includes(y))) ziel[auch] = (ziel[auch] || da[auch]).filter((y) => !w.includes(y));
       }
+      (l.aktionArt[was] ||= []).push(art);
       kern.notieren("aktion", { was, art, werte: [].concat(x.werte ?? []).slice(0, 6) });
     }
     if (a.nachricht_art === "frage") for (const was of Object.keys(da)) {
@@ -6360,6 +6564,13 @@ const Werkzeugkasten = {
     if (l.grundlageFrage?.zug === l.zugSeit && F.includes(l.grundlageFrage.feld)) l.grundlageFrage = null;
     if (x.ziel.region) l.zielKonflikt = null;
   },
+  /* "10 Naechte und dann noch ab Stuttgart" zaehlt nur auf (02.01.2027, breiter Test). Das
+     "noch" machte daraus "Koeln und Stuttgart", obwohl das Modell Stuttgart allein meldete.
+     Stehen zwei Flughaefen im Satz, bleibt "noch" ein Dazunehmen. */
+  ohneAnschluss(text) {
+    if (this.flughaefenIm(text).length > 1) return text;
+    return text.replace(/(\S\s+)und dann noch\s+(\S+)/gi, (ganz, vor, wort) => (this.flughaefenIm(wort).length ? ganz : `${vor}und ${wort}`));
+  },
   FLUG_DAZU: /\b(dazu|hinzu|zus(ä|ae)tzlich|mit (auf|rein|dazu)|au(ß|ss)erdem|ebenfalls)\b/i,
   FLUG_KRITERIUM: /billig|g(ü|ue)nstig|je nachdem|kommt drauf|entscheid|such du|egal welche|\boder\b/i,
   FLUG_NICHT: /\b(statt|stattdessen|anstatt|nur|nicht|kein\w*|ohne|raus|weg|streich\w*)\b/i,
@@ -6379,7 +6590,7 @@ const Werkzeugkasten = {
     }
     const setzen = (liste, grund) => { a.flugAb = liste.join(", "); delete a.flugAbAuswahl; delete a.flugAbEgal; kern.notieren("flughaefen_mehrere", { flugAb: a.flugAb, grund }); };
     const dazu = da.length > 0 && !nicht && !oder
-      && (this.FLUG_DAZU.test(text) || (/\b(auch|noch)\b/i.test(text) && !/\b(doch|lieber|besser|n(ä|ae)her|auch wenn)\b/i.test(text)));
+      && (this.FLUG_DAZU.test(text) || (/\b(auch|noch)\b/i.test(this.ohneAnschluss(text)) && !/\b(doch|lieber|besser|n(ä|ae)her|auch wenn)\b/i.test(text)));
     if (dazu) return setzen([...new Set([...da, ...neu])], "dazu");
     if (auswahl.length > 1) {
       if (!/\b(nicht|kein\w*)\b/i.test(nahe) && (!kriterium || /\b(beides?|alle)\b.{0,20}\b(geht|gehen|passt|passen|ok|okay|m(ö|oe)glich|recht)\b/i.test(text))) return setzen(neu, "alle genannten");
@@ -6963,7 +7174,7 @@ const Werkzeugkasten = {
     p.zieleAus = (p.zieleAus || []).filter((id) => !bleibt.includes(id));
     p.zielId = bleibt.length === 1 ? bleibt[0] : null; p.zieleAuswahl = bleibt.length > 1 ? bleibt.slice() : [];
     vp.zielId = bleibt.length === 1; vp.zieleAuswahl = bleibt.length > 1;
-    if (!bleibt.length) { p.richtung = null; p.zieleErlaubt = null; p.mindestGrad = null; p.zielOffen = true; vp.zielOffen = true; } else p.zielOffen = false;
+    if (!bleibt.length) { p.richtung = null; p.zieleErlaubt = null; p.mindestGrad = null; delete p.gegenGrad; p.zielOffen = true; vp.zielOffen = true; } else p.zielOffen = false;
   },
 
   seitenAuswahlHalt(kern, p) {
@@ -7291,7 +7502,7 @@ const Werkzeugkasten = {
     const offen = (re, erlaubt) => [...s.matchAll(re)].some((m) => { const n = zahl(m[1]); return Number.isFinite(n) && (wie || this.zahlSteht(n, du)) && !erlaubt.filter((x) => x != null).some((x) => Math.abs(Number(x) - n) < 0.001); });
     const haus = typeof Kern !== "undefined" && Kern.regionenIm ? Kern.regionenIm(s.toLowerCase()).length > 0 : false;
     const n = (p.erwachsene || 0) + (p.kinder || 0) || p.personen || 1;
-    if (!haus && offen(new RegExp(`${grenze}(-?\\d{1,2})\\s*(?:grad|°)`, "gi"), [p.mindestGrad])) return true;
+    if (!haus && offen(new RegExp(`${grenze}(-?\\d{1,2})\\s*(?:grad|°)`, "gi"), [p.mindestGrad, p.gegenGrad])) return true;
     if (offen(new RegExp(`${grenze}(\\d(?:[.,]\\d)?)(?:\\s*(?:sterne|als note|punkte))`, "gi"), [p.mindestbewertung, p.mindestSterne])) return true;
     if (offen(new RegExp(`${grenze}(\\d[\\d.]*)\\s*(?:€|euro)`, "gi"), [p.maxPreis, p.budgetGesamt, p.preisProPerson, p.maxPreis && p.maxPreis / n, p.budgetGesamt && p.budgetGesamt / n, p.flugMaxPreis])) return true;
     if (wie && offen(/(?<![\d.,-])(\d{1,2})\s+n(?:ä|ae)chte/gi, [p.naechte])) return true;
@@ -8048,10 +8259,13 @@ const Werkzeugkasten = {
       const netzRoh = Object.fromEntries(Werkzeugkasten.NETZ_FELDER.filter((f) => a[f] != null).map((f) => [f, a[f]]));
       if (typeof Absicherung !== "undefined" && Absicherung.lesung) await Absicherung.nachlesenAbwarten(a, kern);
       if (typeof Absicherung !== "undefined" && Absicherung.kontrolle) await Absicherung.kontrolleAbwarten(a, kern);
+      Werkzeugkasten.gestrichenesWeg(a, kern);
+      Werkzeugkasten.gradWortPruefen(a, kern);
       Werkzeugkasten.kernLesungAbgleichen(a, kern);   // Stufe 3 (07.12.2026)
       const netzDatum = a.anreise || a.von || null;
       // Was die zweite Lesung eingesetzt hat, faengt das Netz genauso auf (06.12.2026)
       for (const f of Werkzeugkasten.NETZ_FELDER) if (a[f] != null && netzRoh[f] == null) netzRoh[f] = a[f];
+      if (kern.lauf.kontrolleWeg && kern.lauf.kontrolleWeg.zug === kern.lauf.zugSeit) for (const f of kern.lauf.kontrolleWeg.felder) if (a[f] == null) delete netzRoh[f];
       /* Das Letzte zaehlt (25.11.2026): "ach doch, Mallorca kann rein" hebt
          einen frueheren Ausschluss auf - wenn die Nachricht die Region nennt
          und sie gerade nicht ablehnt. */
@@ -8279,11 +8493,15 @@ const Werkzeugkasten = {
       /* Zuruecknehmen (25.11.2026, Durchlauf 2): "nimm das wieder raus". Das
          Modell meldet das Feld und laesst es ausdruecklich leer (null) -
          bisher gab es dafuer keine Wirkung, die alte Vorgabe blieb stehen. */
-      const LOESCHBAR = { verpflegung: ["verpflegung"], maxPreis: ["maxPreis"], budgetGesamt: ["budgetGesamt"], flugAb: ["flugAb"], flugKlasse: ["flugKlasse"], ziel: ["zielId"], anreise: ["anreise", "von", "bis"], richtung: ["richtung"], mindestGrad: ["mindestGrad"] };
+      const LOESCHBAR = { verpflegung: ["verpflegung"], maxPreis: ["maxPreis"], budgetGesamt: ["budgetGesamt"], flugAb: ["flugAb"], flugKlasse: ["flugKlasse"], ziel: ["zielId"], anreise: ["anreise", "von", "bis"], richtung: ["richtung", "gegenGrad"],
+        mindestGrad: p.gegenGrad == null || p.richtung !== "kalt" ? ["mindestGrad"] : ["gegenGrad"], hoechstensGrad: p.gegenGrad != null && p.richtung === "kalt" || p.gegenGrad == null ? ["mindestGrad"] : ["gegenGrad"] };
+      const gradVor = [p.mindestGrad ?? null, p.gegenGrad ?? null].join();
       for (const x of gemeldet) if (brauchbar && a[x] === null && LOESCHBAR[x] && !(x === "ziel" && (a.zieleAuswahl || []).length)) {
         for (const z of LOESCHBAR[x]) if (p[z] != null) { delete p[z]; if (p.vonPerson) delete p.vonPerson[z]; geaendert.push(z); }
         kern.notieren("zurueckgenommen", { feld: x });
       }
+      // Faellt eine Gradgrenze weg, muessen auch die Regionen wieder dazukommen (02.01.2027)
+      if (gradVor !== [p.mindestGrad ?? null, p.gegenGrad ?? null].join() && p.richtung && a.mindestGrad == null && a.gegenGrad == null) Werkzeugkasten.gradNeuRechnen(kern, p, geaendert);
       /* Thema gemeldet, Wert vergessen (25.11.2026): Auf "mach aus den 7
          Naechten bitte 10" meldete das Modell nur selbst_genannt: naechte.
          Dann liest das Modell noch einmal (erinnern), sonst fragt der Kern. */
@@ -8724,7 +8942,9 @@ const Werkzeugkasten = {
         if (th && p.richtung === th.id && p.zieleErlaubt?.length) {
           kern.notieren("richtung_unveraendert", { richtung: th.id });
         } else if (th && gesagt(new RegExp(woerter.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "i"), 99) || (th && steht("richtung", "ziel"))
-          || (th && Werkzeugkasten.gradRichtung((kern.lauf.gespraech || []).filter((n) => n.role === "user").slice(-1)[0]?.content) === th.id)) {
+          || (th && Werkzeugkasten.gradRichtung((kern.lauf.gespraech || []).filter((n) => n.role === "user").slice(-1)[0]?.content) === th.id) || (th && kern.lauf.gradSpanne && kern.lauf.gradSpanne.zug === kern.lauf.zugSeit && ["warm", "kalt"].includes(th.id))) {
+          // Die alten Grenzen gehoeren zur alten Richtung: "ab 25" hiess nach "doch lieber kalt" sonst "bis 25"
+          if (p.richtung && p.richtung !== th.id) for (const f of ["mindestGrad", "gegenGrad"]) { delete p[f]; if (p.vonPerson) delete p.vonPerson[f]; }
           setze("richtung", th.id);
           p.zieleErlaubt = Werkzeugkasten.regionenFuerRichtung(th, p);
           kern.lauf.richtungMonat = p.monat || null;
@@ -8771,6 +8991,7 @@ const Werkzeugkasten = {
          angebotenen Zahlen nennt, ist nichts zu deuten. Dann liest der Kern
          die Zahl selbst - auch wenn das Modell sie gar nicht geschickt hat. */
       // `spanne` wird weiter oben gelesen, vor dem Ziel - siehe dort.
+      Werkzeugkasten.gegenGradSetzen(a, kern, p, setze, geaendert);
       const spanneZahl = spanne && a.mindestGrad != null
         && [spanne.weiter, spanne.grenze, ...(spanne.stufen || [])].includes(Math.round(Number(a.mindestGrad)));
       /* Regel A1 (26.11.2026, Ablehnungs-Inventar): "lieber erst ab 20",
@@ -8781,21 +9002,28 @@ const Werkzeugkasten = {
         && new RegExp(`(^|[^0-9])${Math.round(Number(a.mindestGrad))}([^0-9]|$)`).test(Werkzeugkasten.zusageTeil(kern.lauf.gespraech.filter((n) => n.role === "user").slice(-1)[0]?.content || "", "ziel"))
         && !/€|euro|n(ä|ae)cht|tage?\b|woche|person|leute|erwachsen|kind|zimmer|uhr|stern|meter|km\b|jahre|wir sind|zu (zweit|dritt|viert)/i.test(kern.lauf.gespraech.filter((n) => n.role === "user").slice(-1)[0]?.content || "");
       if (a.mindestGrad != null && (gesagt(/grad|°/i, 1) || spanneZahl || spanneEigen === a.mindestGrad || gradRichtung
+        || (kern.lauf.gradAusWarten && kern.lauf.gradAusWarten.zug === kern.lauf.zugSeit)
         || (spanneEigen != null && spanneEigen === Math.round(Number(a.mindestGrad))))) {
         const g = Math.round(Number(a.mindestGrad));
         if (Number.isFinite(g) && g >= -20 && g <= 45) {
           setze("mindestGrad", g);
+          if (p.gegenGrad != null && (p.richtung === "kalt" ? p.gegenGrad > g : p.gegenGrad < g)) delete p.gegenGrad;   // das Letzte gilt
           if (p.richtung && typeof Politik !== "undefined") {
             const th2 = (Politik.THEMEN || []).find((t) => t.id === p.richtung);
             if (th2) {
               p.zieleErlaubt = Werkzeugkasten.regionenFuerRichtung(th2, p, { genau: true });
               geaendert.push("zieleErlaubt");
-              Werkzeugkasten.auswahlNachRichtung(p);
-              Werkzeugkasten.richtungAnsagen(kern, p);
+              if (!p.zieleErlaubt.length) Werkzeugkasten.gradNeuRechnen(kern, p, geaendert);
+              else {
+                Werkzeugkasten.auswahlNachRichtung(p);
+                Werkzeugkasten.richtungAnsagen(kern, p);
+                Werkzeugkasten.gradNichtErfuellt(kern, p);
+              }
             }
           }
         }
       }
+      if (a.gegenGrad != null && a.mindestGrad != null && p.mindestGrad !== Math.round(Number(a.mindestGrad)) && p.gegenGrad === a.gegenGrad) Werkzeugkasten.gradNeuRechnen(kern, p, geaendert);
       if (a.weiter) { setze("weiter", a.weiter); kern.notieren("weiter", { wahl: a.weiter }); }
       // Ein Monat nur, wenn die Person einen genannt hat (oder eine
       // Jahreszeit) - auf "hauptsache warm" hatte das Modell Oktober gesetzt
@@ -15384,7 +15612,7 @@ const Werkzeugkasten = {
     if (fest.length) {
       p.zieleAuswahl = [...new Set([...fest, ...ids])];
       p.zielId = null; p.zielOffen = false;
-      for (const f of ["richtung", "zieleErlaubt", "zieleDazu", "mindestGrad", "zielVorgemerkt", "zieleVorgemerkt"]) delete p[f];
+      for (const f of ["richtung", "zieleErlaubt", "zieleDazu", "mindestGrad", "gegenGrad", "zielVorgemerkt", "zieleVorgemerkt"]) delete p[f];
       kern.lauf.richtungRegionen = p.zieleAuswahl.slice();
       (geaendert || []).push("zieleAuswahl");
       kern.notieren("ziel_dazugenommen", { ziele: ids, anzahl: p.zieleAuswahl.length, zu: fest });
@@ -16400,7 +16628,7 @@ const Werkzeugkasten = {
       chips, wirkung, kandidaten: kandidaten.map((k) => k.id) };
   },
 
-  leseSchluessel(lk) { const [A, B] = lk.werte.map((w) => this.wertWort(Object.keys(w)[0], Object.values(w)[0])); return `lesen:${lk.thema}:${A}:${B}`; },
+  leseSchluessel(lk) { const [A, B] = lk.namen || lk.werte.map((w) => this.wertWort(Object.keys(w)[0], Object.values(w)[0])); return `lesen:${lk.thema}:${A}:${B}`; },
   bestaetigungRueckfrage(p, lauf) {
     if (p && lauf && (lauf.konfliktReihe || []).length && typeof Absicherung !== "undefined") Absicherung.konfliktDran(lauf);
     if (!p || !lauf || !(lauf.verworfenWert || lauf.zielKonflikt || lauf.leseKonflikt || lauf.grundlageFrage || lauf.offeneZahl || lauf.reisendeFrage || lauf.kandidatFrage || lauf.datumOffen || lauf.ersetzenFrage || lauf.ausstattungFrage || lauf.gruppeZuGross || lauf.nurHotelsFrage || lauf.flugWunschKern || lauf.haustierKern || (lauf.ausschlussKern || []).length || lauf.jahrFrage)) return null;
@@ -16477,7 +16705,7 @@ const Werkzeugkasten = {
     const lk = lauf.leseKonflikt;
     // Zwei Lesungen des Modells, zwei Ergebnisse: die Person waehlt (01.01.2027)
     if (lk?.werte && lk.zug === lauf.zugSeit) {
-      const [A, B] = lk.werte.map((w) => this.wertWort(Object.keys(w)[0], Object.values(w)[0])), schl = `lesen:${lk.thema}:${A}:${B}`;
+      const [A, B] = lk.namen || lk.werte.map((w) => this.wertWort(Object.keys(w)[0], Object.values(w)[0])), schl = `lesen:${lk.thema}:${A}:${B}`;
       if (A && B && A !== B && !schonGefragt(schl)) return { grund: "bestaetigen", schluessel: schl, thema: lk.thema,
         satz: `Kurz zur Sicherheit: ${A} oder ${B.replace(/^(Ab|Bis|Mit|Ohne|Nach|Ein|Eine|Keine|Die|Der|So|Möglichst|Mindestens|Höchstens) /, (x) => x.toLowerCase())}?`,
         chips: [A, B], wirkung: { [A]: this.wahlWerte(lk.werte[0], p), [B]: this.wahlWerte(lk.werte[1], p) } };

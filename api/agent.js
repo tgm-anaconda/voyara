@@ -276,8 +276,8 @@ const NACHLESEN = {
     unklar: "" },
   /* Die uebrigen Fragen des Chats (01.01.2027). Jede Antwort wird zweimal gelesen,
      nicht nur Reisende, Monat, Dauer und Preis. */
-  grad: { frage: "Welche Gradzahl nennt die Person als Grenze fuer die Temperatur?", json: '{"grad": Zahl oder null}',
-    regeln: ["Mindestens, hoechstens, ab und bis aendern die Zahl nicht.", "Waehlt sie eine der Zahlen aus der Frage, nimm diese.", "Nennt sie keine Zahl und waehlt keine aus, setz grad auf null."], unklar: "" },
+  grad: { frage: "Welche Gradzahl nennt die Person als Grenze fuer die Temperatur?", json: '{"grad": Zahl oder null, "art": "mindestens" oder "hoechstens" oder "unklar"}',
+    regeln: ["Mindestens, hoechstens, ab und bis aendern die Zahl nicht, nur art.", "Waehlt sie eine der Zahlen aus der Frage, nimm diese.", "Nennt sie keine Zahl und waehlt keine aus, setz grad auf null."], unklar: "" },
   bewertung: { frage: "Welche Mindestnote (1 bis 5) will die Person fuer die Gaestebewertungen?", json: '{"note": Zahl oder null, "art": "note" oder "gut" oder "egal" oder "unklar"}',
     regeln: ["note: sie nennt eine Zahl.", "gut: sie will moeglichst gute Bewertungen, ohne eine Zahl zu nennen (moeglichst die besten, so gut wie moeglich).", "egal: sie ist ihr nicht wichtig.", "unklar: alles andere."], unklar: "" },
   verpflegung: { frage: "Welche Verpflegung will die Person?", json: '{"verpflegung": "ohne" oder "fruehstueck" oder "halb" oder "voll" oder "ai" oder "egal" oder "unklar"}',
@@ -303,9 +303,10 @@ NACHLESEN.kontrolle = { frage: "Was gibt die Person in ihrer letzten Nachricht a
   json: '{"frage_beantwortet": "ja" oder "nein" oder "unklar", "angaben": {nur die genannten Themen}}. Moegliche Themen und ihre Form: '
     + ["reisende", "zeit", "dauer", "preis", "grad", "bewertung", "verpflegung", "unterkunft", "anzahl", "flugAb", "anreise", "strand"].map((t) => `"${t}": ${NACHLESEN[t].json}`).join(", ")
     + ', "ziel": {"orte": [Orte, an die sie reisen will], "offen": true/false}, "flug": {"flug": true/false}',
-  regeln: ["Lass jedes Thema weg, zu dem sie in DIESER Nachricht nichts sagt; der bisherige Stand und die Frage sind keine Angabe von ihr.",
+  regeln: ["WICHTIG: Nur was sie jetzt fuer DIESE Reise will. Kein Wunsch sind: eine Frage ('was kostet Halbpension?', 'gibt es auch Ferienwohnungen?'), eine fruehere Reise ('letztes Jahr waren wir auf Kreta'), was andere tun ('meine Schwester fliegt ab Koeln') und Abgelehntes ('kein All Inclusive'). Eine Bitte als Frage ('koennen wir auf 10 Naechte gehen?') ist ein Wunsch.",
+    "Lass jedes Thema weg, zu dem sie in DIESER Nachricht nichts sagt; der bisherige Stand und die Frage sind keine Angabe von ihr.",
     "Antwortet sie auf etwas anderes als gefragt, ordne es dem richtigen Thema zu: '10 Naechte' auf eine Preisfrage ist die Dauer.",
-    "Nur was sie jetzt will: Fragen, Vergleiche, Abgelehntes und fruehere Reisen zaehlen nicht.", "Wird etwas korrigiert, gilt das Letzte.",
+    "Wird etwas korrigiert, gilt das Letzte.",
     "zeit ist nur ein Monat, anreise nur ein bestimmter Tag.", "flug: false, wenn sie keinen Flug will oder anders anreist.", "verpflegung: halb ist Halbpension, voll ist Vollpension, ai ist All Inclusive, ohne ist Selbstversorgung.",
     "preis: art grenze bei einem Betrag, guenstig fuer das Guenstigste, egal ohne Vorgabe, unklar bei ungefaehren Woertern.", "bewertung ist die Gaestenote, nicht die Hotelsterne.", "Nennt sie eine Menge nur ungefaehr, lass das Thema weg."],
   unklar: "" };

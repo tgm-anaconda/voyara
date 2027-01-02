@@ -14,7 +14,7 @@
 const Absicherung = {
   // Zeile in der Leiste -> Aufschrift, Thema im Fahrplan, Felder im Stand
   ZEILEN: {
-    Ziel: { label: "Ziel", thema: "ziel", felder: ["zielId", "zieleAuswahl", "richtung", "zielOffen", "zieleErlaubt", "zieleDazu", "mindestGrad", "zielVorgemerkt"], frage: true },
+    Ziel: { label: "Ziel", thema: "ziel", felder: ["zielId", "zieleAuswahl", "richtung", "zielOffen", "zieleErlaubt", "zieleDazu", "mindestGrad", "gegenGrad", "zielVorgemerkt"], frage: true },
     Nicht: { label: "Nicht", thema: null, felder: ["zieleAus"] },
     Art: { label: "Unterkunft", thema: "art", felder: ["typ", "artEgal", "artGenannt", "artErwaehnt"], frage: true },
     Zeit: { label: "Zeit", thema: "zeit", felder: ["monat", "monate", "von", "bis", "anreise", "monatAusVergleich", "jahreszeit", "flexibel", "anreiseBis", "anreiseAb"], frage: true },
@@ -314,14 +314,19 @@ const Absicherung = {
     strand: /\d.{0,25}(strand|meer)|(strand|meer).{0,40}\d/i,
   },
   GRUPPE: { reisende: ["erwachsene", "kinder", "personenGesamt"], zeit: ["monat", "monate", "von", "anreise"], dauer: ["naechte", "von"], preis: ["maxPreis", "budgetGesamt", "preisEgal", "preisGuenstig"],
-    grad: ["mindestGrad"], bewertung: ["mindestbewertung", "bewertungGut", "bewertungEgal"], verpflegung: ["verpflegung", "verpflegungEgal"], art: ["typ", "artEgal"],
+    grad: ["mindestGrad", "gegenGrad"], bewertung: ["mindestbewertung", "bewertungGut", "bewertungEgal"], verpflegung: ["verpflegung", "verpflegungEgal"], art: ["typ", "artEgal"],
     anzahl: ["anzahlVorschlaege"], flugAb: ["flugAb", "flugAbEgal", "flugAbAuswahl", "wohnort"], anreise: ["anreise", "von", "bis", "anreiseAb", "anreiseBis"], strand: ["maxStrandMeter", "strandEgal"] },
   /* Zweite Lesung fuer die uebrigen Fragen (01.01.2027). Je Thema: was die erste
      und was die zweite Lesung sagt, in denselben Feldern. null = dazu sagt diese
      Lesung nichts Brauchbares, dann bleibt es bei der anderen. */
   LESUNG: {
-    grad: { erste: (a) => (a.mindestGrad != null ? { mindestGrad: Math.round(Number(a.mindestGrad)) } : null),
-      zweite: (z) => { const n = z.grad == null ? NaN : Number(z.grad); return Number.isFinite(n) && n >= -30 && n <= 45 ? { mindestGrad: Math.round(n) } : null; } },
+    grad: { erste: (a) => Absicherung.gradPaar(a),
+      zweite: (z, kern, a) => { const n = z.grad == null ? NaN : Number(z.grad); if (!Number.isFinite(n) || n < -30 || n > 45) return null;
+        /* Zwei Grenzen (02.01.2027): mindestGrad gehoert zur Richtung (warm ab, kalt bis),
+           gegenGrad ist die andere Seite. Ohne klares Wort gilt die Seite der ersten Lesung. */
+        const g = Math.round(n), r = a?.richtung || kern?.lauf?.profil?.richtung || null, e = Absicherung.gradPaar(a || {});
+        if (e?.gegenGrad === g && (z.art === "unklar" || !z.art || e.mindestGrad === g)) return { gegenGrad: g };
+        return r && (r === "kalt" ? z.art === "mindestens" : z.art === "hoechstens") ? { gegenGrad: g } : { mindestGrad: g }; } },
     bewertung: { erste: (a) => (a.mindestbewertung != null ? { mindestbewertung: Number(a.mindestbewertung) } : a.bewertungGut === true ? { bewertungGut: true } : a.bewertungEgal === true ? { bewertungEgal: true } : null),
       zweite: (z) => { const n = z.note == null ? NaN : Number(z.note); return n >= 1 && n <= 5 ? { mindestbewertung: Math.round(n * 10) / 10 } : z.art === "gut" ? { bewertungGut: true } : z.art === "egal" ? { bewertungEgal: true } : null; } },
     verpflegung: { erste: (a) => (a.verpflegung ? { verpflegung: a.verpflegung } : a.verpflegungEgal === true ? { verpflegungEgal: true } : null),
@@ -340,11 +345,20 @@ const Absicherung = {
     preis: { erste: (a) => (a.preisGuenstig === true ? { preisGuenstig: true } : a.maxPreis != null ? { maxPreis: Number(a.maxPreis) } : a.budgetGesamt != null ? { budgetGesamt: Number(a.budgetGesamt) } : a.preisEgal === true ? { preisEgal: true } : null),
       zweite: (z) => (z.art === "guenstig" ? { preisGuenstig: true } : Number(z.betrag) >= 10 && z.fuer !== "person" ? { [z.fuer === "gesamt" ? "budgetGesamt" : "maxPreis"]: Number(z.betrag) } : z.art === "egal" ? { preisEgal: true } : null) },
   },
+  gradPaar(x) {
+    const r = {};
+    for (const f of ["mindestGrad", "gegenGrad"]) if (x[f] != null) r[f] = Math.round(Number(x[f]));
+    return Object.keys(r).length ? r : null;
+  },
+  // Nennt sie zwei Grenzen, liefert die kurze Lesung nur eine: Passt die, gilt beides als bestaetigt
+  gradGleich(e, w) { return !!e && !!w && Object.keys(e).length === 2 && Object.keys(w).length === 1 && Object.entries(w).every(([f, n]) => e[f] === n) ? e : w; },
+  gradNamen(werte, r) { return werte.map((w) => Object.entries(w).map(([f, n]) => `${(f === "mindestGrad") === (r === "kalt") ? "Höchstens" : "Mindestens"} ${n} Grad`).join(" und ").replace(/ und H/, " und h").replace(/ und M/, " und m")); },
   tagISO(t, m) { return `${Werkzeugkasten.reisejahr(m)}-${String(m).padStart(2, "0")}-${String(t).padStart(2, "0")}`; },
   /* Gleich: gilt. Nur die zweite hat etwas: sie gilt. Verschieden: die Person
      entscheidet zwischen beiden. Der Kern deutet den Satz dabei nicht. */
   werteVergleichen(th, a, z, kern, x) {
-    const l = kern.lauf, L = this.LESUNG[th], e = L.erste(a, kern), w = L.zweite(z, kern);
+    const l = kern.lauf, L = this.LESUNG[th], e = L.erste(a, kern); let w = L.zweite(z, kern, a);
+    if (th === "grad") w = this.gradGleich(e, w);
     const frage = /\?\s*$/.test(x.roh) || a.nachricht_art === "frage";
     const felder = this.GRUPPE[th];
     // "Egal" gemeldet, die zweite Lesung erkennt keine Entscheidung: dann ist es nicht egal, die Frage bleibt offen
@@ -386,7 +400,7 @@ const Absicherung = {
       case "reisende": return this.reisendeText(p);
       case "zeit": return p.monat ? (typeof MONATSNAMEN !== "undefined" ? MONATSNAMEN[p.monat - 1] : `Monat ${p.monat}`) : "";
       case "dauer": return p.naechte ? `${p.naechte} Nächte` : "";
-      case "grad": return p.mindestGrad != null ? `Grenze ${p.mindestGrad} Grad` : "";
+      case "grad": return [p.mindestGrad != null ? `Grenze ${p.mindestGrad} Grad` : "", typeof Werkzeugkasten !== "undefined" ? Werkzeugkasten.gegenWort(p) : ""].filter(Boolean).join(", ");
       case "bewertung": return p.mindestbewertung ? `ab ${p.mindestbewertung}` : "";
       case "verpflegung": return p.verpflegung ? Werkzeugkasten.wertWort("verpflegung", p.verpflegung) : "";
       case "flugAb": return p.flugAb ? `ab ${p.flugAb}` : "";
@@ -424,7 +438,7 @@ const Absicherung = {
       erste: (a) => (a.erwachsene != null ? { erwachsene: Number(a.erwachsene), kinder: Number(a.kinder || 0) } : null),
       zweite: (z) => (z.unklar !== true && Number(z.erwachsene) >= 1 && Number(z.erwachsene) <= 12 ? { erwachsene: Number(z.erwachsene), kinder: Number(z.kinder || 0) } : null) },
     preis: { stand: (p) => (p.preisGuenstig ? { preisGuenstig: true } : p.maxPreis ? { maxPreis: p.maxPreis } : p.budgetGesamt ? { budgetGesamt: p.budgetGesamt } : p.preisEgal ? { preisEgal: true } : null), wort: "zum Preis" },
-    grad: { felder: ["mindestGrad"], stand: (p) => (p.mindestGrad != null ? { mindestGrad: p.mindestGrad } : null), wort: "zur Temperatur" },
+    grad: { felder: ["mindestGrad", "gegenGrad"], stand: (p) => Absicherung.gradPaar(p), wort: "zur Temperatur" },
     bewertung: { stand: (p) => (p.mindestbewertung ? { mindestbewertung: p.mindestbewertung } : p.bewertungGut ? { bewertungGut: true } : p.bewertungEgal ? { bewertungEgal: true } : null), wort: "zur Mindestnote der Gaestebewertungen" },
     verpflegung: { stand: (p) => (p.verpflegung ? { verpflegung: p.verpflegung } : p.verpflegungEgal ? { verpflegungEgal: true } : null), wort: "zur Verpflegung" },
     art: { stand: (p) => (p.typ && p.artGenannt ? { typ: p.typ } : p.artEgal ? { artEgal: true } : null), wort: "zur Unterkunftsart" },
@@ -439,7 +453,7 @@ const Absicherung = {
     this.wartetSeit = null;
     const l = kern.lauf, p = l.profil || {}, roh = String(t || "").trim();
     if (typeof Modell === "undefined" || !Modell.nachlesen || typeof STELLSCHRAUBEN === "undefined" || !STELLSCHRAUBEN.kontrolle) return;
-    if (!roh || l.chipFest || Werkzeugkasten.inhaltsleer(roh) || /\?\s*$/.test(roh) || Werkzeugkasten.NUR_ZUSTIMMUNG.test(roh)) return;
+    if (!roh || l.chipFest || Werkzeugkasten.inhaltsleer(roh) || Werkzeugkasten.NUR_ZUSTIMMUNG.test(roh)) return;
     if ([...(l.chips || []), ...Object.keys(l.chipWirkung || {})].some((c) => String(c).trim().toLowerCase() === roh.toLowerCase())) return;
     const g = (l.gespraech || []).filter((n) => typeof n.content === "string" && n.content && ["user", "assistant"].includes(n.role));
     const ohneLetzte = g.length && g[g.length - 1].role === "user" && g[g.length - 1].content === roh ? g.slice(0, -1) : g;
@@ -453,29 +467,49 @@ const Absicherung = {
     const x = this.kontrolle;
     this.kontrolle = null;
     const l = kern.lauf, p = l.profil || {};
-    if (!x || l.chipFest || a.nachricht_art === "frage") return;
+    if (!x || l.chipFest) return;
+    /* Eine Frage aendert nichts (02.01.2027): "gibt es da auch Ferienwohnungen?" stellte
+       auf Ferienwohnung um. Bei Fragen prueft die Kontrolle nur, was die erste Lesung
+       eingetragen hat, und bringt nie selbst etwas Neues ein. */
+    const frage = a.nachricht_art === "frage" || /\?\s*$/.test(x.roh);
     // Beide kurzen Lesungen zusammen halten hoechstens WARTEN_MS auf
     const rest = Math.max(50, this.WARTEN_MS - (this.wartetSeit ? Date.now() - this.wartetSeit : 0));
     this.wartetSeit = null;
     const z = await Promise.race([x.prom, new Promise((f) => setTimeout(() => f(null), rest))]);
     const an = z && typeof z === "object" && z.angaben && typeof z.angaben === "object" && !Array.isArray(z.angaben) ? z.angaben : null;
     if (!an) return;                                                                  // ausgefallen: alles wie ohne Kontrolle
+    // Was der Kern aus dem Wortlaut nicht belegen konnte, entscheidet hier die Lesung des Modells
+    Werkzeugkasten.gestrichenesZurueck?.(a, kern);
+    const roh2 = (g) => ["mindestens", "hoechstens"].includes(g?.art);
     const J = JSON.stringify, erg = { gleich: [], verschieden: [], einseitig: [] }, punkte = [];
     for (const [th, K] of Object.entries(this.KONTROLLE)) {
       const L = { ...(this.LESUNG[th] || {}), ...K }, felder = K.felder || this.GRUPPE[th];
-      if (this.AKTION_THEMA[th] && Werkzeugkasten.aktionFuer?.(kern, this.AKTION_THEMA[th])) continue;   // das Modell hat die Aenderung schon benannt
+      /* Ersetzt das Modell einen Wert, wird verglichen wie ueberall (02.01.2027: fast jede
+         Aenderung kommt als Aktion, die Kontrolle war hier also meist aus). "Dazu" und "weg"
+         rechnen vom Stand aus, das kann eine Lesung der Nachricht allein nicht pruefen. */
+      const was = this.AKTION_THEMA[th], mitAktion = !!was && !!Werkzeugkasten.aktionFuer?.(kern, was);
+      if (mitAktion && (l.aktionArt?.[was] || ["dazu"]).some((y) => y !== "ersetzen")) continue;
+      /* "lieber ohne Verpflegung" klang fuer den Kern nach einer Absage, weil "ohne" dasteht,
+         und er fragte nach. Lesen es beide als Selbstversorgung, ist es keine. */
+      if (th === "verpflegung" && !frage && l.grundlageFrage?.zug === l.zugSeit && l.grundlageFrage.wert === "ohne" && an.verpflegung?.verpflegung === "ohne") {
+        a.verpflegung = "ohne"; l.grundlageFrage = null; l.gleichGelesen = [...(l.gleichGelesen || []), "verpflegung"]; this.zweimalMerken(l, ["verpflegung"]); erg.gleich.push(th); continue;
+      }
       if (this.schonGeklaert(th, felder, l)) continue;
       const roh = an[th === "art" ? "unterkunft" : th], steht = K.stand(p);
       let e = L.erste(a, kern), w = null;
-      try { w = roh && typeof roh === "object" ? L.zweite(roh, kern) : null; } catch { w = null; }
+      try { w = roh && typeof roh === "object" ? L.zweite(roh, kern, a) : null; } catch { w = null; }
+      if (th === "grad") w = this.gradGleich(e, w);
       const geliefert = felder.some((f) => a[f] != null && a[f] !== "" && a[f] !== false && !(Array.isArray(a[f]) && !a[f].length));
       if (!e && geliefert && a[felder[0]] !== false) continue;                        // anders gefasst (mehrere, Zeitraum, Wohnort)
       if (e && steht && J(e) === J(steht)) e = null;                                   // nur wiederholt, was schon steht
       if (!e && w && steht && J(w) === J(steht)) w = null;
-      if (!e && !w) continue;
+      if (!e && (!w || frage)) continue;
       if (e && w && J(e) === J(w)) {
         l.gleichGelesen = [...(l.gleichGelesen || []), ...Object.keys(w)];
         this.zweimalMerken(l, [...felder.filter((f) => a[f] != null), ...Object.keys(w)]);
+        // Beide Lesungen einig, die Aktion sagt etwas anderes: Dann gilt sie nicht mehr (02.01.2027)
+        const alsFeld = mitAktion ? Werkzeugkasten.aktionAlsFelder(was, l.aktion.ziel[was]) : null;
+        if (alsFeld && J(L.erste(alsFeld, kern)) !== J(e)) delete l.aktion.ziel[was];
         erg.gleich.push(th); continue;
       }
       // Gemeint ist etwas Ungefaehres ("nicht so teuer"): Der Kern fragt dazu schon offen
@@ -483,21 +517,28 @@ const Absicherung = {
       if (e && w && !["grad", "strand", "reisende"].includes(th) && !e.zielOffen && !w.zielOffen) {
         for (const f of felder) delete a[f];
         if (Array.isArray(a.selbst_genannt)) a.selbst_genannt = a.selbst_genannt.filter((f) => !felder.includes(f));
+        if (mitAktion) delete l.aktion.ziel[was];                                    // sonst setzt aktionenSichern den Wert doch
         this.konfliktMerken(l, th, [e, w], steht);
         erg.verschieden.push(th); continue;
       }
-      if (e && w && th === "reisende") { this.vergleichen("reisende", a, { ...w, unklar: false }, kern, x, true); if (l.reisendeFrage?.zug === l.zugSeit) (l.konfliktReihe ||= []).push({ thema: th, rf: { ...l.reisendeFrage }, steht: J(steht ?? null) }); erg.verschieden.push(th); continue; }
+      if (e && w && th === "reisende") { this.vergleichen("reisende", a, { ...w, unklar: false }, kern, x, true); if (mitAktion && a.erwachsene == null) delete l.aktion.ziel[was]; if (l.reisendeFrage?.zug === l.zugSeit) (l.konfliktReihe ||= []).push({ thema: th, rf: { ...l.reisendeFrage }, steht: J(steht ?? null) }); erg.verschieden.push(th); continue; }
       if (e && !w && this.ohneKontrolle(th, a, kern, x.roh)) continue;
       erg.einseitig.push(th);
       const nenn = e && w ? "Zwei Lesungen sagen Verschiedenes" : e ? `Eingetragen ist ${J(e)}, eine zweite Lesung fand dazu nichts` : "Beim ersten Lesen wurde dazu nichts eingetragen, vielleicht steht etwas da";
       const F = this.NACHSEHEN[th] || felder.filter((f) => f !== "von" && f !== "bis");
-      punkte.push({ thema: `kontrolle_${th}`, th, e, w, steht, felder: F, leer: e ? F : [], raus: e ? felder : [],
+      punkte.push({ thema: `kontrolle_${th}`, th, e, w, steht, was: mitAktion ? was : null, felder: F, leer: e ? F : [], raus: e ? felder : [],
         hinweis: `Sagt sie in der letzten Nachricht etwas ${K.wort}? ${nenn}. Trag nur ein, was sie jetzt will${K.mehr ? ` (${K.mehr})` : ""}; sagt sie nichts dazu, erwaehnt sie es nur oder fragt sie nur: null.` });
     }
     if (punkte.length) {
       const er = l.erinnert && l.erinnert.zug === l.zugSeit ? l.erinnert : (l.erinnert = { zug: l.zugSeit, du: x.roh, nein: [], ohne: [] });
       er.ohne = [...(er.ohne || []), ...punkte.map((y) => y.thema)];
       if (Modell.erinnern && !(typeof Zeiger !== "undefined" && Zeiger.abbruch)) await Werkzeugkasten.erinnerungLesen(a, kern, x.roh, punkte);
+      // Bleibt es nicht bei dem Wert, darf ihn aktionenSichern nicht doch eintragen
+      for (const y of punkte) if (y.was && l.aktion?.ziel && J({ ...(this.LESUNG[y.th] || {}), ...this.KONTROLLE[y.th] }.erste(a, kern)) !== J(y.e)) delete l.aktion.ziel[y.was];
+      const yG = punkte.find((y) => y.th === "grad");
+      if (yG && !(l.erinnert?.ohne || []).includes(yG.thema)) { delete a.gegenGrad; Werkzeugkasten.gradFelder(a, kern, { klar: roh2(an.grad) }); }
+      // Auf den zweiten Blick kein Wunsch: dann fragt auch das Netz nicht mehr danach
+      l.kontrolleWeg = { zug: l.zugSeit, felder: punkte.filter((y) => (l.erinnert?.nein || []).includes(y.thema)).flatMap((y) => y.raus) };
       // Auch dieser Blick fiel aus: Die Person entscheidet, der Kern setzt nichts
       for (const y of punkte) if ((l.erinnert?.ohne || []).includes(y.thema)) this.kontrolleFragen(a, kern, y);
     }
@@ -506,13 +547,23 @@ const Absicherung = {
   // Mit "ab 15 Grad" oder "300 m" allein ist eine Ja/Nein-Frage unklar: dort wird offen gefragt
   kontrolleFragen(a, kern, y) {
     const l = kern.lauf, felder = this.KONTROLLE[y.th].felder || this.GRUPPE[y.th];
-    if (y.th === "grad") { if (l.spanneOffen && y.e) { delete a.mindestGrad; l.spanneWieder = { ...l.spanneOffen }; } return; }
+    if (y.th === "grad") {
+      if (l.spanneOffen && y.e) { delete a.mindestGrad; delete a.gegenGrad; l.spanneWieder = { ...l.spanneOffen }; }
+      // "Mindestens 30 Grad oder hoechstens 30 Grad?" - hier steht das Wort dabei, die Frage ist klar
+      else if (y.e && y.w) {
+        const r = a.richtung || (l.profil || {}).richtung;
+        delete a.mindestGrad; delete a.gegenGrad;
+        if (l.leseKonflikt?.zug !== l.zugSeit) l.leseKonflikt = { feld: "grad", thema: "ziel", werte: [y.e, y.w], namen: this.gradNamen([y.e, y.w], r), zug: l.zugSeit };
+      }
+      return;
+    }
     if (y.th === "strand") { for (const f of felder) delete a[f]; if (l.leseKonflikt?.zug !== l.zugSeit) l.leseKonflikt = { feld: "strand", thema: "ausstattung", fehlt: true, schluessel: "strand:weite", satz: "Wie weit darf es höchstens bis zum Strand sein?", zug: l.zugSeit }; return; }
     for (const f of felder) delete a[f];
+    if (y.was && l.aktion?.ziel) delete l.aktion.ziel[y.was];
     (l.konfliktReihe ||= []).push({ thema: y.th, eins: Werkzeugkasten.wahlWerte(y.w || y.e, l.profil || {}), steht: JSON.stringify(y.steht ?? null) });
     this.konfliktDran(l);
   },
-  NACHSEHEN: { ziel: ["ziel", "zielOffen"], anreise: ["anreise"], flugAb: ["flugAb", "flugAbEgal"], preis: ["maxPreis", "budgetGesamt", "preisGuenstig", "preisEgal"] },
+  NACHSEHEN: { grad: ["mindestGrad", "hoechstensGrad"], ziel: ["ziel", "zielOffen"], anreise: ["anreise"], flugAb: ["flugAb", "flugAbEgal"], preis: ["maxPreis", "budgetGesamt", "preisGuenstig", "preisEgal"] },
   // Zu diesem Thema steht in diesem Zug schon eine Rueckfrage, oder beide Lesungen waren sich einig
   schonGeklaert(th, felder, l) {
     const z = l.zugSeit, da = (x) => x && x.zug === z;
@@ -525,7 +576,8 @@ const Absicherung = {
      das Modell dazu schon gefragt hat. */
   ohneKontrolle(th, a, kern, roh) {
     const l = kern.lauf, felder = this.KONTROLLE[th].felder || this.GRUPPE[th], er = l.erinnert?.zug === l.zugSeit ? l.erinnert : null;
-    if ((l.selbstGelesen || []).some((f) => felder.includes(f)) || (er?.ja || []).some((f) => felder.includes(f))) return true;
+    // Ein Name im Satz ist noch kein Wunsch: "letztes Jahr waren wir auf Sardinien" (02.01.2027)
+    if ((!["ziel", "flugAb", "art"].includes(th) && (l.selbstGelesen || []).some((f) => felder.includes(f))) || (er?.ja || []).some((f) => felder.includes(f))) return true;
     if (["zeit", "anreise", "dauer"].includes(th) && (Werkzeugkasten.zeitanker(roh) || a.dauer_aenderung)) return true;
     return false;
   },
