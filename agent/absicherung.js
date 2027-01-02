@@ -451,6 +451,7 @@ const Absicherung = {
   kontrolleStarten(kern, t) {
     this.kontrolle = null;
     this.wartetSeit = null;
+    if (!(kern.lauf.konfliktReihe || []).length) kern.lauf.keinWunsch = null;
     const l = kern.lauf, p = l.profil || {}, roh = String(t || "").trim();
     if (typeof Modell === "undefined" || !Modell.nachlesen || typeof STELLSCHRAUBEN === "undefined" || !STELLSCHRAUBEN.kontrolle) return;
     if (!roh || l.chipFest || Werkzeugkasten.inhaltsleer(roh) || Werkzeugkasten.NUR_ZUSTIMMUNG.test(roh)) return;
@@ -482,12 +483,25 @@ const Absicherung = {
     Werkzeugkasten.gestrichenesZurueck?.(a, kern);
     const roh2 = (g) => ["mindestens", "hoechstens"].includes(g?.art);
     const J = JSON.stringify, erg = { gleich: [], verschieden: [], einseitig: [] }, punkte = [];
+    /* Einordnung (02.01.2027, Tom): Die Kontrolle sagt zu jedem Thema zuerst, ob es ein
+       Wunsch fuer diese Reise ist, eine Frage, etwas Frueheres, etwas ueber andere oder nur
+       eine Feststellung. Will die erste Lesung trotzdem etwas aendern, entscheidet die
+       Person. Aufgehoben wird nichts still: Dafuer muesste die Einordnung sehr sicher sein. */
+    const ordnung = z.einordnung && typeof z.einordnung === "object" && !Array.isArray(z.einordnung) ? z.einordnung : {};
+    const keinWunsch = (th) => { const o = ordnung[th === "art" ? "unterkunft" : th]; return this.KEIN_WUNSCH.includes(o) ? o : null; };
     for (const [th, K] of Object.entries(this.KONTROLLE)) {
       const L = { ...(this.LESUNG[th] || {}), ...K }, felder = K.felder || this.GRUPPE[th];
       /* Ersetzt das Modell einen Wert, wird verglichen wie ueberall (02.01.2027: fast jede
          Aenderung kommt als Aktion, die Kontrolle war hier also meist aus). "Dazu" und "weg"
          rechnen vom Stand aus, das kann eine Lesung der Nachricht allein nicht pruefen. */
       const was = this.AKTION_THEMA[th], mitAktion = !!was && !!Werkzeugkasten.aktionFuer?.(kern, was);
+      const art = keinWunsch(th);
+      if (art) {
+        // Auch wenn der Kern den Wert schon selbst zurueckhielt: gefragt wird dann "auch fuer deine Reise?"
+        l.keinWunsch = { zug: l.zugSeit, felder: [...(l.keinWunsch?.zug === l.zugSeit ? l.keinWunsch.felder : []), ...felder, ...(this.GRUPPE[th] || []), ...({ ziel: ["zielId"], art: ["artGenannt"], reisende: ["personen"] }[th] || [])] };
+        if (this.wunschErfragen(a, kern, th, was, mitAktion)) (erg.keinWunsch ||= {})[th] = art;
+        continue;
+      }
       if (mitAktion && (l.aktionArt?.[was] || ["dazu"]).some((y) => y !== "ersetzen")) continue;
       /* "lieber ohne Verpflegung" klang fuer den Kern nach einer Absage, weil "ohne" dasteht,
          und er fragte nach. Lesen es beide als Selbstversorgung, ist es keine. */
@@ -526,7 +540,7 @@ const Absicherung = {
       erg.einseitig.push(th);
       const nenn = e && w ? "Zwei Lesungen sagen Verschiedenes" : e ? `Eingetragen ist ${J(e)}, eine zweite Lesung fand dazu nichts` : "Beim ersten Lesen wurde dazu nichts eingetragen, vielleicht steht etwas da";
       const F = this.NACHSEHEN[th] || felder.filter((f) => f !== "von" && f !== "bis");
-      punkte.push({ thema: `kontrolle_${th}`, th, e, w, steht, was: mitAktion ? was : null, felder: F, leer: e ? F : [], raus: e ? felder : [],
+      punkte.push({ thema: `kontrolle_${th}`, th, e, w, steht, allein: !!e && !roh && !!steht, was: mitAktion ? was : null, felder: F, leer: e ? F : [], raus: e ? felder : [],
         hinweis: `Sagt sie in der letzten Nachricht etwas ${K.wort}? ${nenn}. Trag nur ein, was sie jetzt will${K.mehr ? ` (${K.mehr})` : ""}; sagt sie nichts dazu, erwaehnt sie es nur oder fragt sie nur: null.` });
     }
     if (punkte.length) {
@@ -538,11 +552,45 @@ const Absicherung = {
       const yG = punkte.find((y) => y.th === "grad");
       if (yG && !(l.erinnert?.ohne || []).includes(yG.thema)) { delete a.gegenGrad; Werkzeugkasten.gradFelder(a, kern, { klar: roh2(an.grad) }); }
       // Auf den zweiten Blick kein Wunsch: dann fragt auch das Netz nicht mehr danach
-      l.kontrolleWeg = { zug: l.zugSeit, felder: punkte.filter((y) => (l.erinnert?.nein || []).includes(y.thema)).flatMap((y) => y.raus) };
+      // Ebenso, wenn sich das Modell berichtigt hat ("mindestens 28" -> "hoechstens 28", 02.01.2027)
+      const weg = l.kontrolleWeg?.zug === l.zugSeit ? l.kontrolleWeg.felder : [], ohne = l.erinnert?.ohne || [];
+      l.kontrolleWeg = { zug: l.zugSeit, felder: [...weg, ...punkte.filter((y) => (l.erinnert?.nein || []).includes(y.thema)).flatMap((y) => y.raus), ...punkte.filter((y) => y.e && !ohne.includes(y.thema)).flatMap((y) => y.raus.filter((f) => a[f] == null))] };
+      /* Die Kontrolle fand dazu gar nichts, der dritte Blick bleibt beim neuen Wert: Dann steht
+         Lesung gegen Lesung, und Bestehendes wird nicht still umgestellt ("letztes Jahr waren
+         wir auf Mallorca", echter Lauf 02.01.2027). */
+      for (const y of punkte) if (y.allein && !ohne.includes(y.thema) && J({ ...(this.LESUNG[y.th] || {}), ...this.KONTROLLE[y.th] }.erste(a, kern)) === J(y.e)) this.wunschErfragen(a, kern, y.th, y.was, !!y.was && !!l.aktion?.ziel?.[y.was]);
       // Auch dieser Blick fiel aus: Die Person entscheidet, der Kern setzt nichts
       for (const y of punkte) if ((l.erinnert?.ohne || []).includes(y.thema)) this.kontrolleFragen(a, kern, y);
     }
-    if (erg.gleich.length || erg.verschieden.length || erg.einseitig.length) kern.notieren("kontrolllesung", { beantwortet: z.frage_beantwortet || null, ...erg });
+    if (erg.gleich.length || erg.verschieden.length || erg.einseitig.length || erg.keinWunsch) kern.notieren("kontrolllesung", { beantwortet: z.frage_beantwortet || null, ...erg });
+  },
+  KEIN_WUNSCH: ["frage", "frueher", "andere", "feststellung"],
+  /* Nimmt heraus, was die erste Lesung zu diesem Thema aendern will, und laesst die Person
+     entscheiden. true = es gab etwas zu fragen. */
+  wunschErfragen(a, kern, th, was, mitAktion) {
+    const l = kern.lauf, p = l.profil || {}, K = this.KONTROLLE[th], L = { ...(this.LESUNG[th] || {}), ...K }, felder = K.felder || this.GRUPPE[th], J = JSON.stringify, steht = K.stand(p);
+    let werte = null;
+    if (mitAktion) {
+      const z = l.aktion.ziel[was], ist = Werkzeugkasten.aktionStand(p)[was];
+      if (!z || !z.length || z[0] == null || J(z) === J(ist)) return false;
+      werte = was === "flughafen" ? { flugAbEgal: null, flugAb: z.join(", ") } : was === "region" ? (z.length === 1 ? { zielId: z[0], zieleAuswahl: [], zielOffen: false } : { zieleAuswahl: z, zielId: null, zielOffen: false })
+        : was === "monat" ? (z.length === 1 ? { monat: z[0] } : { monate: z, monat: z[0] }) : { erwachsene: z[0], ...(z[1] ? { kinder: z[1] } : {}) };
+    } else {
+      const e = L.erste(a, kern);
+      if (e && J(e) !== J(steht)) werte = Werkzeugkasten.wahlWerte(e, p);
+      else if (!e && th === "ziel" && Array.isArray(a.zieleAuswahl) && a.zieleAuswahl.length) werte = a.zieleAuswahl.length === 1 ? { zielId: a.zieleAuswahl[0], zieleAuswahl: [], zielOffen: false } : { zieleAuswahl: a.zieleAuswahl, zielId: null, zielOffen: false };
+      if (!werte) return false;
+    }
+    for (const f of felder) delete a[f];
+    if (mitAktion) { delete l.aktion.ziel[was]; for (const f of Werkzeugkasten.AKTION_FELDER[was]) delete a[f]; }
+    const ohne = (x) => (Array.isArray(x) ? x.filter((f) => !felder.includes(f)) : x);
+    a.selbst_genannt = ohne(a.selbst_genannt); l.gleichGelesen = ohne(l.gleichGelesen);
+    if (l.zweimalGleich?.zug === l.zugSeit) l.zweimalGleich.felder = ohne(l.zweimalGleich.felder);
+    if (l.grundlageFrage?.zug === l.zugSeit && l.grundlageFrage.thema === th) l.grundlageFrage = null;
+    l.kontrolleWeg = { zug: l.zugSeit, felder: [...(l.kontrolleWeg?.zug === l.zugSeit ? l.kontrolleWeg.felder : []), ...felder] };
+    (l.konfliktReihe ||= []).push({ thema: th, eins: werte, steht: J(steht ?? null) });
+    this.konfliktDran(l);
+    return true;
   },
   // Mit "ab 15 Grad" oder "300 m" allein ist eine Ja/Nein-Frage unklar: dort wird offen gefragt
   kontrolleFragen(a, kern, y) {

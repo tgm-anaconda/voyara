@@ -299,11 +299,17 @@ const NACHLESEN = {
    ALLES lesen, was die Nachricht angibt oder aendert, nicht nur die Antwort auf die
    gestellte Frage. Die Frage steht dabei, das Ergebnis der ersten Lesung nicht -
    sonst schriebe sie deren Fehler ab. Die Formen sind dieselben wie oben. */
-NACHLESEN.kontrolle = { frage: "Was gibt die Person in ihrer letzten Nachricht an oder aendert sie? Pruef zuerst, ob sie die Frage beantwortet, und dann, was sie sonst noch nennt.",
-  json: '{"frage_beantwortet": "ja" oder "nein" oder "unklar", "angaben": {nur die genannten Themen}}. Moegliche Themen und ihre Form: '
+NACHLESEN.kontrolle = { frage: "Was gibt die Person in ihrer letzten Nachricht an oder aendert sie? Ordne zuerst jedes Thema ein, das in der Nachricht vorkommt, und trag dann nur die Wuensche in angaben ein.",
+  json: '{"einordnung": {"<Thema>": "wunsch" oder "frage" oder "frueher" oder "andere" oder "feststellung"}, "frage_beantwortet": "ja" oder "nein" oder "unklar", "angaben": {nur Themen, die oben wunsch sind}}. Moegliche Themen und ihre Form: '
     + ["reisende", "zeit", "dauer", "preis", "grad", "bewertung", "verpflegung", "unterkunft", "anzahl", "flugAb", "anreise", "strand"].map((t) => `"${t}": ${NACHLESEN[t].json}`).join(", ")
     + ', "ziel": {"orte": [Orte, an die sie reisen will], "offen": true/false}, "flug": {"flug": true/false}',
-  regeln: ["WICHTIG: Nur was sie jetzt fuer DIESE Reise will. Kein Wunsch sind: eine Frage ('was kostet Halbpension?', 'gibt es auch Ferienwohnungen?'), eine fruehere Reise ('letztes Jahr waren wir auf Kreta'), was andere tun ('meine Schwester fliegt ab Koeln') und Abgelehntes ('kein All Inclusive'). Eine Bitte als Frage ('koennen wir auf 10 Naechte gehen?') ist ein Wunsch.",
+  regeln: ["einordnung, je Thema genau eins. Frag dich: Wer tut es, und wann?",
+    "wunsch: soll fuer IHRE jetzige Reise gelten. Dazu gehoeren eine Antwort auf die gestellte Frage, eine Aenderung, eine Absage ('den Flug brauchen wir nicht'), wer mitreist und eine Bitte als Frage ('koennen wir auf 10 Naechte gehen?').",
+    "frage: sie will nur etwas wissen ('was kostet Halbpension?', 'gibt es auch Ferienwohnungen?').",
+    "frueher: war auf einer frueheren Reise so oder machte sie frueher so ('letztes Jahr waren wir auf Kreta', 'sonst bleiben wir immer 2 Wochen').",
+    "andere: betrifft Leute, die nicht mitreisen ('meine Schwester fliegt ab Koeln', 'Freunde schwaermen von Madeira').",
+    "feststellung: eine allgemeine Bemerkung ohne Wunsch ('im August ist es ueberall voll').",
+    "Kommt ein Thema zweimal vor und einmal davon als Wunsch, ist es wunsch ('kein All Inclusive, nur Fruehstueck': verpflegung ist wunsch, Fruehstueck).",
     "Lass jedes Thema weg, zu dem sie in DIESER Nachricht nichts sagt; der bisherige Stand und die Frage sind keine Angabe von ihr.",
     "Antwortet sie auf etwas anderes als gefragt, ordne es dem richtigen Thema zu: '10 Naechte' auf eine Preisfrage ist die Dauer.",
     "Wird etwas korrigiert, gilt das Letzte.",
@@ -328,7 +334,7 @@ function nachlesenKoerper({ thema, frage, antwort, davor, stand, ohneRegeln, opt
       { role: "system", content: "Du liest einen kurzen Dialog zu einer Reisebuchung genau. Massgeblich ist die letzte Antwort; was davor steht, hilft beim Verstehen. Heute ist der " + new Date().toISOString().slice(0, 10) + "." },
       { role: "user", content: `${vor.length ? `Davor: ${vor.join(" / ")}\n` : ""}${st && ohneRegeln !== true ? `Bisheriger Stand: ${st}\n` : ""}Frage: "${kurz(frage, 300)}"\nAntwort der Person: "${a}"${moeglich}\n\n${n.frage} ${n.unklar}${regeln}\nAntworte als JSON: ${n.json}` },
     ],
-    max_tokens: thema === "kontrolle" ? 260 : 90, temperature: 0, response_format: { type: "json_object" },
+    max_tokens: thema === "kontrolle" ? 320 : 90, temperature: 0, response_format: { type: "json_object" },
   };
 }
 

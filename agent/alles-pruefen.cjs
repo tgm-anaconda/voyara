@@ -39,6 +39,7 @@ const SUITEN = [
   ["Breiter Test 2", "breit-test.cjs 2 1500", (r) => r.code === 0, /\d+ richtig, \d+ falsch/],
   ["Breiter Test 3", "breit-test.cjs 3 1500", (r) => r.code === 0, /\d+ richtig, \d+ falsch/],
   ["Breiter Test 4", "breit-test.cjs 4 1500", (r) => r.code === 0, /\d+ richtig, \d+ falsch/],
+  ["Einordnung der Kontrolle", "einordnung-test.cjs", (r) => r.code === 0, /\d+ richtig, \d+ falsch/],
   ["Nachricht ohne Wunsch 1", "ohnewunsch-test.cjs 0", (r) => r.code === 0, /\d+ richtig, \d+ falsch/],
   ["Nachricht ohne Wunsch 2", "ohnewunsch-test.cjs 1", (r) => r.code === 0, /\d+ richtig, \d+ falsch/],
   ["Nachricht ohne Wunsch 3", "ohnewunsch-test.cjs 2", (r) => r.code === 0, /\d+ richtig, \d+ falsch/],

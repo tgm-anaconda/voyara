@@ -6004,7 +6004,7 @@ const Werkzeugkasten = {
       case "personen": return `${w} ${Number(w) === 1 ? "Person" : "Personen"}`;
       case "erwachsene": return `${w} ${Number(w) === 1 ? "Erwachsener" : "Erwachsene"}`;
       case "flug": return w ? "Mit Flug" : "Ohne Flug";
-      case "flugAb": return `Ab ${w}`;
+      case "flugAb": return `Ab ${String(w).replace(/, ([^,]+)$/, " oder $1")}`;
       case "flugKlasse": return { economy: "Economy", premium: "Premium Economy", business: "Business" }[w] || String(w);
       case "verpflegung": return { ohne: "Ohne Verpflegung", fruehstueck: "Frühstück", halb: "Halbpension", voll: "Vollpension", ai: "All Inclusive" }[w] || String(w);
       case "maxPreis": return `Bis ${w} € pro Nacht`;
@@ -16652,7 +16652,10 @@ const Werkzeugkasten = {
     const PERSONWORT = /\b(ich|wir|mein\w*|freund\w*|partner\w*|frau|mann|sohn|tochter|kind\w*|baby|eltern|mutter|vater|oma|opa|bruder|schwester|familie|allein\w*|zu zweit|zu dritt|erwachsen\w*|person\w*)\b/i;
     const bau = (schl, frage, werte, thema) => {
       if (schonGefragt(schl) || genugNein(thema)) return null;
-      return { grund: "bestaetigen", schluessel: schl, thema, satz: `Habe ich dich richtig verstanden: ${frage}?`,
+      // Die Kontrolle hielt es fuer keinen Wunsch: dann so fragen, egal welche Stelle fragt (02.01.2027)
+      const nw = lauf.keinWunsch, da = Object.keys(werte || {}).filter((f) => werte[f] != null && werte[f] !== false && !(Array.isArray(werte[f]) && !werte[f].length) || f === "flug");
+      const auch = !!nw && da.length > 0 && da.every((f) => nw.felder.includes(f));
+      return { grund: "bestaetigen", schluessel: schl, thema, satz: auch ? `Möchtest du das auch für deine Reise: ${frage}?` : `Habe ich dich richtig verstanden: ${frage}?`,
         chips: [JA, NEIN], wirkung: { [JA]: werte, [NEIN]: {} } };
     };
     const jf = lauf.jahrFrage;

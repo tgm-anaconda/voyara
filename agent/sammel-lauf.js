@@ -50,6 +50,11 @@ async (page) => {
       ok: (p, c) => [!/Kurz zur Sicherheit|richtig verstanden: (Halb|bis)/.test(c) || "fragt unnoetig", p.verpflegung === "halb" || "Essen", p.maxPreis === 150 || "Preis"] },
     billigstes_sofort: { s: [...ALLES().slice(0, 8), { du: "das billigste für uns", stand: V({ preisGuenstig: true }), zweit: { art: "guenstig", betrag: null, fuer: "unklar" } }],
       ok: (p, c) => [p.preisGuenstig === true || "nicht gemerkt", /zuerst unter den günstigsten Häusern/.test(c) || "sagt es nicht", !/Was heißt|Kurz zur Sicherheit/.test(c) || "fragt unnoetig"] },
+    // Einordnung (02.01.2027, Tom): Erzaehltes wird nie direkt eingestellt, der Agent fragt
+    einordnung_ja: { s: [...ALLES().slice(0, 8), { du: "bis 150 pro Nacht für uns zusammen, letztes Mal hatten wir Vollpension", stand: V({ maxPreis: 150, verpflegung: "voll" }), ordnung: { preis: "wunsch", verpflegung: "frueher" }, kontrolle: { preis: { betrag: 150, fuer: "nacht", art: "grenze" } } }, { du: "Ja", stand: V({ bestaetigt: true }) }],
+      ok: (p, c) => [/auch für deine Reise: Vollpension\?/.test(c) || "fragt nicht nach", p.verpflegung === "voll" || "nach Ja: " + p.verpflegung, p.maxPreis === 150 || "Preis " + p.maxPreis] },
+    einordnung_offen: { s: [...ALLES().slice(0, 8), { du: "bis 150 pro Nacht für uns zusammen, letztes Mal hatten wir Vollpension", stand: V({ maxPreis: 150, verpflegung: "voll" }), ordnung: { preis: "wunsch", verpflegung: "frueher" }, kontrolle: { preis: { betrag: 150, fuer: "nacht", art: "grenze" } } }],
+      ok: (p, c) => [/auch für deine Reise: Vollpension\?/.test(c) || "fragt nicht nach", p.verpflegung !== "voll" || "still eingestellt", p.maxPreis === 150 || "Preis " + p.maxPreis] },
     zwei_lesungen_unklar: { s: [{ du: "im Juli", stand: V({ monat: 7 }) }, { du: "flexibel", stand: V({}) }, { du: "10 Nächte", stand: V({ naechte: 10 }) }, { du: "mit unserer Bande", stand: V({ erwachsene: 2, kinder: 2 }), zweit: { erwachsene: null, kinder: null, unklar: true } }, { du: "2 Erwachsene und 1 Kind, sie ist 6", stand: V({ erwachsene: 2, kinder: 1, kinderAlter: [6] }), zweit: { erwachsene: 2, kinder: 1, unklar: false } }],
       ok: (p, c) => [p.erwachsene === 2 && p.kinder === 1 || `Reisende ${p.erwachsene}/${p.kinder}`, /[Ww]ie viele|[Ww]er reist|insgesamt/.test(c.split("Bande")[1] || "") || "fragt nicht neu"] },
     zwei_lesungen_gleich: { s: [{ du: "im Juli", stand: V({ monat: 7 }) }, { du: "flexibel", stand: V({}) }, { du: "10 Nächte", stand: V({ naechte: 10 }) }, { du: "ich und meine Mutter", stand: V({ erwachsene: 2, kinder: 0 }), zweit: { erwachsene: 2, kinder: 0, unklar: false } }],
@@ -122,7 +127,7 @@ async (page) => {
         return { text, chips: [], tool_calls: [], verbrauch: null, dauer: null };
       },
       // Auswahl-Lesung (08.12.2026): das Modell liest wie der Kern; die echte Lesung misst auswahl-satztest.cjs
-      async nachlesen(k) { if (k?.thema === "auswahl") return k.gegenprobe ? { wahl: k.gegenprobe } : null; const s = S.find((x) => x.du === k.antwort); if (s?.zweit === "haengt") return new Promise(() => {}); /* Gemerkter Rest: "ab Stuttgart bitte. Für alle zusammen" */ if (k?.thema === "kontrolle") { const kt = S.find((x) => x.kontrolle && (x.du === k.antwort || (x.rest && k.antwort.includes(x.rest) && k.antwort.endsWith(x.du)))); return kt ? { frage_beantwortet: "ja", angaben: kt.kontrolle } : null; } return s?.zweit || null; },
+      async nachlesen(k) { if (k?.thema === "auswahl") return k.gegenprobe ? { wahl: k.gegenprobe } : null; const s = S.find((x) => x.du === k.antwort); if (s?.zweit === "haengt") return new Promise(() => {}); /* Gemerkter Rest: "ab Stuttgart bitte. Für alle zusammen" */ if (k?.thema === "kontrolle") { const kt = S.find((x) => x.kontrolle && (x.du === k.antwort || (x.rest && k.antwort.includes(x.rest) && k.antwort.endsWith(x.du)))); return kt ? { ...(kt.ordnung ? { einordnung: kt.ordnung } : {}), frage_beantwortet: "ja", angaben: kt.kontrolle } : null; } return s?.zweit || null; },
       async text() { return { text: "", chips: [], verbrauch: null }; },
     };
   };
