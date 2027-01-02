@@ -256,7 +256,7 @@
   "art": "fragt nur nach, wenn ein vom Modell gemeldeter Tag nicht im Stand ankam; setzt nichts selbst"
  },
  "werkzeugkasten:datumRueckfrage": {
-  "muster": 5,
+  "muster": 6,
   "art": "prueft das Modell gegen; bei Widerspruch Rueckfrage oder Feld bleibt offen"
  },
  "werkzeugkasten:dauer": {
@@ -334,6 +334,10 @@
  "werkzeugkasten:fragenZaehlen": {
   "muster": 4,
   "art": "filtert nur den Text des Modells"
+ },
+ "werkzeugkasten:fragtBeides": {
+  "muster": 1,
+  "art": "waehlt nur den Fragesatz (Wochenende hat eine eigene Dauerfrage), setzt nichts"
  },
  "werkzeugkasten:fremdBeiFlugwahl": {
   "muster": 2,
@@ -422,6 +426,10 @@
  "werkzeugkasten:nachrichtPruefen": {
   "muster": 8,
   "art": "filtert nur den Text des Modells"
+ },
+ "werkzeugkasten:nackteZahlBeides": {
+  "muster": 1,
+  "art": "nackte Zahl auf zwei Fragen: setzt nichts, fragt Naechte oder Personen"
  },
  "werkzeugkasten:nebeneinander": {
   "muster": 2,

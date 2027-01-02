@@ -5732,7 +5732,7 @@ const Werkzeugkasten = {
     const jaWort = (leer && !/\b(hm+|aha|erz(ä|ae)hl|mehr|danke)/i.test(letzte)) || /^\s*(ja|jo|jap|jep|jupp|ok|okay|gern|gerne|genau|passt|klar|stimmt|richtig|einverstanden|mach|super|perfekt|yes)\b/i.test(letzte) && letzte.trim().split(/\s+/).length <= 6;
     const THEMA = { monat: ["zeit"], anreise: ["anreise", "zeit"], von: ["anreise", "zeit"], bis: ["anreise", "zeit"], naechte: ["dauer"], personenGesamt: ["reisende"], erwachsene: ["reisende", "kinderAlter"], kinder: ["reisende", "kinderAlter"],
       flug: ["flug", "flugAb"], flugKlasse: ["flugKlasse"], verpflegung: ["verpflegung"], maxPreis: ["preis"], budgetGesamt: ["preis"], zimmer: ["zimmer"], anzahlVorschlaege: ["anzahl", "vorgehen"], flugAb: ["flugAb"], flugAbEgal: ["flugAb"] };
-    const gefragt = [kern.lauf.gefragtVorher, kern.lauf.zuletztGefragt, kern.lauf.gefragt].filter(Boolean);
+    const gefragt = [kern.lauf.gefragtVorher, kern.lauf.zuletztGefragt, kern.lauf.gefragt, kern.lauf.auchAuf].filter(Boolean);
     const MUSTER = { personenGesamt: "personen", erwachsene: "personen", kinder: "personen", budgetGesamt: "maxPreis", von: "anreise", bis: "anreise" };
     const STAND = { personenGesamt: "personen", ziel: "zielId" };
     const l = kern.lauf, weg = (l.gestrichen = { zug: l.zugSeit || 0, leer, felder: [] });
@@ -7711,6 +7711,9 @@ const Werkzeugkasten = {
     // Ein lesbarer Tag ist eine Antwort, auch wenn "nein" darin steht
     // ("nein wir wollen am 8ten reisen", 21.11.2026)
     const abgewunken = this.DATUM_ABWINKEN.test(String(letzte || "")) && !this.tagAusText(letzte);
+    /* Der Tag war schon Teil der Frage nach dem Monat (02.01.2027): Wer darauf nur
+       den Monat nennt, ist flexibel. Klingt etwas nach einem Tag, wird weiter gefragt. */
+    if (stufe === 0 && lauf.tagMitgefragt && (abgewunken || !/\d|anfang|mitte|ende|erst|zweit|dritt|viert|letzt|woche|tag\b|mittwoch|ferien|datum|ostern|pfingst|weihnacht|silvester/i.test(String(letzte || "")))) return null;
     if (stufe === 0) {
       return {
         stufe: 1,
@@ -8242,6 +8245,7 @@ const Werkzeugkasten = {
       if (egalOffen) await egalOffen;   // nur warten, wenn wirklich nachgelesen wird
       Werkzeugkasten.ohneZahlPruefen(a, kern);
       Werkzeugkasten.grundlagePruefen(a, kern);
+      Werkzeugkasten.nackteZahlBeides(a, kern);
       /* Regel 1c (26.11.2026): Steht die Frage "im Januar oder im
          Dezember?" an, setzt das Modell weder Monat noch Tag. Gemessen: Auf
          "dann gerne an silvester los" bei Januar schickte es mal anreise
@@ -14345,9 +14349,9 @@ const Werkzeugkasten = {
   THEMEN: {
     zeit: {
 
-      erklaerung: "Ich brauche den Monat, weil Preise und Verfügbarkeit je nach Jahreszeit ganz anders aussehen. Ein ungefährer Monat reicht mir.",      satz: ["Wann soll es denn ungefähr losgehen? Ein Monat reicht mir erst mal.",
+      erklaerung: "Ich brauche den Monat, weil Preise und Verfügbarkeit je nach Jahreszeit ganz anders aussehen. Ein ungefährer Monat reicht mir.",      satz: ["Wann soll es losgehen, und hast du schon einen genauen Tag im Kopf? Ein Monat reicht mir auch.",
         "Hast du schon eine Vorstellung, wann es losgehen soll?"],
-      frage: "Wann es ungefaehr losgehen soll - ein Monat reicht. Feste Daten nur, wenn sie welche hat; nicht danach draengen. Nennt sie nur eine Jahreszeit ('im Winter'), frag, welcher Monat - 'egal' ist eine Antwort, dann nimmst du den ersten Monat der Jahreszeit und sagst das.", chips: null },
+      frage: "Wann es losgehen soll und ob sie schon einen genauen Tag hat - in einem Fragesatz. Ein Monat reicht; nicht danach draengen. Nennt sie nur eine Jahreszeit ('im Winter'), frag, welcher Monat - 'egal' ist eine Antwort, dann nimmst du den ersten Monat der Jahreszeit und sagst das.", chips: null },
 
     reisende: {
 
@@ -16254,6 +16258,36 @@ const Werkzeugkasten = {
     return tage;
   },
 
+  // Fragt der Agent Dauer und Reisende zusammen? (02.01.2027)
+  fragtBeides(naechstes, p, lauf = {}) {
+    if (naechstes !== "dauer" || (lauf.gefragtWie?.dauer || 0) || (lauf.gefragtWie?.reisende || 0)) return false;
+    if (["personen", "erwachsene", "kinder"].some((f) => p[f] != null) || lauf.kinderErwaehnt || lauf.reisendeFrage || lauf.vorschlag?.thema === "dauer") return false;
+    return !/wochenende/i.test((lauf.gespraech || []).filter((n) => n.role === "user").map((n) => n.content).join(" "));
+  },
+  // Welches Thema steckt ausser dem eigentlichen noch in der gestellten Frage?
+  mitGefragt(naechstes, text) {
+    if (naechstes === "zeit" && /genauen Tag im Kopf/.test(text)) return "anreise";
+    if (naechstes === "dauer" && /wer reist mit/i.test(text)) return "reisende";
+    return null;
+  },
+  /* Nackte Zahlen auf "Wie lange, und wer reist mit?": fragen, nicht raten. "4" kann
+     beides heissen; aus "10 und 2" machte die Kontrolle 10 Erwachsene und 2 Kinder
+     (echter Lauf, 02.01.2027). Vor den weiteren Lesungen, sie haben hier nichts zu deuten. */
+  nackteZahlBeides(a, kern) {
+    const l = kern.lauf, p = l.profil || {};
+    if (l.auchAuf !== "reisende" || l.chipFest || p.naechte || p.erwachsene != null || p.personen != null) return;
+    const roh = String([...(l.gespraech || [])].reverse().find((n) => n.role === "user")?.content || "").toLowerCase();
+    const z = roh.split(/[^a-zäöüß0-9]+/).filter((w) => w && w !== "und").map((w) => this.selbstZahl(w));
+    if (!z.length || z.length > 2 || z.some((n) => !(n >= 1)) || (z.length === 1 && z[0] > 12)) return;
+    for (const f of ["naechte", "wochen", "personenGesamt", "erwachsene", "kinder", "kinderAlter"]) delete a[f];
+    if (l.aktion?.ziel) delete l.aktion.ziel.reisende;
+    l.kernLesung = null; l.kandidat = null;
+    if (typeof Absicherung !== "undefined") { Absicherung.lesung = null; Absicherung.kontrolle = null; }
+    if (z.length === 1) l.leseKonflikt = { feld: "dauer", thema: "dauer", werte: [{ naechte: z[0] }, { personen: z[0] }], zug: l.zugSeit };
+    else l.kandidatFrage = { thema: "dauer", werte: { naechte: z[0], personen: z[1] }, zug: l.zugSeit };   // in der Reihenfolge der Frage
+    kern.notieren("zahl_mehrdeutig", { werte: z });
+  },
+
   // Den fertigen Fragesatz eines Themas holen: beim zweiten Anlauf eine
   // andere Fassung, damit sich nie etwas woertlich wiederholt
   themenSatz(thema, p, lauf = {}) {
@@ -17810,7 +17844,9 @@ const Werkzeugkasten = {
     const BERATUNG = (p.vorgehen === "selbst" ? [] : BESPRECHEN).concat("anreise")
       .concat(p.vorgehen === "selbst" ? [] : ["gewichtung"]);
     const kernFertig = KERN.every((t) => fertig[t]);
-    const suchbereit = fertig.zeit && fertig.reisende && fertig.kinderAlter && fertig.art;
+    // Auf "Wie lange, und wer reist mit?" kam nur, wer mitreist: erst die Dauer nachfragen, dann suchen (02.01.2027)
+    const dauerFehlt = !!lauf.beidesGefragt && !fertig.dauer && (lauf.gefragtWie?.dauer || 0) === 1;
+    const suchbereit = fertig.zeit && fertig.reisende && fertig.kinderAlter && fertig.art && !dauerFehlt;
     const schluessel = this.eckdatenSchluessel(p);
     const gesucht = this.ohnePerson(lauf.gesuchtMit) === schluessel, gefiltert = this.ohnePerson(lauf.gefiltertMit);
     // Der vor der Lage geaeusserte Wunsch gilt, sobald die Lage steht.
@@ -18234,6 +18270,13 @@ const Werkzeugkasten = {
        Im Prototyp ist jeder Tag des Monats frei und der Preis gleich -
        vier ueber den Monat verteilte Termine machen die Frage trotzdem
        beantwortbar, statt sie wie ein leeres Datumsfeld wirken zu lassen. */
+    /* Dauer und Reisende in einer Frage (Tom, 02.01.2027: Zeit sparen, der Agent
+       arbeitet dazwischen nicht). Nur beim ersten Mal und nur, wenn von beidem noch
+       nichts bekannt ist; was danach fehlt, fragt der Fahrplan einzeln wie bisher. */
+    if (this.fragtBeides(naechstes, p, lauf)) {
+      satz = "Wie lange soll die Reise werden, und wer reist mit?";
+      frage = "Wie lange (Naechte, Tage oder Wochen) und mit wem sie reist - beides in EINEM Fragesatz.";
+    }
     /* Die moeglichen Anreisetage als Chips.
        ------------------------------------------------------------------
        Im Prototyp ist jeder Tag des Monats frei und der Preis gleich -

@@ -659,11 +659,11 @@ const Absicherung = {
     // Die Gradfrage stellt der Kern selbst, sie steht nicht in l.gefragt (01.01.2027)
     const gefragt = l.spanneOffen ? "grad" : l.gefragt;
     const themen = an.filter((th) => {
-      if (gefragt !== th && !this.ANLASS[th]?.test(roh)) return false;
+      if (gefragt !== th && l.mitGefragt !== th && !this.ANLASS[th]?.test(roh)) return false;
       if (Werkzeugkasten.chipBedeutung?.(th, roh, p)) return false;                 // Chip: der Kern weiss, was er tut
       // Seit 07.12.2026 auch bei eindeutigen Antworten ("9"): Der Kern liest nur noch gegen (Stufe 3)
       return true;
-    }).sort((a, b) => (a === gefragt ? -1 : b === gefragt ? 1 : 0)).slice(0, 2);
+    }).sort((a, b) => (a === gefragt ? -1 : b === gefragt ? 1 : a === l.mitGefragt ? -1 : b === l.mitGefragt ? 1 : 0)).slice(0, 2);
     if (!themen.length) return;
     const g = (l.gespraech || []).filter((n) => typeof n.content === "string" && n.content && ["user", "assistant"].includes(n.role));
     const ohneLetzte = g.length && g[g.length - 1].role === "user" && g[g.length - 1].content === roh ? g.slice(0, -1) : g;

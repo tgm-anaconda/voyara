@@ -1952,7 +1952,8 @@ const Kern = {
        der Art sind es sogar zwei Felder, die zusammengehoeren, und genau
        dort ging die Antwort verloren. Das Deuten bleibt beim Modell, die
        Zuordnung kommt vom Kern. */
-    const erwartung = Werkzeugkasten.antwortErwartung(fp.naechstes || fp.fragtThema);
+    const auch = this.lauf.auchAuf || Werkzeugkasten.mitGefragt(fp.naechstes, fp.satz || "");   // auchAuf: die Antwort darauf kommt gerade an
+    const erwartung = [fp.naechstes || fp.fragtThema, auch].map((t) => t && Werkzeugkasten.antwortErwartung(t)).filter(Boolean).join(" ") || null;
     // Steht noch eine andere Frage offen, gehoert die Antwort dorthin, nicht zum naechsten Thema (01.01.2027)
     const offen = this.offeneFrage();
     const wohin = erwartung && !(offen?.thema && offen.thema !== (fp.naechstes || fp.fragtThema)) ? ` ${erwartung}` : "";
@@ -2451,6 +2452,8 @@ const Kern = {
        in zug() gesetzt - da ist `gefragt` hier unten schon geleert und der
        Wert im echten Ablauf leer. Neue Regeln lesen deshalb dieses Feld. */
     this.lauf.antwortAuf = this.lauf.gefragt || null;
+    this.lauf.auchAuf = (this.lauf.gefragt && this.lauf.mitGefragt) || null;   // zwei Themen in einer Frage (02.01.2027)
+    this.lauf.mitGefragt = null;
     if (this.lauf.gefragt) {
       (this.lauf.besprochen ||= {})[this.lauf.gefragt] = true;
       this.notieren("thema_beantwortet", { thema: this.lauf.gefragt });
@@ -3723,7 +3726,8 @@ const Kern = {
               this.notieren("datum_rueckfrage", { stufe: datumFrage.stufe, monat: p2.monat || null });
               fpJetzt = { ...fpJetzt, satz: datumFrage.satz,
                 chips: (datumFrage.chips || []).join(" | "), naechstes: null, fragtThema: "anreise", kernFragt: true };
-            } else if (!this.lauf.datumWiderspruch && [1, 2, 3].includes(this.lauf.datumFrage)) {
+            } else if (!this.lauf.datumWiderspruch && ([1, 2, 3].includes(this.lauf.datumFrage) || (this.lauf.tagMitgefragt && p2.monat && !this.lauf.datumFrage))) {
+              this.lauf.tagMitgefragt = false;
               // Beantwortet - und ob ein Tag dabei herauskam, ist ein Messwert
               const hatDatum = !!(p2.anreise || (p2.von && p2.bis));
               this.lauf.datumFrage = 9;
@@ -4153,6 +4157,9 @@ const Kern = {
           }
           if (fp.naechstes && /\?/.test(text)) {
             this.lauf.gefragt = fp.naechstes;
+            this.lauf.mitGefragt = Werkzeugkasten.mitGefragt(fp.naechstes, text);
+            if (this.lauf.mitGefragt === "anreise") this.lauf.tagMitgefragt = true;
+            if (this.lauf.mitGefragt === "reisende") this.lauf.beidesGefragt = true;
             // Wie oft dasselbe Thema schon gefragt wurde. Beim zweiten Mal
             // formuliert der Fahrplan anders - eine woertlich wiederholte
             // Frage wirkt, als haette der Agent nicht zugehoert.
